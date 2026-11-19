@@ -42,7 +42,7 @@ GitHub Education(학생 Pro) 적용 여부를 확인하거나, 공개 저장소�
 
 ## C. 프로젝트 보드 (공통)
 Projects → New project → Board. 열: `Backlog` / `Today` / `In Progress` / `Review` / `Done`.
-Day 1 오전에 docs/ROLES.md 일정표를 이슈로 쪼개 Backlog에 넣는다.
+시작할 때 docs/ROLES.md 작업 순서를 이슈로 쪼개 Backlog에 넣는다.
 
 ## D. 팀원 첫 실행 (각자)
 ```bash
