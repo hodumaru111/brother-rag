@@ -18,8 +18,9 @@ exp/<요약>-#이슈           예) exp/rrf-k30-#25      (설정·튜닝 실험)
 data/<요약>-#이슈          예) data/team-evalset-v2-#18
 docs/<요약>
 ```
-- 브랜치는 반나절~하루 안에 머지할 크기로 만든다. 오래 살아남는 브랜치는 충돌의 원인이다.
+- 브랜치는 작게 만들어 오래 끌지 않는다. 오래 살아남는 브랜치는 충돌의 원인이다.
 - 작업 시작 전 항상 `git pull --rebase origin main`.
+- **동시 작업(사람·Claude·Codex)**: 작업자(에이전트 세션)마다 별도 브랜치와 별도 worktree(`git worktree add ../brag-<이름> <브랜치>`)를 쓴다. 다른 사람이 쓰는 작업 폴더에서 `checkout`·`rebase`·`reset` 하지 않는다.
 
 ## 2. 커밋 메시지
 ```
@@ -31,7 +32,7 @@ scope: ingest | retrieve | generate | app | eval | harness
 예) `feat(retrieve): BM25에 kiwi 형태소 토크나이저 적용 (#14)`
 
 ## 3. 작업 흐름
-1. 이슈 생성 (작업/실험/버그 템플릿) → 담당자·마감 지정 → 보드에 올림
+1. 이슈 생성 (작업/실험/버그 템플릿) → 담당자 지정(마감은 필요할 때만) → 보드에 올림
 2. 브랜치 생성 → 작업 → `make check`
 3. PR 생성 (템플릿 작성) → CODEOWNERS 리뷰어 자동 지정
 4. 리뷰 반영 → CI 통과 → **squash merge** → 브랜치 삭제
@@ -42,7 +43,7 @@ scope: ingest | retrieve | generate | app | eval | harness
 - 리뷰어는 가능한 빨리 응답한다 (승인 / 변경 요청 / "보는 중"). 막히면 PR에 `[질문]`으로 남기거나 팀 채널에 공유한다.
 - 리뷰어는 재현 명령을 직접 실행해 본 뒤 승인한다 → 이것이 발제문의 "팀원 재실행 근거"가 된다.
 - 리뷰 코멘트 앞에 강도를 붙인다: `[필수]` 머지 전 반드시 / `[제안]` 해도 되고 안 해도 됨 / `[질문]`
-- `schema-change` 라벨 PR은 3명 모두 승인해야 머지한다.
+- `schema-change` 라벨 PR은 3명 모두의 동의가 필요하다. 작성자는 PR 작성으로 동의한 것으로 보고, 나머지 2명이 승인한다. 이 조건은 자동 검사가 없는 **수동 규칙**이므로 머지 전에 PR 작성자가 확인한다.
 
 ## 5. 절대 금지
 | 금지 | 이유 | 차단 장치 |
@@ -66,9 +67,10 @@ scope: ingest | retrieve | generate | app | eval | harness
 - 결과 한 줄을 `docs/EXPERIMENTS.md` 에 추가한다. 보고서·발표에 쓸 run은 `results/<run_id>/` 로 복사해 커밋한다 (청크 본문이 없는 로그만).
 - 비용이 드는 전체 평가 실행은 이슈나 PR에 한 줄 남기고 돌린다 (예산 보호).
 
-## 7. 데이터 계약 변경
+## 7. 데이터 계약·지표 변경
+대상: `src/brag/schemas.py`, `src/brag/evaluate/metrics.py` (AGENTS.md의 사람 전용 변경 대상과 같다).
 1. `schema-change` 라벨 이슈를 먼저 연다 (무엇을, 왜, 누가 영향받나).
-2. `schemas.py` + `docs/SCHEMAS.md` + 관련 테스트를 한 PR에서 같이 고친다.
+2. `schemas.py` 변경은 `docs/SCHEMAS.md` + 관련 테스트를, `metrics.py` 변경은 지표 정의 설명 + `tests/test_metrics.py` 를 한 PR에서 같이 고친다.
 3. 3명 승인 후 머지, 각 담당자가 자기 모듈을 맞춘다.
 
 ## 8. 통합 규칙 (시간표 대신 이벤트 기준)
@@ -83,7 +85,7 @@ scope: ingest | retrieve | generate | app | eval | harness
 - **프리즈 절차**: 프리즈 커밋 지정 → clean clone 전체 재현 성공 → `v1.0-final` 태그. 재현이 실패하면 수정 PR을 머지하고 새 프리즈 커밋으로 재현을 다시 한다. 프리즈 이후에는 재현 수정 외 변경을 하지 않는다.
 
 ## 9. 버전·의존성
-- Python 3.11 고정. 새 의존성은 `pyproject.toml`에 `==` 버전으로 추가하고 PR에 이유를 적는다.
+- Python: 지원 범위는 `pyproject.toml`의 `>=3.11,<3.14`, **팀 실행 기준은 3.12** (`.python-version`). 새 의존성은 `pyproject.toml`에 `==` 버전으로 추가하고 PR에 이유를 적는다.
 - 임베딩·리랭커·생성 모델 이름과 버전은 `configs/`에만 적는다 (코드에 하드코딩 금지).
 - 생성 temperature 0, seed 고정.
 - 태그: `v0.1`(검색 동작) → `v0.2`(end-to-end) → `v0.3`(비교표 초안) → `v1.0-final`(프리즈 커밋 재현 성공 후).
