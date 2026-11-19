@@ -1,0 +1,4 @@
+# CI와 신규 팀원 환경 점검용. 외부 API·데이터 없이 하네스 전체 흐름만 확인한다.
+extends: ../base.yaml
+pipeline:
+  name: dummy

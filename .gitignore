@@ -1,0 +1,33 @@
+# ── 비밀 정보 ──
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# ── 원문·정제·색인 (재배포 금지) ──
+*.pdf
+data/raw/*
+data/processed/*
+data/index/*
+!data/**/.gitkeep
+!data/**/README.md
+
+# ── 실행 결과 (공식 결과만 results/ 로 옮겨 커밋) ──
+runs/
+.cache/
+
+# ── Python ──
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# ── OS/IDE ──
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

@@ -1,0 +1,45 @@
+{
+  "documents": [
+    {
+      "document_id": "inkjet_ko",
+      "document_type": "inkjet_manual",
+      "title": "온라인 사용자 설명서 (잉크젯)",
+      "source_url": "",
+      "version": "KOR 버전 0",
+      "pdf_created": "2024-11-26",
+      "pages": 466,
+      "printed_page_offset": 6,
+      "cover_models": ["DCP-T530DW", "DCP-T535DW", "DCP-T536DW", "DCP-T730DW", "DCP-T735DW", "DCP-T830DW", "DCP-T835DW", "MFC-T930DW", "MFC-T935DW"],
+      "models": ["DCP-T530DW", "DCP-T730DW", "DCP-T830DW", "DCP-T835DW", "MFC-T930DW"],
+      "file_name": "inkjet_ko.pdf",
+      "sha256": "8887de50224f50958ce4652873feb1761904176854e3f70517e6710a9d401287",
+      "size_bytes": 8739442,
+      "collected_at": "",
+      "page_citation_rule": "page_start/page_end = PDF 페이지(1부터). 표시용 인쇄 쪽번호 = PDF 페이지 - printed_page_offset",
+      "note": "표지 9개 모델 중 대상 5개만 색인. 북마크 312개가 절 경계(모두 새 페이지에서 시작)"
+    },
+    {
+      "document_id": "laser_ko",
+      "document_type": "laser_manual",
+      "title": "온라인 사용자 설명서 (흑백 레이저)",
+      "source_url": "",
+      "version": "KOR 버전 0",
+      "pdf_created": "2023-10-19",
+      "pages": 633,
+      "printed_page_offset": 7,
+      "cover_models": ["HL-L2464DW", "DCP-L2605DW", "DCP-L2640DW", "HL-L2480DW", "DCP-L2680DW", "MFC-L2800DW", "MFC-L2805DW", "MFC-L2820DW", "MFC-L2885DW", "MFC-L2880DW", "MFC-L2880DWXL", "MFC-L2920DW"],
+      "models": ["HL-L2464DW", "DCP-L2605DW", "DCP-L2640DW", "MFC-L2805DW", "MFC-L2885DW"],
+      "file_name": "laser_ko.pdf",
+      "sha256": "b53fe97856ebb4cf5c7c1a1f0c21893452bd70337363a4e16e4f5b64e0992280",
+      "size_bytes": 6680155,
+      "collected_at": "",
+      "page_citation_rule": "page_start/page_end = PDF 페이지(1부터). 표시용 인쇄 쪽번호 = PDF 페이지 - printed_page_offset",
+      "note": "표지 12개 모델 중 대상 5개만 색인. 북마크 438개가 절 경계. 대상 모델이 없는 24개 절은 색인 제외"
+    }
+  ],
+  "faq": {
+    "status": "not_collected",
+    "checked_at": "",
+    "note": "발제문 기준 2026-11-18 조사: 지원 등록 4/10 모델, 목록 452건, 본문 자동 확보 0건, 표본 HTTP 403. 팀 확인 결과를 여기에 갱신"
+  }
+}

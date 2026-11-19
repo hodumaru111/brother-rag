@@ -1,0 +1,52 @@
+"""실행 결과 지표 계산.
+
+    python -m brag.evaluate.report --run runs/<run_id> --eval eval/dev_team.jsonl \
+        [--grades runs/<run_id>/grades.jsonl]
+
+grades 없이 돌리면 Hit@k·거부·지연·토큰·비용만 계산된다.
+결과는 runs/<run_id>/metrics.json 에 저장되고, 표 한 줄을 docs/EXPERIMENTS.md 에 붙여 넣는다.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from brag.evaluate.metrics import compute_metrics
+from brag.io import read_jsonl
+from brag.schemas import EvalItem, Grade, RunRecord
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--run", required=True)
+    p.add_argument("--eval", required=True)
+    p.add_argument("--grades")
+    p.add_argument("--k", type=int, default=5)
+    a = p.parse_args()
+
+    run_dir = Path(a.run)
+    items = [EvalItem.model_validate(r) for r in read_jsonl(a.eval)]
+    records = [RunRecord.model_validate(r) for r in read_jsonl(run_dir / "records.jsonl")]
+    grades = [Grade.model_validate(r) for r in read_jsonl(a.grades)] if a.grades else None
+    m = compute_metrics(items, records, grades, k=a.k)
+    (run_dir / "metrics.json").write_text(json.dumps(m, ensure_ascii=False, indent=2), "utf-8")
+
+    lat, hk = m["latency_ms"], f"hit@{a.k}"
+    print(
+        f"| run_id | AnsAcc | EvAcc | {hk} | Abst | 거부율(근거없음) | P95ms | tok/q | $/q | 성공률 |"
+    )
+    print("|---|---|---|---|---|---|---|---|---|---|")
+    print(
+        f"| {run_dir.name} | {m['answer_accuracy']} | {m['evidence_accuracy']} | {m[hk]} | "
+        f"{m['abstention_accuracy']} | {m['no_evidence_refusal_rate']} | {lat['p95']} | "
+        f"{m['tokens']['avg_per_question']} | {m['cost_usd']['per_question']} | "
+        f"{m['success_rate']} |"
+    )
+    if m["n_ungraded"]:
+        print(f"⚠ 채점 안 된 문항 {m['n_ungraded']}개: {m['ungraded_qids']}")
+
+
+if __name__ == "__main__":
+    main()

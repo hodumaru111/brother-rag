@@ -1,0 +1,51 @@
+# 모든 실험의 기본값. 실험 파일은 configs/experiments/*.yaml 에서 바꾼 값만 적는다.
+# 규칙: 한 번 실행에 쓴 설정 파일은 수정하지 말고 새 파일을 만든다 (runs/<run_id>/config.yaml 에 스냅샷 저장됨).
+name: base
+seed: 42
+timeout_s: 60
+max_retries: 1
+top_k_final: 5
+
+pipeline:
+  name: rag            # rag | dummy
+
+data:
+  manifest: data/manifest.json
+  chunks: data/processed/chunks.jsonl
+  index_dir: data/index
+
+retrieval:
+  stages: [vector]     # A: [vector] / B: [vector, bm25, hybrid] / C: [vector, bm25, hybrid, rerank]
+  model_filter: true   # 질문에서 찾은 모델의 청크만 검색 (교차 모델 인용 방지)
+  vector:
+    embedding_model: TBD   # 역할 B가 확정 후 기입
+    top_k: 20
+  bm25:
+    tokenizer: TBD         # 예: kiwi 형태소
+    top_k: 20
+  hybrid:
+    method: rrf
+    rrf_k: 60
+    top_k: 20
+  rerank:
+    model: TBD
+    top_n: 20
+
+generation:
+  model: TBD               # 역할 C가 확정 후 기입. A/B/C 비교 동안 고정
+  temperature: 0
+  max_output_tokens: 512
+  prompt_version: v1       # src/brag/generate/prompts/ 의 파일명과 일치
+
+optimization:
+  cache:
+    enabled: false
+  rewrite:
+    enabled: false
+    method: rule           # rule | llm
+
+pricing:                   # USD / 1M tokens. 기준일과 출처를 반드시 기입
+  as_of: "YYYY-MM-DD"
+  source: ""
+  models: {}
+  #  model-name: {input: 0.0, output: 0.0}

@@ -1,0 +1,25 @@
+# 이 파일은 "작성자"가 아니라 "리뷰어"를 지정한다. → 데이터를 받아 쓰는 사람이 리뷰한다.
+#   A(데이터·평가) 코드 → B가 리뷰 / B(검색) 코드 → C가 리뷰 / C(생성·운영) 코드 → A가 리뷰
+# @A아이디 / @B아이디 / @C아이디 를 실제 GitHub 아이디로 바꾸세요.
+
+*                         @A아이디 @B아이디 @C아이디
+
+/src/brag/ingest/         @B아이디
+/scripts/make_manifest.py @B아이디
+/data/                    @B아이디
+/eval/                    @B아이디 @C아이디
+
+/src/brag/retrieve/       @C아이디
+/configs/                 @C아이디
+
+/src/brag/generate/       @A아이디
+/src/brag/app/            @A아이디
+/src/brag/pipeline.py     @A아이디
+/src/brag/run.py          @A아이디
+
+# 데이터 계약·지표 정의·팀 규칙: 3명 전원
+/src/brag/schemas.py           @A아이디 @B아이디 @C아이디
+/src/brag/evaluate/metrics.py  @A아이디 @B아이디 @C아이디
+/docs/SCHEMAS.md               @A아이디 @B아이디 @C아이디
+/CONTRIBUTING.md               @A아이디 @B아이디 @C아이디
+/AGENTS.md                     @A아이디 @B아이디 @C아이디

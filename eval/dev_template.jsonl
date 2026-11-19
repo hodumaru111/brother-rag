@@ -1,0 +1,4 @@
+// 형식 예시 (실제 사실 아님). '//' 로 시작하는 줄은 무시됨. 공개 10문항은 dev_public.jsonl, 팀 자체 문항은 dev_team.jsonl
+{"qid": "T-001", "question": "MFC-L2805DW에서 <오류 메시지>가 표시되면 무엇부터 확인하나요?", "category": "howto", "target_models": ["MFC-L2805DW"], "answerable": true, "gold_answer": "<핵심 답 요약>", "key_facts": ["<사실 1>", "<사실 2>"], "gold_evidence": [{"document_id": "laser_ko", "page": 1}], "source": "team", "author": "A"}
+{"qid": "T-002", "question": "DCP-T830DW와 DCP-T835DW 중 <기능>을 지원하는 모델은?", "category": "disambiguation", "target_models": ["DCP-T830DW", "DCP-T835DW"], "answerable": true, "gold_answer": "<핵심 답 요약>", "key_facts": ["<사실 1>"], "gold_evidence": [{"document_id": "inkjet_ko", "page": 1}], "source": "team", "author": "A"}
+{"qid": "T-003", "question": "HL-L2464DW의 <매뉴얼에 없는 정보>는 얼마인가요?", "category": "no_evidence", "target_models": ["HL-L2464DW"], "answerable": false, "source": "team", "author": "A"}

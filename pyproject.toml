@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "brag"
+version = "0.1.0"
+description = "Brother 프린터 10개 모델 기술지원 RAG Agent"
+requires-python = ">=3.11,<3.14"   # 권장: 3.12 (.python-version)
+# 규칙
+# - 새 의존성은 반드시 == 로 고정하고 PR 본문에 이유를 적는다.
+# - 출시 2주가 지나지 않은 버전은 쓰지 않는다 (2026-11-19 기준으로 고정함).
+dependencies = [
+  "pydantic==2.14.2",
+  "pyyaml==6.0.3",
+  "python-dotenv==1.2.4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0", "ruff==0.17.3", "pre-commit==4.7.0"]
+# 역할 A: PDF 파싱 (본문·북마크 = PyMuPDF, 표 = pdfplumber)
+ingest = ["pymupdf==2.1", "pdfplumber==0.11.10"]
+# 역할 B: 검색. torch는 sentence-transformers가 함께 설치함 (CPU 전용 설치는 README 참고)
+retrieve = [
+  "kiwipiepy==0.24.1",
+  "rank-bm25==0.2.2",
+  "sentence-transformers==6.2.0",
+  "faiss-cpu==1.15.1",
+]
+# 역할 C: 생성 모델 2종 비교용 SDK. 수업에서 허용된 모델에 맞게 교체 가능 (교체 시 PR)
+generate = ["anthropic==2.5.0", "openai==3.45.0"]
+app = ["streamlit==1.66.1"]
+all = ["brag[dev,ingest,retrieve,generate,app]"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]  # 줄 길이는 ruff format 이 관리
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
