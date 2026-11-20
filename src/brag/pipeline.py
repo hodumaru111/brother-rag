@@ -6,6 +6,9 @@
 
 from __future__ import annotations
 
+import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from typing import Any, Protocol
 
 from brag.models import in_scope_codes
@@ -45,6 +48,42 @@ class RagPipeline:
 
     def answer(self, question: str, deadline: Deadline) -> PipelineResult:
         raise NotImplementedError("RagPipeline: 역할 B(검색)·C(생성)가 구현")
+
+
+def answer_with_timeout(
+    pipeline: Pipeline, question: str, timeout_s: float
+) -> tuple[PipelineResult, float]:
+    """질문 1개를 시간 한도 안에서 실행. (결과, 지연 ms) 반환. 예외를 밖으로 던지지 않는다.
+
+    평가 러너(run.py)와 API 서버(app/server.py)가 같은 규칙으로 실패·타임아웃을 기록한다.
+    한도를 넘긴 작업 스레드는 강제 종료할 수 없어 백그라운드에서 끝날 때까지 남는다.
+    """
+    t0 = time.perf_counter()
+    deadline = Deadline(timeout_s)
+    ex = ThreadPoolExecutor(max_workers=1)
+    fut = ex.submit(pipeline.answer, question, deadline)
+    try:
+        result = fut.result(timeout=timeout_s)
+    except FutureTimeout:
+        result = PipelineResult(
+            status=Status.TIMEOUT, error_stage="runner", error_message=f">{timeout_s}s"
+        )
+    except NotImplementedError as e:
+        result = PipelineResult(
+            status=Status.RETRIEVAL_ERROR, error_stage="not_implemented", error_message=str(e)
+        )
+    except Exception as e:  # noqa: BLE001
+        result = PipelineResult(
+            status=Status.GENERATION_ERROR,
+            error_stage="runner",
+            error_message=f"{type(e).__name__}: {e}",
+        )
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
+    latency_ms = (time.perf_counter() - t0) * 1000
+    if latency_ms > timeout_s * 1000 and result.status != Status.TIMEOUT:
+        result.status = Status.TIMEOUT
+    return result, latency_ms
 
 
 def build_pipeline(cfg: dict[str, Any]) -> Pipeline:

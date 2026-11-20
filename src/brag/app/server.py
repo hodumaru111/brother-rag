@@ -1,0 +1,132 @@
+"""주최측 Runner 가 호출하는 Agent API 서버 (Team Agent API 규격 v1, docs/API.md).
+
+    python -m brag.app.server --config configs/experiments/smoke.yaml
+    (make serve CONFIG=...)
+
+- GET  /health        : {"status": "ok", ...} — LLM·검색을 호출하지 않는다.
+- POST /agent/invoke  : 어떤 경우에도 HTTP 200 + 규격 형식. 예외·타임아웃·잘못된 요청은 거부 형식.
+- 인증 없음, 리다이렉트 없음, 문서 화면(/docs) 없음. 청크 본문·파일을 내려주는 경로를 만들지 않는다.
+- 요청마다 독립 처리한다 (앞 질문의 정보를 다음 질문에 쓰지 않음). Memory 는 이 경로에서 쓰지 않는다.
+- 로그에는 request_id·내부 status·지연 등만 남기고 질문 원문·답변은 남기지 않는다.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.responses import Response
+from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
+
+from brag.app.contract import HealthResponse, InvokeRequest, InvokeResponse
+from brag.app.convert import ChunkLookup, abstain_response, to_json_bytes, to_response
+from brag.config import load_config
+from brag.pipeline import Pipeline, answer_with_timeout, build_pipeline
+from brag.run import git_sha as current_git_sha
+
+log = logging.getLogger("brag.app")
+
+JSON_MEDIA_TYPE = "application/json; charset=utf-8"
+MAX_LOGGED_REQUEST_ID = 64
+
+
+def _json(resp: InvokeResponse) -> Response:
+    return Response(content=to_json_bytes(resp), status_code=200, media_type=JSON_MEDIA_TYPE)
+
+
+def _log_event(**fields: Any) -> None:
+    log.info(json.dumps(fields, ensure_ascii=False))
+
+
+def create_app(
+    cfg: dict[str, Any],
+    pipeline: Pipeline | None = None,
+    lookup: ChunkLookup | None = None,
+    git_sha: str | None = None,
+) -> FastAPI:
+    """서버 시작 시 파이프라인을 한 번만 만든다 (색인·모델 로드는 파이프라인 생성 시점)."""
+    api_cfg = cfg["api"]
+    timeout_s = float(api_cfg["server_timeout_s"])
+    pipe = pipeline if pipeline is not None else build_pipeline(cfg)
+    sha = git_sha if git_sha is not None else current_git_sha()
+    config_name = cfg.get("name")
+
+    app = FastAPI(
+        title="brag agent",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        redirect_slashes=False,
+    )
+
+    @app.get("/health")
+    def health() -> Response:
+        body = HealthResponse(git_sha=sha, config_name=config_name)
+        return Response(content=body.model_dump_json(), media_type=JSON_MEDIA_TYPE)
+
+    @app.post("/agent/invoke")
+    async def invoke(request: Request) -> Response:
+        request_id: str | None = None
+        try:
+            raw = await request.body()
+            try:
+                req = InvokeRequest.model_validate(json.loads(raw))
+            except (ValueError, ValidationError, TypeError):
+                _log_event(event="invoke", request_id=None, status="bad_request")
+                return _json(abstain_response(api_cfg))
+            request_id = (req.request_id or "")[:MAX_LOGGED_REQUEST_ID] or None
+
+            result, latency_ms = await run_in_threadpool(
+                answer_with_timeout, pipe, req.question, timeout_s
+            )
+            resp = to_response(result, api_cfg, lookup)
+            _log_event(
+                event="invoke",
+                request_id=request_id,
+                status=str(result.status),  # 내부 status 원래 값 (응답에는 노출 안 함)
+                error_stage=result.error_stage,
+                latency_ms=round(latency_ms, 1),
+                abstained=resp.abstained,
+                n_evidence=len(resp.evidence),
+                n_retrieved=len(resp.retrieved_chunk_ids),
+                n_llm_calls=len(result.llm_calls),
+            )
+            return _json(resp)
+        except Exception as e:  # noqa: BLE001 — Runner 에는 항상 200 + 형식으로 응답
+            _log_event(
+                event="invoke",
+                request_id=request_id,
+                status="server_error",
+                error=type(e).__name__,
+            )
+            return _json(abstain_response(api_cfg))
+
+    return app
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description="Runner 용 Agent API 서버")
+    p.add_argument("--config", required=True)
+    p.add_argument("--host", help="기본값: config api.host")
+    p.add_argument("--port", type=int, help="기본값: config api.port")
+    a = p.parse_args()
+
+    import uvicorn
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    cfg = load_config(a.config)
+    app = create_app(cfg)
+    uvicorn.run(
+        app,
+        host=a.host or cfg["api"]["host"],
+        port=a.port or int(cfg["api"]["port"]),
+        log_level="info",
+    )
+
+
+if __name__ == "__main__":
+    main()
