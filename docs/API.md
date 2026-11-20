@@ -68,6 +68,8 @@
 - 상태 구분:
   - **처음부터 근거가 부족**해 정상 거부한 경우(검색 결과가 질문 모델·조건을 지지하지 않거나 모델이 근거 없음으로 판단) → `insufficient_evidence`
   - **답변을 생성한 뒤 인용 검증에 실패**해 유효한 인용이 하나도 남지 않은 경우 → `generation_error` (근거 없는 단정 방지)
+  - **검색은 정상으로 끝났는데 모델 필터 후 결과가 0개**인 경우 → `insufficient_evidence` (정상 거부)
+  - **색인·모델 로드 실패, 검색 중 예외 등 검색 자체가 실패**한 경우 → `retrieval_error` + `error_stage`·`error_message` 기록. 정상 거부로 세지 않는다 (실패 문항이 거부 성공으로 집계되지 않게)
 
 ### `GET /health`
 `{"status": "ok", "git_sha": "...", "config_name": "...", "index_ready": true}` — 튜터 호출 전 동작 확인용.
