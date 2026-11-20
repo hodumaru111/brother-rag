@@ -4,10 +4,10 @@ $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
 
 $py = $null
-foreach ($c in @("py -3.12", "py -3.13", "py -3.11", "python")) {
+foreach ($c in @("py -3.12", "py -3.14", "py -3.13", "py -3.11", "python")) {
     try { Invoke-Expression "$c --version" | Out-Null; $py = $c; break } catch {}
 }
-if (-not $py) { throw "Python 3.11~3.13 이 필요합니다. https://www.python.org 에서 3.12 설치" }
+if (-not $py) { throw "Python 3.11~3.14 가 필요합니다. https://www.python.org 에서 3.12 설치 (3.14도 가능)" }
 Write-Host "▶ Python: $(Invoke-Expression "$py --version")"
 
 if (-not (Test-Path .venv)) { Invoke-Expression "$py -m venv .venv" }
