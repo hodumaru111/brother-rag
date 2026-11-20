@@ -17,6 +17,13 @@ make smoke                                # 데이터·API 없이 하네스 전�
 - `doctor` 결과에 ❌ 가 없으면 준비 끝. 결과 화면을 팀 채널에 올린다 (재현 증빙).
 - Linux + GPU 없음: `TORCH_CPU=1 bash scripts/setup_env.sh` 로 CPU용 torch를 받아 용량을 줄인다.
 
+**pip 설치만 따로 할 때** (버전은 `pyproject.toml` 한 곳에서 관리):
+```bash
+pip install -r requirements.txt        # 전체 (= pip install -e ".[all]")
+pip install -r requirements-dev.txt    # 검사 도구만 (= CI 구성)
+```
+역할별 최소 설치 명령은 `requirements.txt` 주석에 있다. pip 밖에서 필요한 도구: Python 3.12(3.14 가능), Git, (선택) make, (PM) GitHub CLI `gh`.
+
 | 명령 | 용도 |
 |---|---|
 | `make doctor` | Python·패키지 버전·훅·.env·PDF 해시 점검 |

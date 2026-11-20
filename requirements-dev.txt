@@ -1,0 +1,4 @@
+# 검사 도구만 설치 (pytest, ruff, pre-commit + 기본 의존성). CI와 같은 구성.
+#   pip install -r requirements-dev.txt && pre-commit install
+# 버전은 pyproject.toml 에만 고정한다 — 여기에 버전을 적지 않는다.
+-e .[dev]
