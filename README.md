@@ -5,7 +5,7 @@ Brother 프린터·복합기 **10개 모델**의 사양·설정·오류 질문�
 > 🚧 팀 하네스 단계. 각 역할이 구현하면서 이 README의 `TODO`를 채운다 (최종 책임: C).
 
 ## 빠른 시작 (팀원 10분)
-사전 준비: Python 3.12, Git (Windows는 Git for Windows 권장)
+사전 준비: Python 3.14, Git (Windows는 Git for Windows 권장)
 ```bash
 git clone https://github.com/<owner>/<repo>.git && cd <repo>
 bash scripts/setup_env.sh                 # macOS / Linux / Git Bash

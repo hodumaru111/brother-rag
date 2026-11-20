@@ -48,8 +48,8 @@ def check_python() -> None:
     v = sys.version_info
     want = (ROOT / ".python-version").read_text().strip()
     cur = f"{v.major}.{v.minor}"
-    if not ((3, 11) <= (v.major, v.minor) < (3, 14)):
-        fail("Python", f"{cur} — 3.11~3.13 필요 (권장 {want})")
+    if not ((3, 11) <= (v.major, v.minor) < (3, 15)):
+        fail("Python", f"{cur} — 3.11~3.14 필요 (권장 {want})")
     elif cur != want:
         warn("Python", f"{cur} — 동작은 하지만 팀 권장 버전은 {want}")
     else:

@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "brag"
 version = "0.1.0"
 description = "Brother 프린터 10개 모델 기술지원 RAG Agent"
-requires-python = ">=3.11,<3.14"   # 권장: 3.12 (.python-version)
+requires-python = ">=3.11,<3.15"   # 팀 기준: 3.14 (.python-version)
 # 규칙
 # - 새 의존성은 반드시 == 로 고정하고 PR 본문에 이유를 적는다.
 # - 출시 2주가 지나지 않은 버전은 쓰지 않는다 (2026-11-19 기준으로 고정함).

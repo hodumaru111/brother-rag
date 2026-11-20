@@ -1,7 +1,7 @@
 # 저장소 개설 가이드 (PM 1회)
 
 ## A. 자동 (권장, 약 5분)
-사전 준비: Git, Python 3.12, [GitHub CLI](https://cli.github.com) 설치 후 `gh auth login`
+사전 준비: Git, Python 3.14, [GitHub CLI](https://cli.github.com) 설치 후 `gh auth login`
 
 ```bash
 unzip brother-rag-harness.zip && cd brother-rag
