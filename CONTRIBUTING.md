@@ -1,6 +1,6 @@
 # 팀 규칙
 
-> 처음 합류하면: `docs/ROLES.md` → 이 문서 → `docs/SCHEMAS.md` 순서로 읽고 `make setup && make smoke` 를 통과시킨다.
+> 처음 합류하면: `docs/BRIEF.md`(과제 요구사항) → `docs/ROLES.md` → 이 문서 → `docs/SCHEMAS.md` 순서로 읽고 `make setup && make smoke` 를 통과시킨다.
 
 ## 0. 다섯 가지 원칙
 1. **main은 항상 돌아간다.** 직접 push 금지, PR + CI 통과 + 1명 승인으로만 머지한다.
