@@ -80,7 +80,7 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 | `answer` | `PipelineResult.answer`. 비어 있으면 거부 안내 문장으로 채움 |
 | `evidence` | 답변에 인용한 청크(`citations`)를 `ChunkStore` 로 풀어 `document_id`·`pdf_page`(=`page_start`)·`title`·`section`·`url` 로 변환. 중복(문서+페이지) 제거, 최대 5개 |
 | `abstained` | 정상 거부(`insufficient_evidence`)일 때 true |
-| `retrieved_chunk_ids` | **최종 검색 단계**(`FINAL_STAGE_ORDER` 기준 마지막 단계, 구성에 따라 vector / hybrid / rerank)의 hits 를 순위대로, 최대 20개. 응답용 표기는 `{응답 document_id}#p{page}#{seq}` 로 변환. Vector·BM25·Hybrid·Re-ranking 각 단계 후보는 응답에 넣지 않고 `PipelineResult.retrieval` 에 단계별로 보존(내부 실험 로그) |
+| `retrieved_chunk_ids` | **최종 검색 단계**(`FINAL_STAGE_ORDER` 기준 마지막 단계, 구성에 따라 vector / hybrid / rerank)의 hits 를 순위대로, 최대 20개. 응답용 표기는 `{응답 document_id}#p{page}#{seq}` 로 변환. Vector·BM25·Hybrid·Re-ranking 각 단계 후보는 응답에 넣지 않고 `PipelineResult.retrieval` 에 단계별로 보존(내부 실험 로그). **거부할 때도** 검색이 실행됐으면 최종 단계 hits 를 그대로 담는다(진단용, `evidence` 는 `[]`). 검색 전에 거부(범위 밖 모델만)했거나 검색 자체가 실패했으면 `[]` |
 
 - `pdf_page` 는 청크의 `page_start` 를 그대로 쓴다. manifest 의 `page_citation_rule` 상 `page_start` 는 **PDF 파일 기준 1부터**다. 인쇄 쪽번호(`PDF 페이지 - printed_page_offset`)로 바꾸지 않는다.
 - 응답용 청크 ID(`#p622#01`)는 진단용이다. 내부 `chunk_id`(`laser_ko:p0622:0001`)와 상호 변환이 가능해야 한다.
