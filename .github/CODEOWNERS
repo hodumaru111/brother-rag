@@ -1,25 +1,31 @@
-# 이 파일은 "작성자"가 아니라 "리뷰어"를 지정한다. → 데이터를 받아 쓰는 사람이 리뷰한다.
-#   A(데이터·평가) 코드 → B가 리뷰 / B(검색) 코드 → C가 리뷰 / C(생성·운영) 코드 → A가 리뷰
-# @A아이디 / @B아이디 / @C아이디 를 실제 GitHub 아이디로 바꾸세요.
+# 각 경로에 "소유자 + 백업 리뷰어"를 함께 적는다.
+#   - 소유자가 PR을 쓰면 GitHub가 작성자를 빼고 백업 리뷰어에게 리뷰를 요청한다.
+#   - 다른 역할이 남의 모듈을 고치면 소유자에게도 리뷰가 요청된다 (AGENTS.md "PR에 이유 명시 + 소유자 승인").
+# 역할: A(데이터·평가) @wjs0951467-wq / B(검색) @lsh0555 / C(생성·운영) @hodumaru111
+# 백업: A 코드 → B가 리뷰 / B 코드 → C가 리뷰 / C 코드 → A가 리뷰
+# 비공개 무료 저장소라 브랜치 보호가 없어 리뷰 요청만 되고 강제되지는 않는다 (CONTRIBUTING §0).
 
-*                         @A아이디 @B아이디 @C아이디
+*                         @wjs0951467-wq @lsh0555 @hodumaru111
 
-/src/brag/ingest/         @B아이디
-/scripts/make_manifest.py @B아이디
-/data/                    @B아이디
-/eval/                    @B아이디 @C아이디
+# A — 데이터·평가 (소유 @wjs0951467-wq, 백업 @lsh0555)
+/src/brag/ingest/         @wjs0951467-wq @lsh0555
+/scripts/make_manifest.py @wjs0951467-wq @lsh0555
+/data/                    @wjs0951467-wq @lsh0555
+/eval/                    @wjs0951467-wq @lsh0555 @hodumaru111
 
-/src/brag/retrieve/       @C아이디
-/configs/                 @C아이디
+# B — 검색 (소유 @lsh0555, 백업 @hodumaru111)
+/src/brag/retrieve/       @lsh0555 @hodumaru111
+/configs/                 @lsh0555 @hodumaru111
 
-/src/brag/generate/       @A아이디
-/src/brag/app/            @A아이디
-/src/brag/pipeline.py     @A아이디
-/src/brag/run.py          @A아이디
+# C — 생성·운영 (소유 @hodumaru111, 백업 @wjs0951467-wq)
+/src/brag/generate/       @hodumaru111 @wjs0951467-wq
+/src/brag/app/            @hodumaru111 @wjs0951467-wq
+/src/brag/pipeline.py     @hodumaru111 @wjs0951467-wq
+/src/brag/run.py          @hodumaru111 @wjs0951467-wq
 
 # 데이터 계약·지표 정의·팀 규칙: 3명 전원
-/src/brag/schemas.py           @A아이디 @B아이디 @C아이디
-/src/brag/evaluate/metrics.py  @A아이디 @B아이디 @C아이디
-/docs/SCHEMAS.md               @A아이디 @B아이디 @C아이디
-/CONTRIBUTING.md               @A아이디 @B아이디 @C아이디
-/AGENTS.md                     @A아이디 @B아이디 @C아이디
+/src/brag/schemas.py           @wjs0951467-wq @lsh0555 @hodumaru111
+/src/brag/evaluate/metrics.py  @wjs0951467-wq @lsh0555 @hodumaru111
+/docs/SCHEMAS.md               @wjs0951467-wq @lsh0555 @hodumaru111
+/CONTRIBUTING.md               @wjs0951467-wq @lsh0555 @hodumaru111
+/AGENTS.md                     @wjs0951467-wq @lsh0555 @hodumaru111
