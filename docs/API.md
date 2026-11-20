@@ -26,7 +26,7 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 ```json
 { "question": "MFC-L2805DW의 피크 소비 전력은 얼마입니까?", "request_id": "r-8f3c2a91d7e04b6f" }
 ```
-- `question`: 질문 원문. 모델명은 문장 안에 있다. `model_code` 같은 별도 필드는 없고, 한 질문에 모델이 2개 이상일 수 있다. 모델은 `brag.models.extract_models` 로 찾는다.
+- `question`: 질문 원문. 모델명은 문장 안에 있다. `model_code` 같은 별도 필드는 없고, 한 질문에 모델이 2개 이상일 수 있다. 모델은 `brag.models.extract_models` 로 찾고, B의 모델 필터는 이 추출 결과를 기준으로 적용한다.
 - `request_id`: 호출마다 새로 만드는 추적용 문자열. 문항 번호가 아니며 로그에만 쓴다.
 - **문항 번호(qid)는 오지 않는다.** 두 필드 외의 값이 와도 무시한다 (모델 정의에서 추가 필드 허용).
 
@@ -80,13 +80,18 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 | `answer` | `PipelineResult.answer`. 비어 있으면 거부 안내 문장으로 채움 |
 | `evidence` | 답변에 인용한 청크(`citations`)를 `ChunkStore` 로 풀어 `document_id`·`pdf_page`(=`page_start`)·`title`·`section`·`url` 로 변환. 중복(문서+페이지) 제거, 최대 5개 |
 | `abstained` | 정상 거부(`insufficient_evidence`)일 때 true |
-| `retrieved_chunk_ids` | 마지막 검색 단계(`FINAL_STAGE_ORDER` 기준) hits 의 `chunk_id` 순서, 최대 20개. 응답용 표기는 `{응답 document_id}#p{page}#{seq}` 로 변환 |
+| `retrieved_chunk_ids` | **최종 검색 단계**(`FINAL_STAGE_ORDER` 기준 마지막 단계, 구성에 따라 vector / hybrid / rerank)의 hits 를 순위대로, 최대 20개. 응답용 표기는 `{응답 document_id}#p{page}#{seq}` 로 변환. Vector·BM25·Hybrid·Re-ranking 각 단계 후보는 응답에 넣지 않고 `PipelineResult.retrieval` 에 단계별로 보존(내부 실험 로그) |
 
 - `pdf_page` 는 청크의 `page_start` 를 그대로 쓴다. manifest 의 `page_citation_rule` 상 `page_start` 는 **PDF 파일 기준 1부터**다. 인쇄 쪽번호(`PDF 페이지 - printed_page_offset`)로 바꾸지 않는다.
 - 응답용 청크 ID(`#p622#01`)는 진단용이다. 내부 `chunk_id`(`laser_ko:p0622:0001`)와 상호 변환이 가능해야 한다.
+- **근거의 출처는 최종 검색 결과뿐**: 답변이 인용하고 `evidence` 로 내보내는 청크는 `retrieved_chunk_ids` 에 들어간 최종 단계 hits 안에서만 나온다 (B의 최종 결과 → C의 생성·인용 검증).
 
 ### 내부 status → 응답
 내부 `status` 는 응답에 노출하지 않는다. 내부 기록(`RunRecord`)과 지표(분모 포함)는 그대로 유지한다.
+
+- **오류와 정상 거부를 섞지 않는다**: 응답에서는 `retrieval_error`·`generation_error`·`timeout` 도 `abstained: true` 로 보이지만, `RunRecord.status` 에는 원래 값을 그대로 기록한다. 응답 변환은 기록이 끝난 뒤 API 계층에서만 한다.
+- 내부 지표에서 이 오류들은 근거 없음 대응 성공(정상 거부)으로 세지 않는다. 정상 거부는 `insufficient_evidence` 만이다 (`metrics.py` 규칙 그대로).
+- Runner 채점에서는 오류 응답이 거부로 보일 수 있으므로, 오류율은 내부 지표(`n_error`, `n_timeout`)로 따로 본다.
 
 | 내부 `status` | `abstained` | `evidence` | `answer` |
 |---|---|---|---|
@@ -115,7 +120,11 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 - **한 문항 60초**: Runner가 요청을 시작한 순간부터 응답을 다 받을 때까지 (접속·전송·서버 처리·재시도 포함). 넘으면 0점이므로 서버 내부 한도(`brag.runtime.Deadline`)는 네트워크 여유를 두고 그보다 짧게 `configs/` 에 둔다. 한도에 닿으면 내부 `timeout` 으로 기록하고 거부 형식으로 응답한다.
 - **재시도**: Runner는 연결 실패 또는 HTTP 500/502/503/504 일 때만 1번 더 시도하며, 같은 60초 안이다. 서버는 그런 오류를 내지 않도록 한다. 4xx·형식 오류·오답은 재시도하지 않는다.
 - **호출 방식**: 한 번에 한 문항씩 순차 호출한다. 동시 요청은 오지 않지만 서버가 깨지지 않게 한다.
-- **상태 비저장**: 질문끼리 정보를 이어 쓰지 않는다 (앞 질문 기억·캐시된 답 재사용 금지). 요청마다 같은 설정으로 처리한다.
+- **상태 비저장**: 질문끼리 정보를 이어 쓰지 않는다 (앞 질문의 내용·답을 다음 질문의 맥락으로 쓰지 않음). 요청마다 같은 설정으로 처리한다.
+- **캐싱과의 구분**: 발제문의 캐싱(정규화한 질문 + 모델 + config 해시가 **같을 때만** 적중)은 다른 질문의 정보를 쓰지 않으므로 "질문 간 기억"과 다르다고 본다. 다만 공지 문구만으로는 불명확하므로:
+  - 캐싱 구현·적중/미적중 비교 실험은 `run.py` 실행(공개·팀 평가셋)에서 한다.
+  - **Runner 제출 서버는 운영진 확인 전까지 `optimization.cache.enabled: false`** 로 띄운다. Portal Q&A로 확인되면 이 줄을 고친다.
+  - 캐시 적중 판단에 질문 순서·이전 요청 내용을 쓰지 않는다.
 - 파이프라인 안에서 인터넷 검색 금지 (LLM API 제외). 질문별 수동 보정 금지.
 - LLM 호출은 `call_with_retry` 를 거치고 재시도 포함 모든 호출을 `LLMCall` 로 기록한다.
 
@@ -156,3 +165,10 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 - 요청에 추가 필드가 있거나 비정상 본문이어도 200 + 형식 유지
 - 응답이 64KB 이하, `answer` 비어 있지 않음, `evidence` 최대 5개, `retrieved_chunk_ids` 최대 20개
 - 응답 문서 ID 가 두 허용값 중 하나이고 `pdf_page` 가 정수 또는 null
+- **ID·페이지 변환 검증** (A가 만든 실제 청크로):
+  - 내부 `chunk_id` → 응답용 청크 ID → 내부 `chunk_id` 왕복 변환이 같은 값으로 돌아옴
+  - `evidence[].document_id` 가 manifest `document_id` 의 대응값(`inkjet_ko`→`MAN-INKJET-CVT830`, `laser_ko`→`MAN-LASER-CVL2508`)과 일치
+  - `pdf_page` 가 청크 `page_start`(PDF 기준 1부터)와 같고 문서 쪽수(466 / 633) 범위 안. 인쇄 쪽번호로 바뀌지 않음
+  - 공개 DEV 문항의 정답 근거(문서+페이지)가 `evidence` 에 그대로 나오는지 확인
+- `evidence` 의 청크가 모두 `retrieved_chunk_ids` 안에 있음
+- 내부 오류·타임아웃 문항의 `RunRecord.status` 가 `insufficient_evidence` 로 바뀌지 않음
