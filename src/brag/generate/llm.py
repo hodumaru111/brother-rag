@@ -1,0 +1,232 @@
+"""LLM 클라이언트 (역할 C). 모든 생성 호출은 여기를 거친다.
+
+규칙 (AGENTS.md, runtime.py):
+- 호출은 `brag.runtime.call_with_retry` 로 한다 — 네트워크·5xx 에 한해 1회 재시도, 같은 시간 한도 안에서.
+- SDK 자체 재시도는 끈다(max_retries=0). 재시도는 call_with_retry 한 곳에서만 일어나야 기록이 맞는다.
+- 실패한 시도를 포함해 **모든 시도를 LLMCall 로 기록**한다 (토큰·비용·지연·attempt·error).
+- 제공사·모델명·max_tokens·temperature·단가는 configs 에서 읽는다. 코드에 하드코딩하지 않는다.
+- API 키는 brag.settings.require 로만 읽는다.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any, Literal, Protocol
+
+from brag.runtime import Deadline, call_with_retry
+from brag.schemas import LLMCall
+
+Purpose = Literal["generate", "rewrite", "rerank", "judge", "other"]
+TOKENS_PER_PRICE_UNIT = 1_000_000  # pricing 단가는 USD / 1M tokens (configs/base.yaml)
+MAX_ERROR_CHARS = 200
+UNSET = {"", "TBD", None}
+
+
+@dataclass
+class Completion:
+    text: str
+    input_tokens: int
+    output_tokens: int
+    model: str
+
+
+class Backend(Protocol):
+    """제공사별 호출 1회. timeout_s 안에 끝내지 못하면 예외를 던진다."""
+
+    def complete(
+        self,
+        *,
+        model: str,
+        system: str | None,
+        user: str,
+        max_tokens: int,
+        temperature: float,
+        seed: int | None,
+        timeout_s: float,
+    ) -> Completion: ...
+
+
+class AnthropicBackend:
+    def __init__(self) -> None:
+        import anthropic
+
+        from brag.settings import require
+
+        self._client = anthropic.Anthropic(api_key=require("ANTHROPIC_API_KEY"), max_retries=0)
+
+    def complete(self, *, model, system, user, max_tokens, temperature, seed, timeout_s):
+        # anthropic==2.5.0 의 messages.create 에는 temperature·seed 인자가 없다 (고정 SDK 확인).
+        kwargs: dict[str, Any] = {
+            "model": model,
+            "max_tokens": max_tokens,
+            "messages": [{"role": "user", "content": user}],
+            "timeout": timeout_s,
+        }
+        if system:
+            kwargs["system"] = system
+        msg = self._client.messages.create(**kwargs)
+        text = "".join(getattr(b, "text", "") for b in msg.content if b.type == "text")
+        return Completion(
+            text=text,
+            input_tokens=msg.usage.input_tokens or 0,
+            output_tokens=msg.usage.output_tokens or 0,
+            model=msg.model or model,
+        )
+
+
+class OpenAIBackend:
+    def __init__(self) -> None:
+        import openai
+
+        from brag.settings import require
+
+        self._client = openai.OpenAI(api_key=require("OPENAI_API_KEY"), max_retries=0)
+
+    def complete(self, *, model, system, user, max_tokens, temperature, seed, timeout_s):
+        messages = [{"role": "system", "content": system}] if system else []
+        messages.append({"role": "user", "content": user})
+        resp = self._client.chat.completions.create(
+            model=model,
+            messages=messages,
+            max_completion_tokens=max_tokens,
+            temperature=temperature,
+            seed=seed,
+            timeout=timeout_s,
+        )
+        usage = resp.usage
+        return Completion(
+            text=resp.choices[0].message.content or "",
+            input_tokens=(usage.prompt_tokens if usage else 0) or 0,
+            output_tokens=(usage.completion_tokens if usage else 0) or 0,
+            model=resp.model or model,
+        )
+
+
+class FakeBackend:
+    """테스트·오프라인 점검용. 정해진 응답(또는 예외)을 순서대로 돌려준다. 토큰은 글자 수로 근사."""
+
+    def __init__(self, replies: list[str | Exception] | Callable[[str], str]) -> None:
+        self.replies = replies
+        self.calls: list[str] = []
+
+    def complete(self, *, model, system, user, max_tokens, temperature, seed, timeout_s):
+        self.calls.append(user)
+        if callable(self.replies):
+            reply: str | Exception = self.replies(user)
+        else:
+            reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return Completion(text=reply, input_tokens=len(user), output_tokens=len(reply), model=model)
+
+
+BACKENDS: dict[str, Callable[[], Backend]] = {
+    "anthropic": AnthropicBackend,
+    "openai": OpenAIBackend,
+}
+
+
+def cost_usd(
+    pricing: Mapping[str, Any], model: str, input_tokens: int, output_tokens: int
+) -> float:
+    """단가가 없는 모델은 0 (비용 미기입). 단가 기입은 configs pricing.models."""
+    price = (pricing.get("models") or {}).get(model)
+    if not price:
+        return 0.0
+    return (
+        input_tokens * float(price["input"]) + output_tokens * float(price["output"])
+    ) / TOKENS_PER_PRICE_UNIT
+
+
+class LLMClient:
+    """설정(generation·pricing·max_retries·seed)에 따라 호출하고 모든 시도를 LLMCall 로 남긴다."""
+
+    def __init__(self, cfg: Mapping[str, Any], backend: Backend | None = None) -> None:
+        gen = cfg["generation"]
+        self.model: str = gen["model"]
+        self.max_tokens = int(gen["max_output_tokens"])
+        self.temperature = float(gen["temperature"])
+        self.seed = cfg.get("seed")
+        self.max_retries = int(cfg.get("max_retries", 1))
+        self.pricing: Mapping[str, Any] = cfg.get("pricing") or {}
+        if backend is None:
+            provider = gen.get("provider")
+            if provider in UNSET or self.model in UNSET:
+                raise ValueError(
+                    "configs generation.provider / generation.model 이 정해지지 않았습니다 (TBD)."
+                )
+            if provider not in BACKENDS:
+                raise ValueError(f"지원하지 않는 generation.provider: {provider}")
+            backend = BACKENDS[provider]()
+        self.backend = backend
+
+    def complete(
+        self,
+        user: str,
+        deadline: Deadline,
+        *,
+        system: str | None = None,
+        purpose: Purpose = "generate",
+    ) -> tuple[str, list[LLMCall]]:
+        """(응답 텍스트, 이번 호출의 LLMCall 목록) 반환. 실패하면 기록을 붙인 LLMError 를 던진다."""
+        calls: list[LLMCall] = []
+        started: dict[int, float] = {}
+
+        def attempt(remaining_s: float) -> Completion:
+            started[len(started)] = time.perf_counter()
+            return self.backend.complete(
+                model=self.model,
+                system=system,
+                user=user,
+                max_tokens=self.max_tokens,
+                temperature=self.temperature,
+                seed=self.seed,
+                timeout_s=max(remaining_s, 0.001),
+            )
+
+        def on_error(n: int, exc: BaseException) -> None:
+            t0 = started.get(n, time.perf_counter())
+            calls.append(
+                LLMCall(
+                    model=self.model,
+                    purpose=purpose,
+                    latency_ms=round((time.perf_counter() - t0) * 1000, 1),
+                    attempt=n,
+                    error=f"{type(exc).__name__}: {exc}"[:MAX_ERROR_CHARS],
+                )
+            )
+
+        try:
+            comp, n = call_with_retry(attempt, deadline, self.max_retries, on_error)
+        except Exception as exc:
+            raise LLMError(exc, calls) from exc
+        calls.append(
+            LLMCall(
+                model=comp.model,
+                purpose=purpose,
+                input_tokens=comp.input_tokens,
+                output_tokens=comp.output_tokens,
+                cost_usd=cost_usd(self.pricing, comp.model, comp.input_tokens, comp.output_tokens),
+                latency_ms=round((time.perf_counter() - started[n]) * 1000, 1),
+                attempt=n,
+                token_source="estimated" if isinstance(self.backend, FakeBackend) else "measured",
+            )
+        )
+        return comp.text, calls
+
+
+class LLMError(Exception):
+    """LLM 호출 실패. 실패한 시도의 LLMCall 기록(calls)을 함께 전달한다."""
+
+    def __init__(self, cause: BaseException, calls: list[LLMCall]) -> None:
+        super().__init__(f"{type(cause).__name__}: {cause}")
+        self.cause = cause
+        self.calls = calls
+
+    @property
+    def is_timeout(self) -> bool:
+        return (
+            isinstance(self.cause, TimeoutError) or "timeout" in type(self.cause).__name__.lower()
+        )
