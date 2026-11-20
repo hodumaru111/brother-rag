@@ -84,6 +84,7 @@
 | 조건 | 누가 → 누구 | 무엇 | 형식 |
 |---|---|---|---|
 | API 계약 초안 작성 | C → 전원 | 요청·응답 형식 합의 | `docs/API.md` PR (A·B 승인) |
+| 검색·리라이트 함수 동작 | B → C | C의 `pipeline.py` 가 B의 함수를 호출하는 지점 | `Retriever.search()` → 단계별 `list[RetrievalHit]` 를 `PipelineResult.retrieval` 에 그대로 저장. 리라이트는 `retrieve/` 의 함수가 변환 질의와 모델 코드·조건 보존 여부를 돌려주고, C가 `rewritten_query`·리라이트 `LLMCall` 로 기록. 캐시 조회·`cache_hit` 기록은 C |
 | v0 청크 완성 | A → B | v0 청크 (페이지 단위, `model_tag_source=document`) | `Chunk` JSONL — 파일은 공유 드라이브로, 커밋 금지 |
 | v1 청크(모델 태깅) 완성 | A → B | v1 청크 | 위와 같음 + 해시를 DECISIONS.md 에 기록 |
 | `Retriever.search()` 동작 | B → C | 검색기 | `list[RetrievalHit]` |
