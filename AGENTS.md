@@ -11,8 +11,8 @@ Brother 프린터·복합기 10개 모델(`src/brag/models.py`)의 기술지원 
 - 데이터는 `brag.schemas` 의 모델(Chunk, RetrievalHit, PipelineResult, RunRecord, EvalItem, Grade)로만 주고받는다.
 - 모델 코드 추출은 `brag.models.extract_models / in_scope_codes` 를 쓴다. 새로 만들지 않는다.
 - LLM 호출은 `brag.runtime.call_with_retry` 를 거치고, 재시도를 포함한 모든 호출을 `LLMCall` 로 기록한다.
-- 설정값(모델명, top_k, 임계값, 단가)은 `configs/*.yaml` 에서 읽는다. 코드에 숫자·모델명을 하드코딩하지 않는다.
-- 로그(`RetrievalHit`, `RunRecord`)에는 청크 본문을 넣지 않는다. chunk_id·문서·페이지·점수만 넣는다.
+- 설정값(모델명, top_k, 임계값, 단가 등 바꿔 볼 수 있는 매개변수)은 `configs/*.yaml` 에서 읽는다. 코드에 이런 숫자·모델명을 하드코딩하지 않는다.
+- 로그(`RetrievalHit`, `RunRecord`)에는 청크 본문을 넣지 않는다. 스키마가 정의한 필드(chunk_id·문서·페이지·점수·토큰·비용·지연 등)만 넣는다.
 - 작업을 끝내기 전에 `make check` 를 실행해 통과시킨다.
 - 새 의존성은 `pyproject.toml` 의 해당 그룹에 `==` 버전으로 추가한다.
 
@@ -30,7 +30,12 @@ Brother 프린터·복합기 10개 모델(`src/brag/models.py`)의 기술지원 
 |---|---|---|
 | `src/brag/ingest/`, `data/`, `eval/` | A | PR에 이유 명시 + A 승인 |
 | `src/brag/retrieve/`, `configs/` | B | PR에 이유 명시 + B 승인 |
-| `src/brag/generate/`, `pipeline.py`, `run.py`, `app/` | C | PR에 이유 명시 + C 승인 |
+| `src/brag/generate/`, `src/brag/pipeline.py`, `src/brag/run.py`, `src/brag/app/` | C | PR에 이유 명시 + C 승인 |
+| 공용: `src/brag/runtime.py`, `models.py`, `io.py`, `config.py`, `settings.py`, `scripts/`, `tests/` | 없음 | PR에 영향 범위 명시 + 다른 역할 1명 이상 승인 |
+
+**역할 지정**: 세션을 시작할 때 사용자가 A/B/C 중 맡은 역할을 알려 준다. 지정되지 않았으면 작업 전에 물어보고, 자기 역할의 소유 경로만 수정한다.
+
+**동시 작업**: 다른 세션과 같은 작업 폴더를 쓰지 않는다. 별도 브랜치·별도 worktree에서 작업하고, 공유 폴더에서 `checkout`·`rebase`·`reset` 하지 않는다 (CONTRIBUTING §1).
 
 ## 자주 쓰는 명령
 ```bash
