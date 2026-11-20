@@ -15,8 +15,8 @@
 | 공식 한국어 PDF 2종(잉크젯 466p, 레이저 633p)만 고정 자료로 사용, 한 파일은 한 번만 보관 | `data/manifest.json` (sha256), `scripts/doctor.py` | ✅ |
 | 표지의 범위 밖 모델은 색인·응답 대상에서 제외 | manifest `cover_models` vs `models`, `docs/DECISIONS.md` | ✅ (청킹 구현은 🔧 A) |
 | 페이지와 절 번호가 다르면 인용 기준을 명시 | manifest `page_citation_rule` (PDF 페이지 기준) | ✅ |
-| 공식 FAQ는 선택. 미확보 자체는 감점 없음 | manifest `faq.status` | ✅ |
-| (대비) 상세 발제문·추가 문서가 들어와도 같은 품질로 처리. 추가 문서는 발제문·공지가 허용한 공식 자료만 | `docs/DECISIONS.md` 확장성 원칙(제안), 스키마 일반화 #13 | ⚠ 팀 합의 대기 |
+| 공식 FAQ는 선택. 미확보 자체는 감점 없음 | manifest `faq.status` (2026-11-20 확인: 목록·상세 접근 가능, DCP-T830DW 112건, robots.txt는 목록·상세 허용·인쇄용 금지, 이용 조건 미확인, 동영상뿐인 FAQ·AI 번역 고지 있음 → manifest 갱신은 🔧 A) | ✅ 현재 미사용 |
+| (대비) 고정 평가 자료는 PDF 2종으로 유지. 상세 발제문·공지가 추가 공식 자료를 허용할 때만 정해진 절차로 넣고 같은 품질로 처리 | `docs/DECISIONS.md` 확장성 원칙 1~4(제안), 스키마 일반화 설계 이슈 #13 | ⚠ 팀 합의 대기 |
 
 ## 2. 평가 조건 (어기면 안 되는 규칙)
 
