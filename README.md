@@ -17,6 +17,31 @@ make smoke                                # 데이터·API 없이 하네스 전�
 - `doctor` 결과에 ❌ 가 없으면 준비 끝. 결과 화면을 팀 채널에 올린다 (재현 증빙).
 - Linux + GPU 없음: `TORCH_CPU=1 bash scripts/setup_env.sh` 로 CPU용 torch를 받아 용량을 줄인다.
 
+**pip 설치만 따로 할 때** (버전은 `pyproject.toml` 한 곳에서 관리):
+```bash
+pip install -r requirements.txt        # 전체 (= pip install -e ".[all]") — torch 포함이라 용량이 크다
+pip install -r requirements-dev.txt    # 검사 도구만 (= CI 구성)
+```
+**역할별 최소 설치** (처음에는 이것을 권장):
+```bash
+pip install -e ".[dev,ingest]"                    # A 데이터·평가 — torch 등 검색·생성 라이브러리 없음
+pip install -e ".[dev,retrieve]"                  # B 검색·최적화
+pip install -e ".[dev,retrieve,generate,app]"     # C 생성·API·운영 (파이프라인이 B의 검색을 호출)
+```
+pip 밖에서 필요한 도구: Python 3.12(3.14 가능), Git, (선택) make, (PM) GitHub CLI `gh`.
+
+**설치 검증 현황** — CI는 `.[dev]` 만 설치해 기본 검사를 돌린다. 역할별·전체 설치와 실제 실행은 각자 확인한 결과를 이 표에 갱신한다.
+
+| 그룹 | 검증 범위 | 결과 | 확인 |
+|---|---|---|---|
+| `dev` | 설치 + `make check` 4단계 | ✅ CI(Python 3.12), ✅ Windows·3.14.6 로컬 | C, 2026-11-20 |
+| `ingest` (A) | 설치 + PDF 읽기 | ⬜ 미확인 (A가 3.14에서 확인 예정) | |
+| `retrieve` (B) | 고정 의존성 4개 설치·`pip check`·import·작은 BM25/FAISS 예제 | ✅ Windows·3.14.6 (최소 동작). `-e .[retrieve]`·`requirements.txt` 명령, 실제 PDF·임베딩 모델, Linux는 미확인 | B, 2026-11-20 |
+| `generate`·`app` (C) | 설치 + LLM 호출·API 기동 | ⬜ 미확인 | |
+| `all` | `pip install -r requirements.txt` 전체 | ⬜ 미확인 | |
+
+최종 재현 Python 버전(3.12 유지 또는 3.14 통일)은 이 표가 채워진 뒤, 늦어도 코드 프리즈 전에 정한다 (`docs/DECISIONS.md`).
+
 | 명령 | 용도 |
 |---|---|
 | `make doctor` | Python·패키지 버전·훅·.env·PDF 해시 점검 |
