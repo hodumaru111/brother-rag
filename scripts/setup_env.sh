@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 
 PY="${PY:-}"
 if [ -z "$PY" ]; then
-  for c in python3.14 python3.13 python3.12 python3.11 python3 python; do
+  for c in python3.12 python3.14 python3.13 python3.11 python3 python; do
     if command -v "$c" >/dev/null 2>&1; then PY="$c"; break; fi
   done
 fi

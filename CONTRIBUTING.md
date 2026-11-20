@@ -86,7 +86,7 @@ scope: ingest | retrieve | generate | app | eval | harness
 - **프리즈 절차**: 프리즈 커밋 지정 → clean clone 전체 재현 성공 → `v1.0-final` 태그. 재현이 실패하면 수정 PR을 머지하고 새 프리즈 커밋으로 재현을 다시 한다. 프리즈 이후에는 재현 수정 외 변경을 하지 않는다.
 
 ## 9. 버전·의존성
-- Python: 지원 범위는 `pyproject.toml`의 `>=3.11,<3.15`, **팀 실행 기준은 3.14** (`.python-version`). 단, `faiss-cpu` 는 3.14용 Linux·macOS 패키지가 없다 (`docs/DECISIONS.md` 2026-11-20). 새 의존성은 `pyproject.toml`에 `==` 버전으로 추가하고 PR에 이유를 적는다.
+- Python: 지원 범위는 `pyproject.toml`의 `>=3.11,<3.15`, **팀 실행 기준은 3.12** (`.python-version`, CI). 3.14도 쓸 수 있지만 `retrieve` 그룹·배포 환경 검증 전이며, `faiss-cpu` 는 3.14용 Linux·macOS 패키지가 없다 (`docs/DECISIONS.md` 2026-11-20). 새 의존성은 `pyproject.toml`에 `==` 버전으로 추가하고 PR에 이유를 적는다.
 - 임베딩·리랭커·생성 모델 이름과 버전은 `configs/`에만 적는다 (코드에 하드코딩 금지).
 - 생성 temperature 0, seed 고정.
 - 태그: `v0.1`(검색 동작) → `v0.2`(end-to-end) → `v0.3`(비교표 초안) → `v1.0-final`(프리즈 커밋 재현 성공 후).
