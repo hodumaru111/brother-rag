@@ -37,7 +37,7 @@ pip 밖에서 필요한 도구: Python 3.12(3.14 가능), Git, (선택) make, (P
 | `dev` | 설치 + `make check` 4단계 | ✅ CI(Python 3.12), ✅ Windows·3.14.6 로컬 | C, 2026-11-20 |
 | `ingest` (A) | 설치 + PDF 읽기 | ⬜ 미확인 (A가 3.14에서 확인 예정) | |
 | `retrieve` (B) | 고정 의존성 4개 설치·`pip check`·import·작은 BM25/FAISS 예제 | ✅ Windows·3.14.6 (최소 동작). `-e .[retrieve]`·`requirements.txt` 명령, 실제 PDF·임베딩 모델, Linux는 미확인 | B, 2026-11-20 |
-| `api` (C) | 설치 + 서버 기동 + `/health`·`/agent/invoke` 호출 (dummy 파이프라인) | ✅ Windows·3.14.6 로컬 | C, 2026-11-20 |
+| `api` (C) | 설치 + 서버 기동 + `/health`·`/agent/invoke` 호출 (dummy 파이프라인, **응답 형식만** — ChunkStore·검색 미연결이라 답변·근거 정확도는 미검증) | ✅ Windows·3.14.6 로컬, ✅ CI(3.12) 테스트 | C, 2026-11-20 |
 | `generate`·`app` (C) | 설치 + LLM 호출 | ⬜ 미확인 | |
 | `all` | `pip install -r requirements.txt` 전체 | ⬜ 미확인 | |
 

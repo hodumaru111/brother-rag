@@ -3,6 +3,8 @@
 - 내부 status 는 응답에 노출하지 않는다. 오류·타임아웃도 응답에서는 거부 형식이지만,
   내부 기록(RunRecord.status)은 원래 값을 유지한다 — 변환은 기록이 끝난 뒤 이 모듈에서만 한다.
 - 청크 본문은 응답에 넣지 않는다. 위치(문서·PDF 페이지)와 제목·절·URL 만 쓴다.
+- 근거(evidence)는 최종 검색 hits·ChunkStore·질문 모델로 검증된 인용만 쓴다 (valid_citation_chunks).
+  ChunkStore 가 연결되기 전(현재 DummyPipeline 단계)에는 근거가 항상 [] 이다.
 """
 
 from __future__ import annotations
@@ -62,21 +64,38 @@ def final_stage_hits(result: PipelineResult) -> list[RetrievalHit]:
     return []
 
 
-def build_evidence(
-    citations: list[str], doc_map: Mapping[str, str], lookup: ChunkLookup | None = None
-) -> list[Evidence]:
-    """인용 chunk_id -> 근거 위치. 문서 ID 대응이 없으면 버리고, (문서, 페이지) 중복은 하나만."""
+def valid_citation_chunks(
+    result: PipelineResult, lookup: ChunkLookup | None
+) -> tuple[list[Chunk], int]:
+    """근거로 쓸 수 있는 인용만 남긴다. (남은 청크, 버린 개수) 반환.
+
+    다음을 모두 만족해야 근거가 된다 (docs/API.md 인용 구성):
+    - 최종 검색 단계 hits 에 있는 chunk_id (검색된 근거만 인용)
+    - ChunkStore 에 실재하는 청크 (ID 문자열에서 문서·페이지를 추측하지 않음)
+    - 질문에서 모델을 찾았다면 그 모델 중 하나 이상에 적용되는 청크 (교차 모델 인용 차단)
+    lookup 이 없으면(ChunkStore 미연결) 근거는 비어 있다.
+    """
+    if lookup is None:
+        return [], len(result.citations)
+    final_ids = {h.chunk_id for h in final_stage_hits(result)}
+    models = set(result.detected_models)
+    kept: list[Chunk] = []
+    dropped = 0
+    for cid in result.citations:
+        chunk = lookup(cid) if cid in final_ids else None
+        if chunk is None or (models and not models & set(chunk.applicable_models)):
+            dropped += 1
+            continue
+        kept.append(chunk)
+    return kept, dropped
+
+
+def build_evidence(chunks: list[Chunk], doc_map: Mapping[str, str]) -> list[Evidence]:
+    """검증된 청크 -> 근거 위치. 문서 ID 대응이 없으면 버리고, (문서, 페이지) 중복은 하나만."""
     out: list[Evidence] = []
     seen: set[tuple[str, int]] = set()
-    for cid in citations:
-        chunk = lookup(cid) if lookup else None
-        if chunk is not None:
-            doc, page = chunk.document_id, chunk.page_start
-        else:
-            parsed = parse_internal_id(cid)
-            if parsed is None:
-                continue
-            doc, page, _ = parsed
+    for chunk in chunks:
+        doc, page = chunk.document_id, chunk.page_start
         if doc not in doc_map or (doc, page) in seen:
             continue
         seen.add((doc, page))
@@ -84,9 +103,9 @@ def build_evidence(
             Evidence(
                 document_id=doc_map[doc],
                 pdf_page=page,  # page_start = PDF 기준 1부터 (manifest page_citation_rule)
-                title=chunk.title if chunk else None,
-                section=chunk.section if chunk else None,
-                url=(chunk.source_url or None) if chunk else None,
+                title=chunk.title,
+                section=chunk.section,
+                url=chunk.source_url or None,
             )
         )
         if len(out) >= MAX_EVIDENCE:
@@ -114,13 +133,16 @@ def abstain_response(api_cfg: Mapping[str, Any]) -> InvokeResponse:
 
 def to_response(
     result: PipelineResult, api_cfg: Mapping[str, Any], lookup: ChunkLookup | None = None
-) -> InvokeResponse:
+) -> tuple[InvokeResponse, int]:
+    """(응답, 검증에서 버린 인용 수) 반환. 버린 수는 서버 로그용."""
     doc_map: Mapping[str, str] = api_cfg["document_ids"]
     retrieved = build_retrieved_ids(result, doc_map)
+    dropped = 0
     if result.status == Status.ANSWERED and result.answer.strip():
+        chunks, dropped = valid_citation_chunks(result, lookup)
         resp = InvokeResponse(
             answer=result.answer.strip(),
-            evidence=build_evidence(result.citations, doc_map, lookup),
+            evidence=build_evidence(chunks, doc_map),
             abstained=False,
             retrieved_chunk_ids=retrieved,
         )
@@ -128,7 +150,7 @@ def to_response(
         # insufficient_evidence(정상 거부)와 retrieval/generation_error·timeout 은 응답에서 같은 모양.
         resp = abstain_response(api_cfg)
         resp.retrieved_chunk_ids = retrieved
-    return fit_size(resp)
+    return fit_size(resp), dropped
 
 
 def to_json_bytes(resp: InvokeResponse) -> bytes:

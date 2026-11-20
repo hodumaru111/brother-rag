@@ -7,7 +7,11 @@
 - POST /agent/invoke  : 어떤 경우에도 HTTP 200 + 규격 형식. 예외·타임아웃·잘못된 요청은 거부 형식.
 - 인증 없음, 리다이렉트 없음, 문서 화면(/docs) 없음. 청크 본문·파일을 내려주는 경로를 만들지 않는다.
 - 요청마다 독립 처리한다 (앞 질문의 정보를 다음 질문에 쓰지 않음). Memory 는 이 경로에서 쓰지 않는다.
-- 로그에는 request_id·내부 status·지연 등만 남기고 질문 원문·답변은 남기지 않는다.
+- 실행 기록: 이 경로는 RunRecord 를 만들거나 저장하지 않는다 (RunRecord 는 평가 러너 run.py 전용).
+  Runner 질문은 비공개 평가 문항이므로, 호출마다 로그 한 줄(JSON)로 request_id·내부 status·
+  error_stage·지연·개수만 남기고 질문 원문·답변·청크 본문은 남기지 않는다.
+- 현재 상태: 파이프라인은 설정(pipeline.name)대로 만들고, ChunkStore(lookup)는 아직 연결하지 않았다.
+  따라서 evidence 는 항상 [] 이며, 이 서버로 확인하는 것은 응답 형식이지 답변·근거 정확도가 아니다.
 """
 
 from __future__ import annotations
@@ -83,7 +87,7 @@ def create_app(
             result, latency_ms = await run_in_threadpool(
                 answer_with_timeout, pipe, req.question, timeout_s
             )
-            resp = to_response(result, api_cfg, lookup)
+            resp, dropped = to_response(result, api_cfg, lookup)
             _log_event(
                 event="invoke",
                 request_id=request_id,
@@ -92,6 +96,7 @@ def create_app(
                 latency_ms=round(latency_ms, 1),
                 abstained=resp.abstained,
                 n_evidence=len(resp.evidence),
+                n_citations_dropped=dropped,
                 n_retrieved=len(resp.retrieved_chunk_ids),
                 n_llm_calls=len(result.llm_calls),
             )
