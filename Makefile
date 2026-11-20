@@ -3,7 +3,7 @@ PY ?= python
 CONFIG ?= configs/experiments/C_rerank.yaml
 EVAL ?= eval/dev_team.jsonl
 
-.PHONY: setup doctor check lint test forbidden validate smoke ingest index run score app
+.PHONY: setup doctor check lint test forbidden validate smoke ingest index run score serve app
 
 setup:      ## 최초 1회: venv + 고정 버전 설치 + 훅 + .env + 점검
 	bash scripts/setup_env.sh
@@ -29,5 +29,7 @@ run:        ## 평가 실행: make run CONFIG=... EVAL=...
 	$(PY) -m brag.run --config $(CONFIG) --eval $(EVAL)
 score:      ## make score RUN=runs/<id> [GRADES=...]
 	$(PY) -m brag.evaluate.report --run $(RUN) --eval $(EVAL) $(if $(GRADES),--grades $(GRADES),)
+serve:      ## [C] Runner API 서버: make serve CONFIG=...  (docs/API.md)
+	$(PY) -m brag.app.server --config $(CONFIG)
 app:        ## [C] 시연 UI
 	streamlit run src/brag/app/streamlit_app.py

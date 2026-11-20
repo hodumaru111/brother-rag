@@ -44,6 +44,15 @@ optimization:
     enabled: false
     method: rule           # rule | llm
 
+api:                       # Runner 호출용 Agent API 서버 (docs/API.md, 역할 C)
+  host: 0.0.0.0            # 바인딩 주소. 제출 주소는 실제 IP·https 주소여야 함 (0.0.0.0 제출 불가)
+  port: 8001
+  server_timeout_s: 45     # 서버 내부 한도. Runner 60초에 접속·전송·재시도 여유를 남김
+  abstain_message: "제공된 설명서에서 해당 정보를 찾을 수 없습니다."
+  document_ids:            # 내부 manifest document_id -> 응답 document_id (공지 BROTHER10-PUBLIC-v1)
+    inkjet_ko: MAN-INKJET-CVT830
+    laser_ko: MAN-LASER-CVL2508
+
 pricing:                   # USD / 1M tokens. 기준일과 출처를 반드시 기입
   as_of: "YYYY-MM-DD"
   source: ""

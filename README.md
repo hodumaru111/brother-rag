@@ -26,18 +26,19 @@ pip install -r requirements-dev.txt    # 검사 도구만 (= CI 구성)
 ```bash
 pip install -e ".[dev,ingest]"                    # A 데이터·평가 — torch 등 검색·생성 라이브러리 없음
 pip install -e ".[dev,retrieve]"                  # B 검색·최적화
-pip install -e ".[dev,retrieve,generate,app]"     # C 생성·API·운영 (파이프라인이 B의 검색을 호출)
+pip install -e ".[dev,retrieve,generate,api,app]" # C 생성·API·운영 (파이프라인이 B의 검색을 호출)
 ```
 pip 밖에서 필요한 도구: Python 3.12(3.14 가능), Git, (선택) make, (PM) GitHub CLI `gh`.
 
-**설치 검증 현황** — CI는 `.[dev]` 만 설치해 기본 검사를 돌린다. 역할별·전체 설치와 실제 실행은 각자 확인한 결과를 이 표에 갱신한다.
+**설치 검증 현황** — CI는 `.[dev,api]` 를 설치해 기본 검사와 Runner API 형식 테스트를 돌린다. 역할별·전체 설치와 실제 실행은 각자 확인한 결과를 이 표에 갱신한다.
 
 | 그룹 | 검증 범위 | 결과 | 확인 |
 |---|---|---|---|
 | `dev` | 설치 + `make check` 4단계 | ✅ CI(Python 3.12), ✅ Windows·3.14.6 로컬 | C, 2026-11-20 |
 | `ingest` (A) | 설치 + PDF 읽기 | ⬜ 미확인 (A가 3.14에서 확인 예정) | |
 | `retrieve` (B) | 고정 의존성 4개 설치·`pip check`·import·작은 BM25/FAISS 예제 | ✅ Windows·3.14.6 (최소 동작). `-e .[retrieve]`·`requirements.txt` 명령, 실제 PDF·임베딩 모델, Linux는 미확인 | B, 2026-11-20 |
-| `generate`·`app` (C) | 설치 + LLM 호출·API 기동 | ⬜ 미확인 | |
+| `api` (C) | 설치 + 서버 기동 + `/health`·`/agent/invoke` 호출 (dummy 파이프라인, **응답 형식만** — ChunkStore·검색 미연결이라 답변·근거 정확도는 미검증) | ✅ Windows·3.14.6 로컬, ✅ CI(3.12) 테스트 | C, 2026-11-20 |
+| `generate`·`app` (C) | 설치 + LLM 호출 | ⬜ 미확인 | |
 | `all` | `pip install -r requirements.txt` 전체 | ⬜ 미확인 | |
 
 최종 재현 Python 버전(3.12 유지 또는 3.14 통일)은 이 표가 채워진 뒤, 늦어도 코드 프리즈 전에 정한다 (`docs/DECISIONS.md`).
@@ -47,6 +48,7 @@ pip 밖에서 필요한 도구: Python 3.12(3.14 가능), Git, (선택) make, (P
 | `make doctor` | Python·패키지 버전·훅·.env·PDF 해시 점검 |
 | `make check` | PR 전 필수 (금지 파일·lint·스키마·테스트) |
 | `make smoke` | 하네스 흐름 점검 |
+| `make serve CONFIG=configs/experiments/smoke.yaml` | Runner API 서버 기동 (`docs/API.md`). make 없으면 `python -m brag.app.server --config ...` |
 
 ## 전체 재현 (최종 제출용 — TODO)
 ```bash
@@ -86,7 +88,7 @@ src/brag/
   retrieve/[B]      Vector · BM25 · RRF · Rerank
   generate/[C]      프롬프트 · 근거 기반 생성 · 거부
   evaluate/         발제문 지표 그대로 (metrics.py)
-  app/     [C]      Streamlit 시연
+  app/     [C]      Runner API 서버 (server.py · contract.py · convert.py) + Streamlit 시연
 scripts/            setup_env · doctor · bootstrap_repo · 금지 파일 검사 · JSONL 검증
 results/            보고서에 쓰는 공식 run 로그 (청크 본문 없음)
 docs/               ROLES · SCHEMAS · EXPERIMENTS · DECISIONS · SETUP_GITHUB
