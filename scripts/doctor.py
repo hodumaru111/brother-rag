@@ -122,11 +122,12 @@ def check_git() -> None:
         ok("git", f"브랜치 {branch} / origin {remote}")
     except Exception:  # noqa: BLE001
         warn("git", f"브랜치 {branch} / origin 미설정")
-    hook = ROOT / ".git" / "hooks" / "pre-commit"
-    if hook.exists() and "pre-commit" in hook.read_text(errors="ignore"):
-        ok("pre-commit 훅", "설치됨")
-    else:
-        fail("pre-commit 훅", "미설치 → pre-commit install")
+    for hook_name in ("pre-commit", "pre-push"):
+        hook = ROOT / ".git" / "hooks" / hook_name
+        if hook.exists() and "pre-commit" in hook.read_text(errors="ignore"):
+            ok(f"{hook_name} 훅", "설치됨")
+        else:
+            fail(f"{hook_name} 훅", "미설치 → pre-commit install")
     try:
         name, email = git("config", "user.name"), git("config", "user.email")
         ok("git 사용자", f"{name} <{email}>")

@@ -24,6 +24,11 @@ bash scripts/bootstrap_repo.sh <내아이디>/brother-rag <A아이디> <B아이�
 GitHub Education(학생 Pro) 적용 여부를 확인하거나, 공개 저장소로 만들거나(원문·청크·색인은 어차피 커밋 금지),
 규칙을 약속으로 운영한다. CI와 pre-commit은 어느 경우든 동작한다.
 
+**이 팀의 선택: 규칙으로 운영.** 보완 장치는 다음과 같다.
+- 로컬 훅: `pre-commit install` 이 pre-commit·pre-push 훅을 함께 설치한다. main 직접 커밋(`no-commit-to-branch`)과 main 직접 push(`no-push-to-main`)를 막는다. `make doctor` 가 두 훅 설치 여부를 확인한다.
+- CI 감지: main에 push된 커밋이 PR 머지로 들어오지 않았으면 `main-via-pr` 잡이 실패한다. 실패하면 그 커밋을 되돌리는 PR을 연다.
+- 한계: 훅은 `--no-verify` 로 우회할 수 있고 CI는 사후 감지만 한다. GitHub 웹 화면에서 main 파일을 직접 편집하지 않는다.
+
 ## B. 수동 (gh 없이)
 1. github.com/new → 이름 입력, **README·.gitignore 추가하지 않음** → 생성
 2. 압축 푼 폴더에서:
