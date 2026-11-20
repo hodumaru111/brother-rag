@@ -72,6 +72,7 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 
 - 대응표는 코드에 하드코딩하지 않고 `configs/` 에 둔다 (AGENTS.md 설정 규칙).
 - 대응이 없는 문서는 근거에서 뺀다.
+- 대응 근거: 공지 "초기 공개 데이터"(데이터셋 BROTHER10-PUBLIC-v1)의 SHA-256·쪽수가 manifest 와 같다 (잉크젯 `8887de50…` 466쪽, 레이저 `b53fe978…` 633쪽).
 
 ### 필드 대응
 | 응답 | 출처 |
@@ -81,7 +82,7 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 | `abstained` | 정상 거부(`insufficient_evidence`)일 때 true |
 | `retrieved_chunk_ids` | 마지막 검색 단계(`FINAL_STAGE_ORDER` 기준) hits 의 `chunk_id` 순서, 최대 20개. 응답용 표기는 `{응답 document_id}#p{page}#{seq}` 로 변환 |
 
-- `pdf_page` 는 청크의 `page_start` 가 **PDF 파일 기준 1부터**인지 A와 확인한다. 인쇄 쪽번호이면 변환이 필요하다 (미확정 → A 확인 필요).
+- `pdf_page` 는 청크의 `page_start` 를 그대로 쓴다. manifest 의 `page_citation_rule` 상 `page_start` 는 **PDF 파일 기준 1부터**다. 인쇄 쪽번호(`PDF 페이지 - printed_page_offset`)로 바꾸지 않는다.
 - 응답용 청크 ID(`#p622#01`)는 진단용이다. 내부 `chunk_id`(`laser_ko:p0622:0001`)와 상호 변환이 가능해야 한다.
 
 ### 내부 status → 응답
@@ -155,7 +156,3 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 - 요청에 추가 필드가 있거나 비정상 본문이어도 200 + 형식 유지
 - 응답이 64KB 이하, `answer` 비어 있지 않음, `evidence` 최대 5개, `retrieved_chunk_ids` 최대 20개
 - 응답 문서 ID 가 두 허용값 중 하나이고 `pdf_page` 가 정수 또는 null
-
-## 미확정 (확인 필요)
-- 내부 `page_start` 가 PDF 파일 기준 1부터인지 (A 확인).
-- 공지의 문서 ID(`MAN-*`)와 내부 manifest 의 `document_id` 대응이 위 표와 같은지 (A 확인, 공지 529 참고).
