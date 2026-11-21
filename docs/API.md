@@ -78,9 +78,9 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 | 응답 | 출처 |
 |---|---|
 | `answer` | `PipelineResult.answer`. 비어 있으면 거부 안내 문장으로 채움 |
-| `evidence` | 답변에 인용한 청크(`citations`)를 `ChunkStore` 로 풀어 `document_id`·`pdf_page`(=`page_start`)·`title`·`section`·`url` 로 변환. 중복(문서+페이지) 제거, 최대 5개 |
+| `evidence` | 답변에 인용한 청크(`citations`) 중 **① 최종 단계 hits 에 있고 ② `ChunkStore` 에 실재하며 ③ 질문 모델(있으면)에 적용되는 것만** `document_id`·`pdf_page`(=`page_start`)·`title`·`section`·`url` 로 변환. chunk_id 문자열에서 페이지를 추측하지 않는다 (ChunkStore 미연결이면 `[]`). 중복(문서+페이지) 제거, 최대 5개. 버린 인용 수는 서버 로그에 남김 |
 | `abstained` | 정상 거부(`insufficient_evidence`)일 때 true |
-| `retrieved_chunk_ids` | **최종 검색 단계**(`FINAL_STAGE_ORDER` 기준 마지막 단계, 구성에 따라 vector / hybrid / rerank)의 hits 를 순위대로, 최대 20개. 응답용 표기는 `{응답 document_id}#p{page}#{seq}` 로 변환. Vector·BM25·Hybrid·Re-ranking 각 단계 후보는 응답에 넣지 않고 `PipelineResult.retrieval` 에 단계별로 보존(내부 실험 로그) |
+| `retrieved_chunk_ids` | **최종 검색 단계**(`FINAL_STAGE_ORDER` 기준 마지막 단계, 구성에 따라 vector / hybrid / rerank)의 hits 를 순위대로, 최대 20개. 응답용 표기는 `{응답 document_id}#p{page}#{seq}` 로 변환. Vector·BM25·Hybrid·Re-ranking 각 단계 후보는 응답에 넣지 않고 `PipelineResult.retrieval` 에 단계별로 보존(내부 실험 로그). **거부할 때도** 검색이 실행됐으면 최종 단계 hits 를 그대로 담는다(진단용, `evidence` 는 `[]`). 검색 전에 거부(범위 밖 모델만)했거나 검색 자체가 실패했으면 `[]` |
 
 - `pdf_page` 는 청크의 `page_start` 를 그대로 쓴다. manifest 의 `page_citation_rule` 상 `page_start` 는 **PDF 파일 기준 1부터**다. 인쇄 쪽번호(`PDF 페이지 - printed_page_offset`)로 바꾸지 않는다.
 - 응답용 청크 ID(`#p622#01`)는 진단용이다. 내부 `chunk_id`(`laser_ko:p0622:0001`)와 상호 변환이 가능해야 한다.
@@ -89,7 +89,13 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 ### 내부 status → 응답
 내부 `status` 는 응답에 노출하지 않는다. 내부 기록(`RunRecord`)과 지표(분모 포함)는 그대로 유지한다.
 
-- **오류와 정상 거부를 섞지 않는다**: 응답에서는 `retrieval_error`·`generation_error`·`timeout` 도 `abstained: true` 로 보이지만, `RunRecord.status` 에는 원래 값을 그대로 기록한다. 응답 변환은 기록이 끝난 뒤 API 계층에서만 한다.
+- **오류와 정상 거부를 섞지 않는다**: 응답에서는 `retrieval_error`·`generation_error`·`timeout` 도 `abstained: true` 로 보이지만, 내부 기록에는 원래 status 를 그대로 남긴다. 응답 변환은 기록용 결과가 정해진 뒤 API 계층(`src/brag/app/convert.py`)에서만 한다.
+- **기록 경로는 두 가지다**:
+  | 경로 | 기록 | 남기는 것 |
+  |---|---|---|
+  | 평가 러너 `run.py` (공개 DEV·팀 평가셋) | `runs/<id>/records.jsonl` 의 `RunRecord` | 스키마 필드 전체 (지표 계산용) |
+  | API 서버 `/agent/invoke` (Runner 호출) | **RunRecord·파일을 만들지 않음.** 호출마다 서버 로그 한 줄(JSON) | `request_id`, 내부 `status`, `error_stage`, `latency_ms`, `abstained`, 근거·버린 인용·검색 결과·LLM 호출 개수. **질문 원문·답변·청크 본문은 남기지 않음** |
+  - Runner 질문은 비공개 평가 문항이므로 API 경로에서는 지표용 기록을 만들지 않는다. 오류·타임아웃 비율은 같은 코드로 `run.py` 를 돌려 공개·팀 평가셋에서 본다 (`metrics.py` 는 정상 거부를 `insufficient_evidence` 로만 셈).
 - 내부 지표에서 이 오류들은 근거 없음 대응 성공(정상 거부)으로 세지 않는다. 정상 거부는 `insufficient_evidence` 만이다 (`metrics.py` 규칙 그대로).
 - Runner 채점에서는 오류 응답이 거부로 보일 수 있으므로, 오류율은 내부 지표(`n_error`, `n_timeout`)로 따로 본다.
 
@@ -158,6 +164,10 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 - [ ] 코드·응답·로그·메모에 API 키·비밀번호·토큰이 없음
 
 ## 통합 테스트 항목 (공개 질문·자체 테스트 데이터만 사용)
+> 현재(PR #18) `tests/test_api.py` 는 **응답 형식·변환 규칙**만 검증한다 (DummyPipeline·가짜 ChunkStore). 아래 항목 중 실제 청크·검색이 필요한 것은 A 의 v0 청크와 B 의 검색기를 연결한 뒤 공개 DEV 질문으로 확인하며, 그 전에는 공식 제출용 품질 검증으로 보지 않는다.
+
+- **실제 데이터 연결 (A·B·C)**: A v0 청크 → B 최종 hits → C `ChunkStore` → `document_id`·`pdf_page`·`evidence` 까지 공개 DEV 질문으로 확인
+- **시간 한도 (B·C)**: 서버 한도(`api.server_timeout_s`)는 `pipeline.answer` 전체(모델 필터·Vector·BM25·Re-ranking·생성·재시도)에 적용된다. 검색 단계별 시간은 B 실험 로그에서 측정하고, 실제 구성으로 한도 안에 끝나는지 확인
 - 정상 질문 → `answer` 와 `evidence`(문서 ID·PDF 페이지) 반환
 - 근거 없는 질문 → `abstained: true`, `evidence: []`
 - 범위 밖 모델, 여러 모델, 모델명 없는 질문 → "모델 코드 처리" 대로 동작

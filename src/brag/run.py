@@ -11,9 +11,6 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
-import time
-from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import datetime
 from pathlib import Path
 
@@ -21,9 +18,8 @@ import yaml
 
 from brag.config import load_config
 from brag.io import read_jsonl
-from brag.pipeline import build_pipeline
-from brag.runtime import Deadline
-from brag.schemas import EvalItem, PipelineResult, RunRecord, Status
+from brag.pipeline import answer_with_timeout, build_pipeline
+from brag.schemas import EvalItem, RunRecord
 
 
 def git_sha() -> str:
@@ -61,33 +57,7 @@ def run(config_path: str, eval_path: str, out_dir: str = "runs", limit: int | No
     with (run_dir / "records.jsonl").open("w", encoding="utf-8") as f:
         for item in items:
             started = datetime.now()
-            t0 = time.perf_counter()
-            deadline = Deadline(timeout_s)
-            ex = ThreadPoolExecutor(max_workers=1)
-            fut = ex.submit(pipeline.answer, item.question, deadline)
-            try:
-                result = fut.result(timeout=timeout_s)
-            except FutureTimeout:
-                result = PipelineResult(
-                    status=Status.TIMEOUT, error_stage="runner", error_message=f">{timeout_s}s"
-                )
-            except NotImplementedError as e:
-                result = PipelineResult(
-                    status=Status.RETRIEVAL_ERROR,
-                    error_stage="not_implemented",
-                    error_message=str(e),
-                )
-            except Exception as e:  # noqa: BLE001
-                result = PipelineResult(
-                    status=Status.GENERATION_ERROR,
-                    error_stage="runner",
-                    error_message=f"{type(e).__name__}: {e}",
-                )
-            finally:
-                ex.shutdown(wait=False, cancel_futures=True)
-            latency = (time.perf_counter() - t0) * 1000
-            if latency > timeout_s * 1000 and result.status != Status.TIMEOUT:
-                result.status = Status.TIMEOUT
+            result, latency = answer_with_timeout(pipeline, item.question, timeout_s)
             rec = RunRecord(
                 **result.model_dump(),
                 run_id=run_id,

@@ -1,0 +1,366 @@
+"""Runner API 규격 v1 형식·회귀 테스트 (docs/API.md). 공개·자체 테스트 데이터만 쓴다."""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+from datetime import datetime
+
+import pytest
+from fastapi.testclient import TestClient
+
+from brag.app.contract import MAX_EVIDENCE, MAX_RESPONSE_BYTES, MAX_RETRIEVED_CHUNK_IDS
+from brag.app.convert import to_internal_chunk_id, to_response_chunk_id
+from brag.app.server import create_app
+from brag.config import load_config
+from brag.runtime import Deadline
+from brag.schemas import Chunk, PipelineResult, RetrievalHit, Stage, Status
+
+ALLOWED_DOC_IDS = {"MAN-INKJET-CVT830", "MAN-LASER-CVL2508"}
+Q = "MFC-L2805DW의 피크 소비 전력은 얼마입니까?"
+
+
+def _cfg(**api_over):
+    cfg = load_config("configs/experiments/smoke.yaml")
+    cfg["api"] = {**cfg["api"], **api_over}
+    return cfg
+
+
+def _hit(chunk_id: str, rank: int) -> RetrievalHit:
+    doc, rest = chunk_id.split(":", 1)
+    page = int(rest.split(":")[0][1:])
+    return RetrievalHit(
+        chunk_id=chunk_id,
+        rank=rank,
+        score=1.0 / rank,
+        document_id=doc,
+        page_start=page,
+        page_end=page,
+        applicable_models=["MFC-L2805DW"],
+    )
+
+
+class FixedPipeline:
+    """정해진 결과를 돌려주는 가짜 파이프라인."""
+
+    def __init__(self, result: PipelineResult | None = None, exc: Exception | None = None):
+        self.result, self.exc = result, exc
+
+    def answer(self, question: str, deadline: Deadline) -> PipelineResult:
+        if self.exc:
+            raise self.exc
+        return self.result.model_copy(deep=True)
+
+
+class SlowPipeline:
+    def answer(self, question: str, deadline: Deadline) -> PipelineResult:
+        time.sleep(2)
+        return PipelineResult(answer="늦은 답", status=Status.ANSWERED)
+
+
+class EchoPipeline:
+    """질문에 따라 결정되는 결과 (문항 독립성 확인용)."""
+
+    def answer(self, question: str, deadline: Deadline) -> PipelineResult:
+        return PipelineResult(answer=f"답:{len(question)}", status=Status.ANSWERED)
+
+
+def _chunk(chunk_id: str, models=("MFC-L2805DW",), title="소비 전력", section="사양") -> Chunk:
+    doc, rest = chunk_id.split(":", 1)
+    page = int(rest.split(":")[0][1:])
+    doc_type = {"laser_ko": "laser_manual", "inkjet_ko": "inkjet_manual"}.get(doc, "faq")
+    return Chunk(
+        chunk_id=chunk_id,
+        document_id=doc,
+        document_type=doc_type,
+        applicable_models=list(models),
+        model_tag_source="section",
+        title=title,
+        section=section,
+        page_start=page,
+        page_end=page,
+        source_url="",
+        version="KOR 버전 0",
+        collected_at=datetime(2026, 11, 19),
+        text="청크 본문은 응답에 나오면 안 됨",
+    )
+
+
+# 자체 테스트용 가짜 ChunkStore. laser_ko:p0622:0002 는 일부러 최종 hits 에 넣지 않는다.
+STORE = {
+    c.chunk_id: c
+    for c in [
+        _chunk("laser_ko:p0622:0001"),
+        _chunk("laser_ko:p0622:0002"),
+        _chunk("laser_ko:p0621:0003", title="전원", section=None),
+        _chunk("laser_ko:p0001:0001"),  # vector 단계에만 있음 (최종 단계 아님)
+        _chunk("laser_ko:p0300:0001", models=("DCP-L2640DW",)),  # 다른 모델 청크
+        _chunk("faq_x:p0001:0001"),  # 문서 ID 대응표에 없는 문서
+    ]
+}
+
+
+def _answered(citations=None, rerank_extra=()) -> PipelineResult:
+    rerank = [_hit("laser_ko:p0622:0001", 1), _hit("laser_ko:p0621:0003", 2)]
+    rerank += [_hit(cid, 3 + i) for i, cid in enumerate(rerank_extra)]
+    rerank += [_hit(f"laser_ko:p{100 + i:04d}:0001", 10 + i) for i in range(30)]
+    return PipelineResult(
+        answer="MFC-L2805DW의 피크 소비 전력은 약 920 W입니다.",
+        status=Status.ANSWERED,
+        detected_models=["MFC-L2805DW"],
+        citations=citations
+        if citations is not None
+        else ["laser_ko:p0622:0001", "laser_ko:p0622:0002", "laser_ko:p0621:0003"],
+        retrieval={Stage.VECTOR: [_hit("laser_ko:p0001:0001", 1)], Stage.RERANK: rerank},
+    )
+
+
+def _client(pipeline, sha="abc1234", lookup=STORE.get, **api_over) -> TestClient:
+    return TestClient(create_app(_cfg(**api_over), pipeline, lookup=lookup, git_sha=sha))
+
+
+def _events(caplog) -> list[dict]:
+    return [json.loads(r.getMessage()) for r in caplog.records if r.name == "brag.app"]
+
+
+def _check_format(r) -> dict:
+    """규격 v1 형식 오류 조건을 모두 검사."""
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("application/json")
+    assert len(r.content) <= MAX_RESPONSE_BYTES
+    body = r.json()
+    assert isinstance(body["answer"], str) and body["answer"].strip()
+    assert isinstance(body["evidence"], list) and len(body["evidence"]) <= MAX_EVIDENCE
+    for ev in body["evidence"]:
+        assert isinstance(ev["document_id"], str) and ev["document_id"] in ALLOWED_DOC_IDS
+        assert ev["pdf_page"] is None or isinstance(ev["pdf_page"], int)
+    assert isinstance(body["abstained"], bool)
+    assert len(body["retrieved_chunk_ids"]) <= MAX_RETRIEVED_CHUNK_IDS
+    return body
+
+
+# ───────────── /health ─────────────
+def test_health():
+    r = _client(FixedPipeline(_answered())).get("/health")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["status"] == "ok" and body["git_sha"] == "abc1234"
+
+
+def test_no_docs_endpoints():
+    c = _client(FixedPipeline(_answered()))
+    assert c.get("/docs").status_code == 404
+    assert c.get("/openapi.json").status_code == 404
+
+
+# ───────────── 정상 응답 ─────────────
+def test_answered_mapping(caplog):
+    caplog.set_level(logging.INFO, logger="brag.app")
+    r = _client(FixedPipeline(_answered())).post(
+        "/agent/invoke", json={"question": Q, "request_id": "r-1"}
+    )
+    body = _check_format(r)
+    assert body["abstained"] is False
+    # 최종 hits 에 없는 p0622:0002 는 빠지고, 문서 ID 는 공식 ID, pdf_page 는 page_start 그대로
+    assert [(e["document_id"], e["pdf_page"]) for e in body["evidence"]] == [
+        ("MAN-LASER-CVL2508", 622),
+        ("MAN-LASER-CVL2508", 621),
+    ]
+    assert _events(caplog)[-1]["n_citations_dropped"] == 1
+    # 최종 단계(rerank) 순위대로, 최대 20개, 규격 표기
+    ids = body["retrieved_chunk_ids"]
+    assert ids[:2] == ["MAN-LASER-CVL2508#p622#01", "MAN-LASER-CVL2508#p621#03"]
+    assert len(ids) == MAX_RETRIEVED_CHUNK_IDS
+
+
+def test_evidence_fields_from_chunk_store():
+    r = _client(FixedPipeline(_answered())).post("/agent/invoke", json={"question": Q})
+    body = _check_format(r)
+    assert body["evidence"][0] == {
+        "document_id": "MAN-LASER-CVL2508",
+        "pdf_page": 622,
+        "title": "소비 전력",
+        "section": "사양",
+        "url": None,
+    }
+    assert "청크 본문" not in r.text
+
+
+# ───────────── 근거 검증: 최종 hits · ChunkStore · 질문 모델 ─────────────
+def _evidence_for(citations, rerank_extra=(), lookup=STORE.get) -> list:
+    res = _answered(citations=citations, rerank_extra=rerank_extra)
+    r = _client(FixedPipeline(res), lookup=lookup).post("/agent/invoke", json={"question": Q})
+    return _check_format(r)["evidence"]
+
+
+def test_citation_not_in_final_hits_excluded():
+    # vector 단계에만 있고 최종(rerank) 단계에 없는 청크, 검색되지 않은 청크
+    assert _evidence_for(["laser_ko:p0001:0001", "laser_ko:p0622:0002"]) == []
+
+
+def test_citation_not_in_chunk_store_excluded():
+    # 최종 hits 에는 있지만 ChunkStore 에 없는 청크 → ID 에서 페이지를 추측하지 않음
+    assert _evidence_for(["laser_ko:p0100:0001"]) == []
+
+
+def test_citation_other_model_excluded():
+    # 질문 모델(MFC-L2805DW)에 적용되지 않는 청크는 최종 hits 에 있어도 제외
+    ev = _evidence_for(["laser_ko:p0300:0001"], rerank_extra=["laser_ko:p0300:0001"])
+    assert ev == []
+
+
+def test_unknown_document_dropped():
+    ev = _evidence_for(["faq_x:p0001:0001"], rerank_extra=["faq_x:p0001:0001"])
+    assert ev == []
+
+
+def test_no_chunk_store_means_no_evidence():
+    # ChunkStore 미연결(현재 DummyPipeline 단계)에서는 근거를 만들지 않는다
+    assert _evidence_for(["laser_ko:p0622:0001"], lookup=None) == []
+
+
+# ───────────── 거부·오류·타임아웃: 항상 200 + 거부 형식 ─────────────
+def test_insufficient_keeps_retrieved_ids():
+    res = PipelineResult(
+        status=Status.INSUFFICIENT_EVIDENCE,
+        retrieval={Stage.HYBRID: [_hit("inkjet_ko:p0010:0002", 1)]},
+    )
+    body = _check_format(_client(FixedPipeline(res)).post("/agent/invoke", json={"question": Q}))
+    assert body["abstained"] is True and body["evidence"] == []
+    assert body["retrieved_chunk_ids"] == ["MAN-INKJET-CVT830#p10#02"]
+
+
+@pytest.mark.parametrize(
+    "status", [Status.RETRIEVAL_ERROR, Status.GENERATION_ERROR, Status.TIMEOUT]
+)
+def test_error_statuses_abstain(status):
+    res = PipelineResult(status=status, error_stage="x", error_message="secret detail")
+    r = _client(FixedPipeline(res)).post("/agent/invoke", json={"question": Q})
+    body = _check_format(r)
+    assert body["abstained"] is True and body["evidence"] == []
+    assert "secret detail" not in r.text
+
+
+def test_pipeline_exception_is_200_and_internal_status_logged(caplog):
+    caplog.set_level(logging.INFO, logger="brag.app")
+    r = _client(FixedPipeline(exc=RuntimeError("boom"))).post(
+        "/agent/invoke", json={"question": Q, "request_id": "r-err"}
+    )
+    body = _check_format(r)
+    assert body["abstained"] is True
+    events = _events(caplog)
+    # 응답은 거부 형식이지만 내부 status 는 정상 거부로 바뀌지 않는다
+    assert events[-1]["status"] == "generation_error"
+    assert events[-1]["request_id"] == "r-err"
+    # 로그에 질문 원문을 남기지 않는다
+    assert all(Q not in rec.getMessage() for rec in caplog.records)
+
+
+def test_not_implemented_pipeline_is_retrieval_error(caplog):
+    caplog.set_level(logging.INFO, logger="brag.app")
+    r = _client(FixedPipeline(exc=NotImplementedError("todo"))).post(
+        "/agent/invoke", json={"question": Q}
+    )
+    _check_format(r)
+    assert _events(caplog)[-1]["status"] == "retrieval_error"
+
+
+def test_api_log_is_safe_record(caplog, tmp_path, monkeypatch):
+    """API 경로의 실행 기록: RunRecord·파일을 만들지 않고, 로그 한 줄에 안전한 필드만 남긴다."""
+    caplog.set_level(logging.INFO, logger="brag.app")
+    res = _answered()
+    client = _client(FixedPipeline(res))  # 설정은 저장소에서 읽고, 호출은 빈 폴더에서
+    monkeypatch.chdir(tmp_path)
+    client.post("/agent/invoke", json={"question": Q, "request_id": "r-log"})
+    ev = _events(caplog)[-1]
+    assert set(ev) == {
+        "event",
+        "request_id",
+        "status",
+        "error_stage",
+        "latency_ms",
+        "abstained",
+        "n_evidence",
+        "n_citations_dropped",
+        "n_retrieved",
+        "n_llm_calls",
+    }
+    assert ev["status"] == "answered" and ev["request_id"] == "r-log"
+    text = "\n".join(r.getMessage() for r in caplog.records)
+    assert Q not in text and res.answer not in text and "청크 본문" not in text
+    assert list(tmp_path.iterdir()) == []  # runs/ 등 기록 파일을 만들지 않음
+
+
+def test_timeout_returns_within_limit(caplog):
+    caplog.set_level(logging.INFO, logger="brag.app")
+    c = _client(SlowPipeline(), server_timeout_s=0.3)
+    t0 = time.perf_counter()
+    body = _check_format(c.post("/agent/invoke", json={"question": Q}))
+    assert time.perf_counter() - t0 < 1.5
+    assert body["abstained"] is True
+    # 응답은 거부 형식이지만 내부 기록은 timeout (정상 거부로 세지 않음)
+    assert _events(caplog)[-1]["status"] == "timeout"
+
+
+# ───────────── 요청 형식 ─────────────
+def test_extra_fields_ignored():
+    body = _check_format(
+        _client(FixedPipeline(_answered())).post(
+            "/agent/invoke", json={"question": Q, "request_id": "r", "qid": "x", "model_code": "y"}
+        )
+    )
+    assert body["abstained"] is False
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [b"not json", b"{}", b'{"question": ""}', b'{"question": 3}', b"[]", b""],
+)
+def test_bad_request_body_is_200(payload):
+    r = _client(FixedPipeline(_answered())).post(
+        "/agent/invoke", content=payload, headers={"content-type": "application/json"}
+    )
+    body = _check_format(r)
+    assert body["abstained"] is True
+
+
+def test_no_redirect_on_trailing_slash():
+    r = _client(FixedPipeline(_answered())).post(
+        "/agent/invoke/", json={"question": Q}, follow_redirects=False
+    )
+    assert r.status_code not in (301, 302, 307, 308)
+
+
+# ───────────── 크기·독립성 ─────────────
+def test_response_size_capped():
+    res = PipelineResult(answer="가" * 100_000, status=Status.ANSWERED)
+    r = _client(FixedPipeline(res)).post("/agent/invoke", json={"question": Q})
+    body = _check_format(r)
+    assert body["answer"].startswith("가")
+
+
+def test_requests_are_independent():
+    c = _client(EchoPipeline())
+    c.post("/agent/invoke", json={"question": "앞 질문입니다"})
+    after = c.post("/agent/invoke", json={"question": Q}).json()
+    alone = _client(EchoPipeline()).post("/agent/invoke", json={"question": Q}).json()
+    assert after == alone
+
+
+def test_dummy_pipeline_from_config():
+    """smoke 설정(dummy 파이프라인)으로 서버 전체가 뜨고 형식대로 응답한다."""
+    c = TestClient(create_app(_cfg(), git_sha="test"))
+    assert c.get("/health").json()["status"] == "ok"
+    _check_format(c.post("/agent/invoke", json={"question": Q}))
+
+
+# ───────────── ID 변환 ─────────────
+def test_chunk_id_round_trip():
+    doc_map = _cfg()["api"]["document_ids"]
+    for internal in ["laser_ko:p0622:0001", "inkjet_ko:p0010:0012", "laser_ko:p0633:0105"]:
+        rid = to_response_chunk_id(internal, doc_map)
+        assert rid is not None and rid.split("#")[0] in ALLOWED_DOC_IDS
+        assert to_internal_chunk_id(rid, doc_map) == internal
+    assert to_response_chunk_id("laser_ko:p0622:0001", doc_map) == "MAN-LASER-CVL2508#p622#01"
+    assert to_response_chunk_id("unknown:p0001:0001", doc_map) is None
