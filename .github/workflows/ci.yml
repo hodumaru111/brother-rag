@@ -13,7 +13,8 @@ jobs:
         with:
           python-version-file: ".python-version"
           cache: pip
-      - run: pip install -e ".[dev,api]"   # api: Runner API 형식 테스트 (tests/test_api.py)
+      # api: Runner API 형식 테스트 (tests/test_api.py), ingest: A 청킹 테스트 (tests/test_ingest.py, 합성 PDF 사용)
+      - run: pip install -e ".[dev,api,ingest]"
       - name: 금지 파일 검사
         run: python scripts/check_forbidden_files.py
       - name: Lint

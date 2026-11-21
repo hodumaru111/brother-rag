@@ -1,21 +1,184 @@
-"""[역할 A] PDF -> data/processed/chunks.jsonl (brag.schemas.Chunk)
+"""A 담당: Brother PDF -> 페이지 단위 v0 Chunk JSONL.
 
-    python -m brag.ingest.pipeline --config configs/base.yaml
+실행:
+    python -m brag.ingest.pipeline
 
-체크리스트
-- data/manifest.json 의 sha256 이 실제 파일과 같은지 먼저 검증 (다르면 중단)
-- 텍스트·표·각주 추출, 페이지 경계에서 잘린 표 병합
-- 절/표 행 단위로 applicable_models 태깅 + model_tag_source 기록
-- 대상 10개 외 모델만 해당하는 내용은 제외
-- 출력 후 scripts/validate_jsonl.py --type chunk 통과
-- 무작위 30개 원문 대조 결과를 docs/DECISIONS.md 에 기록
+주의:
+    PDF 원본과 생성된 JSONL은 Git에 커밋하지 않는다.
 """
 
 from __future__ import annotations
 
+import argparse
+import hashlib
+import json
+import re
+from pathlib import Path
 
-def main() -> None:
-    raise NotImplementedError("역할 A가 구현")
+import pymupdf
+
+from brag.schemas import Chunk
+
+DEFAULT_MANIFEST = Path("data/manifest.json")
+DEFAULT_RAW_DIR = Path("data/raw")
+DEFAULT_OUTPUT = Path("data/processed/chunks.jsonl")
+
+
+def calculate_sha256(path: Path) -> str:
+    """PDF 파일의 SHA-256 해시를 계산한다."""
+    digest = hashlib.sha256()
+
+    with path.open("rb") as file:
+        for block in iter(lambda: file.read(1024 * 1024), b""):
+            digest.update(block)
+
+    return digest.hexdigest()
+
+
+# PDF 글꼴 특수 기호에서 나오는 제어문자(0x02, 0x14 등). 줄바꿈·탭은 유지한다.
+_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def clean_text(text: str) -> str:
+    """추출 텍스트에서 제어문자만 제거하고 앞뒤 공백을 다듬는다. 내용은 바꾸지 않는다."""
+    return _CONTROL_CHARS.sub("", text).strip()
+
+
+def write_jsonl(chunks: list[Chunk], output: Path) -> None:
+    """OS와 상관없이 같은 바이트가 나오도록 LF 줄바꿈으로 쓴다 (Windows CRLF 방지)."""
+    output.parent.mkdir(parents=True, exist_ok=True)
+    tmp = output.with_name(output.name + ".tmp")
+    with tmp.open("w", encoding="utf-8", newline="\n") as file:
+        for chunk in chunks:
+            file.write(chunk.model_dump_json() + "\n")
+    tmp.replace(output)  # 중간에 실패해도 기존 출력이 깨지지 않게 교체
+
+
+def create_chunks(
+    document: dict,
+    raw_dir: Path,
+) -> tuple[list[Chunk], list[int]]:
+    """PDF 한 개를 읽어 텍스트가 있는 페이지마다 Chunk를 만든다."""
+
+    document_id = document["document_id"]
+    pdf_path = raw_dir / document["file_name"]
+
+    if not pdf_path.is_file():
+        raise FileNotFoundError(f"PDF not found: {pdf_path}")
+
+    # Manifest와 실제 PDF가 일치하는지 확인
+    actual_hash = calculate_sha256(pdf_path)
+
+    if actual_hash.lower() != document["sha256"].lower():
+        raise ValueError(f"SHA-256 mismatch: {document_id}")
+
+    if not document.get("source_url"):
+        raise ValueError(f"Missing source_url: {document_id}")
+
+    if not document.get("collected_at"):
+        raise ValueError(f"Missing collected_at: {document_id}")
+
+    chunks: list[Chunk] = []
+    empty_pages: list[int] = []
+
+    with pymupdf.open(pdf_path) as pdf:
+        expected_pages = document["pages"]
+
+        if len(pdf) != expected_pages:
+            raise ValueError(
+                f"Page count mismatch: {document_id} expected={expected_pages}, actual={len(pdf)}"
+            )
+
+        for page_index in range(len(pdf)):
+            # PDF는 Python에서 0부터 접근하지만 인용 페이지는 1부터
+            page_number = page_index + 1
+
+            text = clean_text(pdf[page_index].get_text("text"))
+
+            if not text:
+                empty_pages.append(page_number)
+                continue
+
+            # v0: 페이지당 청크 1개
+            chunk = Chunk(
+                chunk_id=f"{document_id}:p{page_number:04d}:0001",
+                document_id=document_id,
+                document_type=document["document_type"],
+                applicable_models=document["models"],
+                model_tag_source="document",
+                title=document["title"],
+                section=None,
+                page_start=page_number,
+                page_end=page_number,
+                source_url=document["source_url"],
+                version=document["version"],
+                collected_at=document["collected_at"],
+                chunk_type="text",
+                text=text,
+            )
+
+            # Chunk(...) 생성 과정에서 기존 Pydantic 스키마 검증
+            chunks.append(chunk)
+
+    return chunks, empty_pages
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Brother PDF page-level v0 chunking")
+    parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=DEFAULT_MANIFEST,
+    )
+    parser.add_argument(
+        "--raw-dir",
+        type=Path,
+        default=DEFAULT_RAW_DIR,
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=DEFAULT_OUTPUT,
+    )
+
+    args = parser.parse_args(argv)
+
+    manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+
+    all_chunks: list[Chunk] = []
+
+    for document in manifest["documents"]:
+        chunks, empty_pages = create_chunks(
+            document,
+            args.raw_dir,
+        )
+
+        all_chunks.extend(chunks)
+
+        print(
+            f"[PASS] {document['document_id']}: "
+            f"chunks={len(chunks)}, "
+            f"empty_pages={len(empty_pages)}"
+        )
+
+        if empty_pages:
+            print(f"  Empty page numbers: {empty_pages}")
+
+    if not all_chunks:
+        raise ValueError("No chunks generated")
+
+    # 중복 ID 확인
+    chunk_ids = [chunk.chunk_id for chunk in all_chunks]
+
+    if len(chunk_ids) != len(set(chunk_ids)):
+        raise ValueError("Duplicate chunk IDs found")
+
+    # 검증 완료 후 JSONL 저장
+    write_jsonl(all_chunks, args.output)
+
+    print(f"[PASS] Total chunks: {len(all_chunks)}")
+    print(f"[PASS] Output: {args.output}")
+    print("[PASS] v0 chunking completed")
 
 
 if __name__ == "__main__":
