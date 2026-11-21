@@ -119,3 +119,46 @@ def test_main_writes_lf_jsonl_that_validates_and_is_deterministic(tmp_path):
     rows = [Chunk.model_validate_json(line) for line in data.decode("utf-8").splitlines()]
     assert len(rows) == 2
     assert not list(out1.parent.glob("*.tmp"))  # 임시 파일이 남지 않음
+
+
+def test_sections_by_page_uses_toc_hierarchy():
+    toc = [
+        [1, "온라인 사용자 설명서", 1],
+        [2, "인쇄", 2],
+        [3, "컴퓨터에서 인쇄", 2],
+        [4, "양면 인쇄", 4],
+        [3, "스캔", 6],
+    ]
+    result = pipeline.sections_by_page(toc, 7)
+
+    assert result[1] == ("온라인 사용자 설명서", None)
+    assert result[2] == ("컴퓨터에서 인쇄", "Home > 인쇄 > 컴퓨터에서 인쇄")
+    assert result[3] == result[2]  # 같은 절이 이어지는 페이지
+    assert result[4] == ("양면 인쇄", "Home > 인쇄 > 컴퓨터에서 인쇄 > 양면 인쇄")
+    assert result[6] == ("스캔", "Home > 인쇄 > 스캔")  # 같은 level 은 형제로 교체
+    assert result[7] == result[6]
+
+
+def test_sections_by_page_without_toc_has_no_sections():
+    assert pipeline.sections_by_page([], 3) == {}
+
+
+def test_chunks_get_section_from_pdf_bookmarks_without_changing_boundaries(tmp_path):
+    pdf_path = tmp_path / "laser_ko.pdf"
+    doc = pymupdf.open()
+    for text in ("cover", "print chapter", "print detail"):
+        doc.new_page().insert_text((72, 72), text)
+    doc.set_toc([[1, "설명서", 1], [2, "인쇄", 2], [3, "인쇄 상세", 3]])
+    doc.save(pdf_path)
+    doc.close()
+
+    chunks, _ = pipeline.create_chunks(_document(tmp_path, 3), tmp_path)
+
+    assert [c.chunk_id for c in chunks] == [
+        "laser_ko:p0001:0001",
+        "laser_ko:p0002:0001",
+        "laser_ko:p0003:0001",
+    ]
+    assert [c.section for c in chunks] == ["설명서", "인쇄", "인쇄 상세"]
+    assert chunks[2].section_path == "Home > 인쇄 > 인쇄 상세"
+    assert chunks[0].section_path is None

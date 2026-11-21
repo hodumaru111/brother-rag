@@ -54,6 +54,38 @@ def write_jsonl(chunks: list[Chunk], output: Path) -> None:
     tmp.replace(output)  # 중간에 실패해도 기존 출력이 깨지지 않게 교체
 
 
+def sections_by_page(toc: list[list], page_count: int) -> dict[int, tuple[str, str | None]]:
+    """PDF 목차(get_toc: [level, title, page])로 페이지마다 (section, section_path)를 구한다.
+
+    - section: 그 페이지가 속한 가장 가까운 목차 항목의 제목 (시작 페이지 <= 페이지인 마지막 항목)
+    - section_path: 'Home > 상위 > ... > section'. 최상위(문서 제목) 항목은 경로에서 뺀다.
+    목차 항목은 페이지 경계에서 시작하므로 청크 경계(페이지)는 바뀌지 않는다.
+    """
+    entries = sorted(
+        (
+            (page, order, level, title.strip())
+            for order, (level, title, page) in enumerate(toc)
+            if 1 <= page <= page_count
+        )
+    )
+    result: dict[int, tuple[str, str | None]] = {}
+    stack: list[tuple[int, str]] = []  # 목차 순서대로 (level, title) 상위 경로
+    index = 0
+    current: tuple[str, str | None] | None = None
+    for page in range(1, page_count + 1):
+        while index < len(entries) and entries[index][0] <= page:
+            _, _, level, title = entries[index]
+            while stack and stack[-1][0] >= level:
+                stack.pop()
+            stack.append((level, title))
+            names = [name for _, name in stack[1:]]  # 문서 제목(최상위) 제외
+            current = (title, "Home > " + " > ".join(names) if names else None)
+            index += 1
+        if current is not None and current[0]:
+            result[page] = current
+    return result
+
+
 def create_chunks(
     document: dict,
     raw_dir: Path,
@@ -89,6 +121,8 @@ def create_chunks(
                 f"Page count mismatch: {document_id} expected={expected_pages}, actual={len(pdf)}"
             )
 
+        sections = sections_by_page(pdf.get_toc(), len(pdf))
+
         for page_index in range(len(pdf)):
             # PDF는 Python에서 0부터 접근하지만 인용 페이지는 1부터
             page_number = page_index + 1
@@ -99,6 +133,8 @@ def create_chunks(
                 empty_pages.append(page_number)
                 continue
 
+            section, section_path = sections.get(page_number, (None, None))
+
             # v0: 페이지당 청크 1개
             chunk = Chunk(
                 chunk_id=f"{document_id}:p{page_number:04d}:0001",
@@ -107,7 +143,8 @@ def create_chunks(
                 applicable_models=document["models"],
                 model_tag_source="document",
                 title=document["title"],
-                section=None,
+                section=section,
+                section_path=section_path,
                 page_start=page_number,
                 page_end=page_number,
                 source_url=document["source_url"],
