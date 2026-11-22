@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -76,6 +77,7 @@ class RagPipeline:
         self.cfg = cfg
         rcfg = cfg["retrieval"]
         self.stage = final_stage(rcfg["stages"])
+        self.configured_stages = {Stage(s) for s in rcfg["stages"]}
         key = "top_n" if self.stage == Stage.RERANK else "top_k"  # configs: rerank 만 top_n
         try:
             self.search_top_k = int(rcfg[self.stage.value][key])
@@ -105,12 +107,20 @@ class RagPipeline:
           단계별 결과(Vector·BM25·Hybrid·Rerank)를 그대로 retrieval 에 저장한다 (#32 B 협의).
           생성·응답에는 FINAL_STAGE_ORDER 상 마지막 단계만 쓴다.
         - 없으면 `search()` 의 최종 hits 를 설정의 최종 단계 이름으로 저장한다 (첫 Vector 연결용).
+        - 설정(retrieval.stages)과 실제 결과가 다르면 오류 -> retrieval_error (B 요청):
+          설정한 최종 단계가 결과에 없거나, 설정에 없는 단계가 결과에 있으면 실험 조건이 어긋난 것이다.
         """
         search_stages = getattr(self.retriever, "search_stages", None)
-        if callable(search_stages):
-            stages = search_stages(question, models, self.search_top_k)
-            return {Stage(stage): list(hits) for stage, hits in stages.items()}
-        return {self.stage: self.retriever.search(question, models, self.search_top_k)}
+        if not callable(search_stages):
+            return {self.stage: self.retriever.search(question, models, self.search_top_k)}
+        stages = search_stages(question, models, self.search_top_k)
+        retrieval = {Stage(stage): list(hits) for stage, hits in stages.items()}
+        extra = set(retrieval) - self.configured_stages
+        if extra:
+            raise ValueError(f"설정에 없는 검색 단계 결과: {sorted(s.value for s in extra)}")
+        if self.stage not in retrieval:
+            raise ValueError(f"설정한 최종 단계 '{self.stage.value}' 결과가 없습니다")
+        return retrieval
 
     def answer(self, question: str, deadline: Deadline) -> PipelineResult:
         mentions = extract_models(question)
@@ -215,10 +225,37 @@ def answer_with_timeout(
     return result, latency_ms
 
 
+def build_retriever(cfg: dict[str, Any]) -> Retriever | None:
+    """configs retrieval.factory("모듈:함수")의 함수로 검색기를 만든다. 비어 있으면 None.
+
+    서버·평가 러너가 파이프라인을 만들 때 한 번만 부른다 (색인 로드는 여기서). 경로가 틀렸거나
+    생성이 실패하면 예외를 그대로 올려 시작 단계에서 멈춘다 — Runner 호출 중에 발견하지 않도록.
+    """
+    spec = (cfg.get("retrieval") or {}).get("factory")
+    if not spec:
+        return None
+    module_name, sep, func_name = str(spec).partition(":")
+    if not sep or not module_name or not func_name:
+        raise ValueError(f"retrieval.factory 는 '모듈:함수' 형식이어야 합니다: {spec!r}")
+    factory = getattr(importlib.import_module(module_name), func_name, None)
+    if not callable(factory):
+        raise ValueError(f"retrieval.factory 함수를 찾을 수 없습니다: {spec!r}")
+    retriever = factory(cfg)
+    if not (
+        callable(getattr(retriever, "search", None))
+        or callable(getattr(retriever, "search_stages", None))
+    ):
+        raise ValueError(f"{spec!r} 가 돌려준 객체에 search/search_stages 가 없습니다")
+    return retriever
+
+
 def build_pipeline(cfg: dict[str, Any]) -> Pipeline:
     name = cfg["pipeline"]["name"]
     if name == "dummy":
-        return DummyPipeline(cfg)
+        return DummyPipeline(cfg)  # 검색기·청크·LLM 없이 하네스 점검 (retrieval.factory 무시)
     if name == "rag":
-        return RagPipeline(cfg)
+        # 청크·manifest·프롬프트·LLM 설정을 먼저 검사한 뒤 (빠름) 검색기를 만든다 (색인 로드 등 느림)
+        pipe = RagPipeline(cfg)
+        pipe.retriever = build_retriever(cfg)
+        return pipe
     raise ValueError(f"unknown pipeline: {name}")
