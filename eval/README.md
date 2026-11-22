@@ -4,6 +4,7 @@
 - `dev_team.jsonl` — 팀 자체 평가셋 40~60문항. **비공개 100문항과 같은 유형 비율**로 만든다
   (spec 25% / howto 25% / disambiguation 20% / compound 20% / no_evidence 10%)
 - `dev_template.jsonl` — 형식 예시
+- `memory/scenarios.jsonl` — Memory 다턴 평가 시나리오 (`EvalItem` 아님, 시연용 `/chat` 대상, 미실행. `docs/MEMORY_EVAL.md`)
 
 규칙
 1. 정답 근거는 `document_id + page`로 적는다 (청킹이 바뀌어도 평가셋 유지).

@@ -74,7 +74,7 @@
   ],
   "faq": {
     "status": "not_collected",
-    "checked_at": "",
-    "note": "발제문 기준 2026-11-18 조사: 지원 등록 4/10 모델, 목록 452건, 본문 자동 확보 0건, 표본 HTTP 403. 팀 확인 결과를 여기에 갱신"
+    "checked_at": "2026-11-22T15:56:00+09:00",
+    "note": "공식 FAQ는 PDF 대체 자료가 아니며 현재 미사용(본문 미수집·미커밋). 2026-11-22 확인(A, 수동·비우회 요청 각 1회): ① robots.txt 조회 성공 — 인쇄용(faqendbranchprintable)·manuallist·downloadcenter 등 일부 경로 Disallow, FAQ 상세·목록 경로는 Disallow 목록에 없음. ② 한국어 FAQ 상단 페이지(faqtop, prod=dcpt830dw_all) HTTP 200. ③ 이용 조건·재배포 허용 범위는 확인하지 못함 → 자동 수집은 허용되는 것으로 보지 않음. ④ DCP-T830DW 112건은 2026-11-20 팀 기록(docs/BRIEF.md)이며 2026-11-22에 재확인하지 않음. 나머지 9개 모델은 확인하지 못함. ⑤ 발제문 기준 2026-11-18 조사: 지원 등록 4/10 모델, 목록 452건, 본문 자동 확보 0건, 표본 HTTP 403. 수집을 시작하려면 이용 조건 확인 + 팀 승인 필요(docs/DECISIONS.md 확장성 원칙 1)."
   }
 }
