@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+import shutil
+import subprocess
 
 import pytest
 
@@ -36,10 +38,12 @@ def chunk(text, **changes):
 
 @pytest.fixture
 def inputs(tmp_path):
+    raw = tmp_path / "raw"
+    raw.mkdir()
     pdf = pymupdf.open()
     page = pdf.new_page()
     page.insert_text((72, 72), "Synthetic power rating 25 W and width 50 mm.")
-    pdf.save(tmp_path / "test.pdf")
+    pdf.save(raw / "test.pdf")
     pdf.close()
     item = chunk("Synthetic power rating 25 W and width 50 mm.")
     chunks = tmp_path / "source.jsonl"
@@ -53,14 +57,14 @@ def inputs(tmp_path):
                         "document_id": "test",
                         "file_name": "test.pdf",
                         "pages": 1,
-                        "sha256": quality.sha256(tmp_path / "test.pdf"),
+                        "sha256": quality.sha256(raw / "test.pdf"),
                     }
                 ]
             }
         ),
         encoding="utf-8",
     )
-    return chunks, manifest, tmp_path
+    return chunks, manifest, raw
 
 
 @pytest.mark.parametrize(
@@ -197,7 +201,7 @@ def test_review_cannot_silently_confirm(tmp_path, change):
         quality.apply_reviews(report, path)
 
 
-def test_cli_json_csv_and_no_overwrite(inputs, policy, tmp_path, capsys):
+def test_cli_json_csv_and_no_overwrite(inputs, policy, tmp_path, capsys, cli_config):
     chunks, manifest, raw = inputs
     cfg = tmp_path / "rules.yaml"
     cfg.write_text(
@@ -214,20 +218,21 @@ def test_cli_json_csv_and_no_overwrite(inputs, policy, tmp_path, capsys):
         "--config",
         str(cfg),
     ]
-    output = tmp_path / "report.json"
+    output = tmp_path / "runs/report.json"
     assert quality.main(args + ["--output", str(output)]) == 0
     assert json.loads(output.read_text())["chunk_count"] == 1
     previous = output.read_bytes()
     with pytest.raises(SystemExit) as error:
         quality.main(args + ["--output", str(output)])
     assert error.value.code == 2 and output.read_bytes() == previous
-    csv_path = tmp_path / "report.csv"
+    csv_path = tmp_path / "runs/report.csv"
     assert quality.main(args + ["--output", str(csv_path), "--format", "csv"]) == 0
-    assert "finding_id,status,chunk_id" in csv_path.read_text()
+    assert csv_path.read_bytes().startswith(b"\xef\xbb\xbf")
+    assert "finding_id,status,chunk_id" in csv_path.read_text(encoding="utf-8-sig")
     assert quality.sha256(chunks) == hashlib.sha256(chunks.read_bytes()).hexdigest()
 
 
-def test_cli_refuses_input_as_output(inputs, tmp_path):
+def test_cli_refuses_input_as_output(inputs, tmp_path, cli_config, capsys):
     chunks, manifest, raw = inputs
     with pytest.raises(SystemExit):
         quality.main(
@@ -239,11 +244,13 @@ def test_cli_refuses_input_as_output(inputs, tmp_path):
                 "--raw-dir",
                 str(raw),
                 "--config",
-                str(tmp_path / "unused.yaml"),
+                str(cli_config),
                 "--output",
                 str(chunks),
             ]
         )
+
+    assert "Output already exists" in capsys.readouterr().err
 
 
 def test_policy_must_come_from_yaml():
@@ -269,3 +276,201 @@ def test_manifest_cannot_escape_raw_directory(inputs, policy):
     manifest.write_text(json.dumps(value))
     with pytest.raises(ValueError, match="escapes"):
         quality.audit(chunks, manifest, raw, policy)
+
+
+@pytest.fixture
+def cli_config(tmp_path, monkeypatch):
+    subprocess.run(["git", "init", "--quiet", str(tmp_path)], check=True, capture_output=True)
+    (tmp_path / ".gitignore").write_text("runs/\n", encoding="utf-8")
+    monkeypatch.setattr(quality, "repository_root", lambda: tmp_path)
+    cfg = tmp_path / "rules.yaml"
+    cfg.write_text(
+        "text_quality:\n  min_page_characters: 20\n  evidence_characters: 80\n"
+        "  unusual_script_min_characters: 4\n  compare_page_omissions: true\n",
+        encoding="utf-8",
+    )
+    return cfg
+
+
+def test_missing_quantities_have_unique_repeatable_private_ids(policy):
+    first = quality.compare_quantities(chunk("Synthetic text"), "25 W 50 mm 80 kg", policy, True)
+    again = quality.compare_quantities(chunk("Synthetic text"), "25 W 50 mm 80 kg", policy, True)
+    assert len(first) == len({f.finding_id for f in first}) == 3
+    assert [f.finding_id for f in first] == [f.finding_id for f in again]
+    assert all(len(f.finding_id) == 64 and "25 W" not in f.finding_id for f in first)
+
+
+def test_repeated_identical_excerpts_use_character_offsets(policy):
+    findings = quality.inspect_text(chunk("\ufffd" * 85), policy)
+    assert len(findings) == len({f.finding_id for f in findings}) == 85
+    assert [f.finding_id for f in findings] == [
+        f.finding_id for f in quality.inspect_text(chunk("\ufffd" * 85), policy)
+    ]
+
+
+def test_omission_reviews_stay_independent(tmp_path, policy):
+    findings = quality.compare_quantities(chunk("Synthetic"), "25 W 50 mm 80 kg", policy, True)
+    report = {"input_hashes": {}, "findings": [quality.asdict(f) for f in findings]}
+    review = dict(
+        finding_id=findings[0].finding_id,
+        status="CONFIRMED",
+        reviewer="Synthetic reviewer",
+        note="Synthetic source checked",
+    )
+    path = tmp_path / "reviews.json"
+    path.write_text(json.dumps(dict(input_hashes={}, reviews=[review])))
+    quality.apply_reviews(report, path)
+    assert [f["status"] for f in report["findings"]] == ["CONFIRMED", "SUSPECTED", "SUSPECTED"]
+
+
+def test_duplicate_report_ids_are_rejected_before_applying(tmp_path):
+    report = {
+        "input_hashes": {},
+        "findings": [
+            {"finding_id": "duplicate", "status": "SUSPECTED"},
+            {"finding_id": "duplicate", "status": "SUSPECTED"},
+        ],
+    }
+    path = tmp_path / "reviews.json"
+    path.write_text(json.dumps(dict(input_hashes={}, reviews=[])))
+    with pytest.raises(ValueError, match="Duplicate finding_id"):
+        quality.apply_reviews(report, path)
+    assert all(f["status"] == "SUSPECTED" for f in report["findings"])
+
+
+def test_invalid_later_review_does_not_partially_apply(tmp_path):
+    report = {"input_hashes": {}, "findings": [{"finding_id": "f", "status": "SUSPECTED"}]}
+    review = dict(finding_id="f", status="CONFIRMED", reviewer="Synthetic", note="Checked")
+    path = tmp_path / "reviews.json"
+    path.write_text(
+        json.dumps(dict(input_hashes={}, reviews=[review, review | {"finding_id": "unknown"}]))
+    )
+    with pytest.raises(ValueError):
+        quality.apply_reviews(report, path)
+    assert report["findings"][0]["status"] == "SUSPECTED"
+
+
+def test_hash_roles_and_review_portability_after_relocation(inputs, policy, tmp_path):
+    chunks, manifest, raw = inputs
+    chunks.write_text(chunk("Synthetic \ufffd").model_dump_json() + "\n", encoding="utf-8")
+    first = quality.audit(chunks, manifest, raw, policy)
+    assert set(first["input_hashes"]) == {"chunks", "manifest", "pdf:test"}
+    assert first["input_hashes"] == {
+        "chunks": quality.sha256(chunks),
+        "manifest": quality.sha256(manifest),
+        "pdf:test": quality.sha256(raw / "test.pdf"),
+    }
+    target = tmp_path / "different-PC"
+    target.mkdir()
+    shutil.copyfile(chunks, target / "renamed.jsonl")
+    shutil.copyfile(manifest, target / "renamed-manifest.json")
+    shutil.copytree(raw, target / "different-raw")
+    second = quality.audit(
+        target / "renamed.jsonl", target / "renamed-manifest.json", target / "different-raw", policy
+    )
+    assert first == second
+    serialized = json.dumps(second, ensure_ascii=False)
+    assert str(tmp_path) not in serialized and "different-PC" not in serialized
+    review = dict(
+        finding_id=first["findings"][0]["finding_id"],
+        status="CONFIRMED",
+        reviewer="Synthetic reviewer",
+        note="Synthetic source comparison",
+    )
+    path = tmp_path / "reviews.json"
+    path.write_text(
+        json.dumps(
+            dict(
+                input_hashes=first["input_hashes"],
+                policy_sha256=first["policy_sha256"],
+                reviews=[review],
+            )
+        )
+    )
+    quality.apply_reviews(second, path)
+    assert second["findings"][0]["status"] == "CONFIRMED"
+
+
+def test_review_policy_hash_conflict_is_rejected(tmp_path):
+    path = tmp_path / "reviews.json"
+    path.write_text(json.dumps(dict(input_hashes={}, policy_sha256="different", reviews=[])))
+    with pytest.raises(ValueError, match="policy"):
+        quality.apply_reviews(
+            {"input_hashes": {}, "policy_sha256": "current", "findings": []}, path
+        )
+
+
+def test_old_absolute_path_review_hashes_fail_explicitly(tmp_path):
+    path = tmp_path / "reviews.json"
+    path.write_text(json.dumps(dict(input_hashes={"/old/pc/source.jsonl": "same"}, reviews=[])))
+    with pytest.raises(ValueError, match="hashes"):
+        quality.apply_reviews({"input_hashes": {"chunks": "same"}, "findings": []}, path)
+
+
+def test_duplicate_ids_rejected_without_reviews(inputs, policy, monkeypatch):
+    f = quality.finding(chunk("Synthetic"), 1, "synthetic", "", "Review")
+    monkeypatch.setattr(quality, "inspect_text", lambda *_: [f, f])
+    with pytest.raises(ValueError, match="Duplicate finding_id"):
+        quality.audit(*inputs, policy)
+
+
+def test_sparse_pages_count_distinct_from_chunks(inputs, policy):
+    chunks, manifest, raw = inputs
+    rows = [chunk("Synthetic", chunk_id=f"test:p0001:{i:04}") for i in (1, 2)]
+    chunks.write_text("".join(c.model_dump_json() + "\n" for c in rows), encoding="utf-8")
+    high = quality.Policy(1000, 80, 4, False)
+    report = quality.audit(chunks, manifest, raw, high)
+    assert report["summary"]["by_type"]["low_source_text"] == 2
+    assert report["summary"]["pages_by_type"]["low_source_text"] == 1
+
+
+def test_quantity_context_is_near_candidate_not_page_start(policy):
+    source = "Unrelated introduction. " * 20 + "Synthetic local rating 25 W and end."
+    findings = quality.compare_quantities(
+        chunk("Synthetic local rating 2 W"), source, policy, False
+    )
+    assert findings[0].source_evidence
+    assert "25 W" in findings[0].source_evidence
+    assert not findings[0].source_evidence.startswith("Unrelated introduction.")
+
+
+@pytest.mark.parametrize("target", ["docs/report.json", "outside/report.json", "raw/report.json"])
+def test_cli_requires_git_ignored_output(inputs, cli_config, tmp_path, target, capsys):
+    chunks, manifest, raw = inputs
+    with pytest.raises(SystemExit) as error:
+        quality.main(
+            [
+                "--chunks",
+                str(chunks),
+                "--manifest",
+                str(manifest),
+                "--raw-dir",
+                str(raw),
+                "--config",
+                str(cli_config),
+                "--output",
+                str(tmp_path / target),
+            ]
+        )
+    assert error.value.code == 2
+    assert "Git-ignored" in capsys.readouterr().err
+    assert not (tmp_path / target).exists()
+
+
+def test_ignored_looking_folder_outside_repository_is_rejected(inputs, cli_config, tmp_path):
+    with pytest.raises(ValueError, match="inside this worktree"):
+        quality.safe_output(tmp_path.parent / "runs/report.json", inputs[2])
+
+
+def test_tracked_report_path_is_not_allowed(inputs, cli_config, tmp_path):
+    output = tmp_path / "runs/tracked.json"
+    output.parent.mkdir()
+    output.write_text("Synthetic previous file")
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "add", "-f", "runs/tracked.json"],
+        check=True,
+        capture_output=True,
+    )
+    output.unlink()
+    with pytest.raises(ValueError, match="Git-ignored"):
+        quality.safe_output(output, inputs[2])

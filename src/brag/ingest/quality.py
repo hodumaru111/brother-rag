@@ -11,6 +11,7 @@ import csv
 import hashlib
 import json
 import re
+import subprocess
 import unicodedata
 from collections import Counter
 from contextlib import ExitStack
@@ -92,8 +93,13 @@ def finding(
     action: str,
     source: str = "",
     status: str = "SUSPECTED",
+    identity_key: object = None,
 ) -> Finding:
-    identity = json.dumps([chunk.chunk_id, page, kind, evidence], ensure_ascii=True)
+    # Keep unambiguous legacy IDs; source coordinates/value-unit keys disambiguate candidates.
+    parts = [chunk.chunk_id, page, kind, evidence]
+    if identity_key is not None:
+        parts.append(identity_key)
+    identity = json.dumps(parts, ensure_ascii=True)
     return Finding(
         hashlib.sha256(identity.encode()).hexdigest(),
         status,
@@ -130,6 +136,7 @@ def inspect_text(chunk: Chunk, policy: Policy) -> list[Finding]:
                 kind,
                 evidence,
                 "Render the source location; a Unicode category alone does not prove corruption.",
+                identity_key=index,
             )
         )
         # Reuse the shared model extractor on both sides of a suspect codepoint.
@@ -149,6 +156,7 @@ def inspect_text(chunk: Chunk, policy: Policy) -> list[Finding]:
                     "model_interrupted",
                     evidence,
                     "Compare the model spelling with the PDF; do not change model tagging.",
+                    identity_key=index,
                 )
             )
     rare = list(_UNUSUAL_SCRIPT.finditer(chunk.text))
@@ -170,6 +178,7 @@ def inspect_text(chunk: Chunk, policy: Policy) -> list[Finding]:
                 "hangul_jamo_sequence",
                 excerpt(chunk.text, match.start(), policy),
                 "Compare with the PDF; initials and decomposed Hangul can be intentional.",
+                identity_key=match.start(),
             )
         )
     return out
@@ -184,6 +193,22 @@ def quantities(text: str) -> dict[tuple[str, str], list[str]]:
     return values
 
 
+def quantity_context(text: str, value: str, policy: Policy) -> str:
+    offset = text.find(value)
+    return (
+        excerpt(text, max(0, offset - policy.evidence_characters // 2), policy)
+        if offset >= 0
+        else ""
+    )
+
+
+def unique_findings(findings: list[dict]) -> dict[str, dict]:
+    by_id = {item["finding_id"]: item for item in findings}
+    if len(by_id) != len(findings):
+        raise ValueError("Duplicate finding_id; reviews cannot be applied safely")
+    return by_id
+
+
 def compare_quantities(
     chunk: Chunk,
     source: str,
@@ -192,8 +217,17 @@ def compare_quantities(
 ) -> list[Finding]:
     actual, original = quantities(chunk.text), quantities(source)
     out = []
-    for key in actual.keys() - original.keys():
+    for key in sorted(actual.keys() - original.keys()):
         value = actual[key][0]
+        # A unique same-unit (or same-number) source pair is only a location candidate.
+        candidates = [k for k in original if k[1] == key[1]]
+        if len(candidates) != 1:
+            candidates = [k for k in original if k[0] == key[0]]
+        source_context = (
+            quantity_context(source, original[candidates[0]][0], policy)
+            if len(candidates) == 1
+            else ""
+        )
         out.append(
             finding(
                 chunk,
@@ -201,11 +235,11 @@ def compare_quantities(
                 "quantity_not_in_pdf_text",
                 value,
                 "Inspect number, decimal separator and unit in the rendered PDF. Extractors can share errors.",
-                source=excerpt(source, 0, policy),
+                source=source_context,
             )
         )
     if whole_page and policy.compare_page_omissions:
-        for key in original.keys() - actual.keys():
+        for key in sorted(original.keys() - actual.keys()):
             out.append(
                 finding(
                     chunk,
@@ -213,7 +247,8 @@ def compare_quantities(
                     "pdf_quantity_missing_from_chunk",
                     "",
                     "Inspect for a missing number/unit. Only enabled for declared whole-page input.",
-                    source=original[key][0],
+                    source=quantity_context(source, original[key][0], policy),
+                    identity_key=key,
                 )
             )
     return out
@@ -224,7 +259,9 @@ def apply_reviews(report: dict, path: Path) -> None:
     reviews = json.loads(path.read_text(encoding="utf-8"))
     if reviews["input_hashes"] != report["input_hashes"]:
         raise ValueError("Review hashes do not match current inputs")
-    by_id = {item["finding_id"]: item for item in report["findings"]}
+    by_id = unique_findings(report["findings"])
+    if reviews.get("policy_sha256", report.get("policy_sha256")) != report.get("policy_sha256"):
+        raise ValueError("Review policy does not match current policy")
     seen = set()
     for review in reviews["reviews"]:
         key = review["finding_id"]
@@ -237,7 +274,8 @@ def apply_reviews(report: dict, path: Path) -> None:
             or not review["note"].strip()
         ):
             raise ValueError("Review needs a valid status, reviewer and source-comparison note")
-        item = by_id[key]
+    for review in reviews["reviews"]:
+        item = by_id[review["finding_id"]]
         item.update(
             status=review["status"], reviewer=review["reviewer"], review_note=review["note"]
         )
@@ -255,16 +293,18 @@ def audit(
         raise ValueError("Chunks must be non-empty with unique chunk_id values")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     documents = {d["document_id"]: d for d in manifest["documents"]}
-    inputs = [chunks_path.resolve(), manifest_path.resolve()]
+    inputs = {"chunks": chunks_path.resolve(), "manifest": manifest_path.resolve()}
     paths = {}
+    if len(documents) != len(manifest["documents"]):
+        raise ValueError("Duplicate document_id")
     for doc_id, spec in documents.items():
         path = (raw_dir / spec["file_name"]).resolve()
         if not path.is_relative_to(raw_dir.resolve()):
             raise ValueError("PDF filename escapes raw_dir")
         paths[doc_id] = path
         if path.is_file():
-            inputs.append(path)
-    hashes = {str(p): sha256(p) for p in inputs}
+            inputs[f"pdf:{doc_id}"] = path
+    hashes = {role: sha256(path) for role, path in inputs.items()}
     findings = []
     cover = Counter((c.document_id, p) for c in chunks for p in range(c.page_start, c.page_end + 1))
     with ExitStack() as stack:
@@ -274,7 +314,7 @@ def audit(
             if not path.is_file():
                 reasons[doc_id] = "Source PDF missing"
                 continue
-            if hashes[str(path)] != documents[doc_id]["sha256"]:
+            if hashes[f"pdf:{doc_id}"] != documents[doc_id]["sha256"]:
                 reasons[doc_id] = "Source PDF hash differs from manifest"
                 continue
             try:
@@ -362,13 +402,17 @@ def audit(
                     and cover[(chunk.document_id, chunk.page_start)] == 1
                 )
                 findings.extend(compare_quantities(chunk, "\n".join(texts), policy, whole_page))
-    if any(sha256(p) != digest for p, digest in ((Path(k), v) for k, v in hashes.items())):
+    if any(sha256(inputs[role]) != digest for role, digest in hashes.items()):
         raise ValueError("Input changed during audit; no report should be trusted")
     report = {
         "scope": "Offline diagnostics, not automatic correction or an M7 completion claim",
         "chunk_count": len(chunks),
         "input_hashes": hashes,
         "policy": asdict(policy),
+        "policy_sha256": hashlib.sha256(
+            json.dumps(asdict(policy), sort_keys=True).encode()
+        ).hexdigest(),
+        "finding_id_version": 2,
         "findings": [asdict(item) for item in findings],
         "limitations": [
             "PDF text extraction is not visual ground truth; shared glyph errors can remain invisible.",
@@ -378,6 +422,7 @@ def audit(
             "Model recognition uses brag.models.extract_models; no model tagging is changed.",
         ],
     }
+    unique_findings(report["findings"])
     if reviews:
         apply_reviews(report, reviews)
     report["summary"] = {
@@ -385,8 +430,48 @@ def audit(
         "affected_chunks": len({x["chunk_id"] for x in report["findings"]}),
         "by_status": dict(Counter(x["status"] for x in report["findings"])),
         "by_type": dict(Counter(x["problem_type"] for x in report["findings"])),
+        "affected_pages": len({(x["document_id"], x["pdf_page"]) for x in report["findings"]}),
+        "pages_by_type": {
+            kind: len(
+                {
+                    (x["document_id"], x["pdf_page"])
+                    for x in report["findings"]
+                    if x["problem_type"] == kind
+                }
+            )
+            for kind in sorted({x["problem_type"] for x in report["findings"]})
+        },
     }
     return report
+
+
+def repository_root() -> Path:
+    return Path(__file__).resolve().parents[3]
+
+
+def safe_output(output: Path, raw_dir: Path) -> Path:
+    if output.exists() or output.is_symlink():
+        raise ValueError("Output already exists; choose a new report filename")
+    root, target = repository_root().resolve(), output.resolve()
+    if not target.is_relative_to(root) or target.is_relative_to(raw_dir.resolve()):
+        raise ValueError("Output must be Git-ignored inside this worktree, outside raw_dir")
+    result = subprocess.run(
+        [
+            "git",
+            "-c",
+            f"safe.directory={root.as_posix()}",
+            "-C",
+            str(root),
+            "check-ignore",
+            "--quiet",
+            "--",
+            target.relative_to(root).as_posix(),
+        ],
+        capture_output=True,
+    )
+    if result.returncode != 0:
+        raise ValueError("Output must be Git-ignored (for example runs/); docs/ is unsafe")
+    return target
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -400,12 +485,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--reviews", type=Path)
     args = parser.parse_args(argv)
     try:
-        if args.output.exists():
-            raise ValueError("Output already exists; choose a new report filename")
+        output = safe_output(args.output, args.raw_dir)
         policy = Policy.from_config(load_config(args.config))
         report = audit(args.chunks, args.manifest, args.raw_dir, policy, args.reviews)
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        with args.output.open("x", encoding="utf-8", newline="") as stream:
+        report["config_sha256"] = sha256(args.config)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        encoding = "utf-8-sig" if args.format == "csv" else "utf-8"
+        with output.open("x", encoding=encoding, newline="") as stream:
             if args.format == "json":
                 json.dump(report, stream, ensure_ascii=False, indent=2)
                 stream.write("\n")
