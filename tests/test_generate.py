@@ -169,6 +169,26 @@ def test_openai_temperature_omitted_when_null(monkeypatch, temperature, sent):
     assert fake.kwargs["seed"] == cfg["seed"]
 
 
+@pytest.mark.parametrize("effort", [None, "none", "low"])
+def test_openai_reasoning_effort_from_config(monkeypatch, effort):
+    """추론 강도는 configs generation.reasoning_effort. null 이면 인자를 보내지 않는다 (제공사 기본값)."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key-not-real")
+    cfg = _cfg(**{MODEL: {"input": 1.0, "output": 2.0}})
+    cfg["generation"] = {**cfg["generation"], "provider": "openai", "reasoning_effort": effort}
+    client = LLMClient(cfg)
+    fake = _CapturingCompletions()
+    client.backend._client = type("C", (), {"chat": type("Ch", (), {"completions": fake})})()
+    client.complete("q", Deadline(5))
+    assert fake.kwargs.get("reasoning_effort") == effort
+    assert ("reasoning_effort" in fake.kwargs) is (effort is not None)
+
+
+def test_base_config_reasoning_effort_is_supported_value():
+    """gpt-6-luna 실측 지원 값만 (minimal 은 400)."""
+    effort = load_config("configs/base.yaml")["generation"]["reasoning_effort"]
+    assert effort in {None, "none", "low", "medium", "high", "xhigh"}
+
+
 def test_cost_without_price_is_zero():
     assert cost_usd({"models": {}}, "unknown", 100, 100) == 0.0
 
