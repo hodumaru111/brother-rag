@@ -178,6 +178,18 @@ def test_missing_pdf_fails_unless_skipped(case, capsys):
     assert rc_skip == 0 and "생략" in out_skip  # 명시적으로 생략했음이 출력에 남는다
 
 
+def test_skip_pdf_still_verifies_a_pdf_that_exists_and_says_so(case, capsys):
+    """--skip-pdf 는 PDF 가 없을 때만 생략한다. PDF 가 있으면 검증하고 "생략됨"이라고 쓰지 않는다 (PR #42 리뷰)."""
+    rc, out = case.run(capsys, "--skip-pdf")
+    assert rc == 0 and "생략" not in out and "SHA-256·크기·쪽수" in out
+    case.manifest["documents"][0]["sha256"] = (
+        "0" * 64
+    )  # PDF 가 있으므로 --skip-pdf 여도 해시 불일치는 실패
+    case.write_manifest()
+    rc, out = case.run(capsys, "--skip-pdf")
+    assert rc == 1 and "SHA-256 불일치" in out and "생략됨" not in out
+
+
 def test_pdf_hash_mismatch_fails(case):
     (case.raw / "laser_ko.pdf").write_bytes(b"not the manifest pdf")
     assert verify_handoff.main(case.args()) == 1

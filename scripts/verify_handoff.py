@@ -7,10 +7,13 @@
 [1] manifest 와 PDF
     - manifest 문서 항목의 필수 필드, document_id 유일, 모델 목록이 대상 모델이며 문서 계열과 일치
     - PDF 존재, SHA-256·파일 크기, 실제 쪽수 == manifest.pages (쪽수 확인은 pymupdf 필요)
-    - PDF 가 없는 환경(B/C)은 --skip-pdf 로 명시해야 한다. 생략하면 출력에 "생략"이 남는다.
+    - PDF 가 없는 환경(B/C)은 --skip-pdf 로 명시해야 한다. --skip-pdf 는 **PDF 가 없는 문서만** 해시·쪽수
+      검증을 생략한다(PDF 가 있으면 검증한다). 실제로 생략한 문서가 있을 때만 출력에 "생략"이 남는다.
 [2] 청크 JSONL
     - 파일 존재, 0개 거부, CRLF·빈 줄 없음, Chunk 스키마, chunk_id 유일
-    - chunk_id 의 문서·쪽 == document_id·page_start (형식 {document_id}:p{4자리}:{seq 4자리})
+    - chunk_id 의 문서·쪽 == document_id·page_start (형식 {document_id}:p{4자리 이상}:{seq 4자리 이상},
+      서버 `brag.generate.store` 와 같은 규칙으로 문자열 **전체**가 일치해야 한다 — 끝의 줄바꿈·공백도 거부)
+    - 줄 구분은 JSONL 규칙대로 LF 만 쓴다 (U+2028·U+2029·U+0085 는 줄바꿈이 아니다)
     - manifest 에 등록된 문서만, 1 <= page_start <= page_end <= 쪽수 (여러 쪽에 걸친 청크 허용)
     - 모든 쪽이 어떤 청크에는 덮여 있음 (누락 쪽 보고)
     - document_type·source_url·version 이 manifest 와 같음
@@ -20,7 +23,8 @@
 [3] 평가셋
     - 파일 존재(--eval 을 직접 준 경우), 줄마다 EvalItem 형식 (오류 줄 번호 표시), qid 유일
     - gold_evidence 의 문서가 manifest 에 있고 쪽이 문서 범위 안이며, 그 쪽을 덮는 청크가 있고
-      질문의 대상 모델이 그 쪽을 덮는 청크들의 태깅에 모두 들어 있음
+      질문의 대상 모델이 그 쪽을 덮는 청크들의 태깅 **합집합**에 모두 들어 있음 (v1 에서 그 쪽이 모델별
+      청크로 나뉘어도 통과한다. 한 청크에 모두 있을 필요는 없다)
 - JSONL SHA-256 출력 (B/C 에게 전달할 때 같은 파일인지 확인)
 
 이 검증이 보장하지 않는 것: 텍스트 추출 품질, 표·각주 누락, 모델 태깅이 원문과 맞는지(형식·계약만 검사),
@@ -55,7 +59,9 @@ REQUIRED_DOC_KEYS = (
     "source_url",
     "version",
 )
-_CHUNK_ID = re.compile(r"^(?P<doc>.+):p(?P<page>\d{4}):(?P<seq>\d{4})$")
+# 서버(`brag.generate.store._CHUNK_ID`)와 같은 패턴. 반드시 `.fullmatch()` 로 쓴다 (`^…$` + `.match()` 는
+# 끝의 줄바꿈을 허용해 서버가 거부하는 ID 를 통과시킨다).
+_CHUNK_ID = re.compile(r"(?P<doc>[^:]+):p(?P<page>\d{4,}):(?P<seq>\d{4,})")
 
 
 def sha256_of(path: Path) -> str:
@@ -94,12 +100,14 @@ def _validation_message(exc: ValidationError) -> str:
 
 
 # ───────────────────────── [1] manifest · PDF ─────────────────────────
-def check_manifest(manifest: object) -> tuple[dict[str, dict], list[str]]:
+def check_manifest(manifest: object) -> tuple[dict[str, dict], list[str], frozenset[str]]:
+    """(통과한 문서, 오류, 형식 검사에서 떨어진 항목의 document_id). 마지막 값은 청크 검사가
+    그 문서의 청크를 "미등록 문서"로 잘못 보고하지 않게 하는 데 쓴다."""
     errors: list[str] = []
     docs: dict[str, dict] = {}
     entries = manifest.get("documents") if isinstance(manifest, dict) else None
     if not isinstance(entries, list) or not entries:
-        return docs, ["manifest 에 documents 목록이 없거나 비어 있다"]
+        return docs, ["manifest 에 documents 목록이 없거나 비어 있다"], frozenset()
     for index, doc in enumerate(entries, start=1):
         if not isinstance(doc, dict):
             errors.append(f"manifest documents[{index}] 가 객체가 아니다")
@@ -130,15 +138,23 @@ def check_manifest(manifest: object) -> tuple[dict[str, dict], list[str]]:
             )
             continue
         docs[doc["document_id"]] = doc
-    return docs, errors
+    rejected = {
+        d["document_id"]
+        for d in entries
+        if isinstance(d, dict) and isinstance(d.get("document_id"), str)
+    } - set(docs)
+    return docs, errors, frozenset(rejected)
 
 
-def check_pdfs(docs: dict[str, dict], raw_dir: Path, skip: bool) -> list[str]:
+def check_pdfs(docs: dict[str, dict], raw_dir: Path, skip: bool) -> tuple[list[str], int]:
+    """(오류, 실제로 생략한 문서 수). --skip-pdf 는 PDF 가 없는 문서만 생략한다."""
     errors: list[str] = []
+    skipped = 0
     for doc_id, doc in docs.items():
         path = raw_dir / doc["file_name"]
         if not path.is_file():
             if skip:
+                skipped += 1
                 print(f"  [생략] PDF 검증 생략(--skip-pdf): {doc_id} {path.name}")
             else:
                 errors.append(
@@ -162,7 +178,7 @@ def check_pdfs(docs: dict[str, dict], raw_dir: Path, skip: bool) -> list[str]:
             problems.append(f"PDF 를 열 수 없다({type(exc).__name__})")
         print(f"  [{'FAIL' if problems else 'PASS'}] {path.name} SHA-256·크기·쪽수")
         errors += [f"{doc_id}: PDF {p}" for p in problems]
-    return errors
+    return errors, skipped
 
 
 # ───────────────────────── [2] 청크 ─────────────────────────
@@ -172,12 +188,19 @@ def _read_lines(path: Path, what: str) -> tuple[list[str] | None, str | None, by
     except OSError as exc:
         return None, f"{what} 을 읽을 수 없다: {path} ({type(exc).__name__})", b""
     try:
-        return raw.decode("utf-8").splitlines(), None, raw
+        # str.splitlines() 는 U+2028·U+2029·U+0085 에서도 줄을 나눠 정상 청크를 오류로 만든다.
+        # JSONL 의 줄 구분은 LF 뿐이므로 split("\n") 을 쓰고, 마지막 개행 뒤의 빈 조각만 버린다.
+        lines = raw.decode("utf-8").split("\n")
+        if lines and lines[-1] == "":
+            lines.pop()
+        return lines, None, raw
     except UnicodeDecodeError:
         return None, f"{what} 이 UTF-8 이 아니다: {path}", raw
 
 
-def check_chunks(docs: dict[str, dict], chunks_path: Path) -> tuple[list[Chunk], list[str]]:
+def check_chunks(
+    docs: dict[str, dict], chunks_path: Path, rejected_docs: frozenset[str] = frozenset()
+) -> tuple[list[Chunk], list[str]]:
     errors: list[str] = []
     lines, problem, raw = _read_lines(chunks_path, "청크 파일")
     if problem:
@@ -207,12 +230,14 @@ def check_chunks(docs: dict[str, dict], chunks_path: Path) -> tuple[list[Chunk],
     for c in chunks:
         doc = docs.get(c.document_id)
         if doc is None:
-            problems["manifest 미등록 문서 (document_id 가 manifest 에 없음)"].append(
-                f"{c.chunk_id}({c.document_id})"
-            )
+            if c.document_id in rejected_docs:  # 원인은 manifest 항목 오류이므로 그렇게 보고한다
+                label = "manifest 항목 오류로 검증하지 못한 문서의 청크 (위 manifest 오류를 먼저 고친다)"
+            else:
+                label = "manifest 미등록 문서 (document_id 가 manifest 에 없음)"
+            problems[label].append(f"{c.chunk_id}({c.document_id})")
             continue
         count[c.document_id] += 1
-        parsed = _CHUNK_ID.match(c.chunk_id)
+        parsed = _CHUNK_ID.fullmatch(c.chunk_id)
         if not parsed or parsed["doc"] != c.document_id or int(parsed["page"]) != c.page_start:
             problems[
                 "chunk_id와 문서·시작 페이지 불일치 (chunk_id 의 문서·쪽 ≠ document_id·page_start)"
@@ -322,7 +347,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--skip-pdf",
         action="store_true",
-        help="PDF 가 없는 환경(B/C)용. PDF 해시·쪽수 검증을 명시적으로 생략한다",
+        help="PDF 가 없는 환경(B/C)용. PDF 가 없는 문서만 해시·쪽수 검증을 생략한다 (PDF 가 있으면 검증)",
     )
     args = parser.parse_args(argv)
 
@@ -335,11 +360,12 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print("[1] manifest·PDF")
-    docs, manifest_errors = check_manifest(manifest)
+    docs, manifest_errors, rejected_docs = check_manifest(manifest)
     errors += manifest_errors
-    errors += check_pdfs(docs, args.raw_dir, args.skip_pdf)
+    pdf_errors, skipped_pdfs = check_pdfs(docs, args.raw_dir, args.skip_pdf)
+    errors += pdf_errors
     print("[2] 청크")
-    chunks, chunk_errors = check_chunks(docs, args.chunks)
+    chunks, chunk_errors = check_chunks(docs, args.chunks, rejected_docs)
     errors += chunk_errors
     eval_path = args.eval
     explicit = eval_path is not None
@@ -355,7 +381,12 @@ def main(argv: list[str] | None = None) -> int:
     if errors:
         print(f"실패 {len(errors)}건")
         return 1
-    print("통과 (PDF 해시·쪽수 검증 생략됨: --skip-pdf)" if args.skip_pdf else "통과")
+    # 실제로 PDF 검증을 생략한 문서가 있을 때만 알린다 (--skip-pdf 를 줘도 PDF 가 있으면 검증했다)
+    print(
+        f"통과 (PDF 해시·쪽수 검증 생략됨: {skipped_pdfs}개 문서, --skip-pdf)"
+        if skipped_pdfs
+        else "통과"
+    )
     return 0
 
 
