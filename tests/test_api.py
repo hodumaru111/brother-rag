@@ -1,4 +1,4 @@
-"""Runner API 규격 v1 형식·회귀 테스트 (docs/API.md). 공개·자체 테스트 데이터만 쓴다."""
+"""Runner API 규격 v1 형식 + v2 usage·회귀 테스트 (docs/API.md). 공개·자체 테스트 데이터만 쓴다."""
 
 from __future__ import annotations
 
@@ -15,9 +15,10 @@ from brag.app.convert import to_internal_chunk_id, to_response_chunk_id
 from brag.app.server import create_app
 from brag.config import load_config
 from brag.runtime import Deadline
-from brag.schemas import Chunk, PipelineResult, RetrievalHit, Stage, Status
+from brag.schemas import Chunk, LLMCall, PipelineResult, RetrievalHit, Stage, Status
 
 ALLOWED_DOC_IDS = {"MAN-INKJET-CVT830", "MAN-LASER-CVL2508"}
+OFFICIAL_LLM, OFFICIAL_EMBEDDING = "gpt-6-luna", "text-embedding-3-small"  # 운영 공지 11/22
 Q = "MFC-L2805DW의 피크 소비 전력은 얼마입니까?"
 
 
@@ -137,6 +138,13 @@ def _check_format(r) -> dict:
         assert ev["pdf_page"] is None or isinstance(ev["pdf_page"], int)
     assert isinstance(body["abstained"], bool)
     assert len(body["retrieved_chunk_ids"]) <= MAX_RETRIEVED_CHUNK_IDS
+    # v2 usage (11/24 09:00 부터 Preflight 필수): 모든 응답에 있고 형식이 맞아야 한다
+    u = body["usage"]
+    assert set(u) == {"model", "input_tokens", "output_tokens", "total_tokens", "embedding_model"}
+    assert (u["model"], u["embedding_model"]) == (OFFICIAL_LLM, OFFICIAL_EMBEDDING)
+    for k in ("input_tokens", "output_tokens", "total_tokens"):
+        assert isinstance(u[k], int) and u[k] >= 0
+    assert u["total_tokens"] == u["input_tokens"] + u["output_tokens"]
     return body
 
 
@@ -285,6 +293,7 @@ def test_api_log_is_safe_record(caplog, tmp_path, monkeypatch):
         "n_citations_dropped",
         "n_retrieved",
         "n_llm_calls",
+        "total_tokens",
     }
     assert ev["status"] == "answered" and ev["request_id"] == "r-log"
     text = "\n".join(r.getMessage() for r in caplog.records)
@@ -364,3 +373,72 @@ def test_chunk_id_round_trip():
         assert to_internal_chunk_id(rid, doc_map) == internal
     assert to_response_chunk_id("laser_ko:p0622:0001", doc_map) == "MAN-LASER-CVL2508#p622#01"
     assert to_response_chunk_id("unknown:p0001:0001", doc_map) is None
+
+
+# ───────────── v2 usage ─────────────
+def _call(i, o, **kw) -> LLMCall:
+    fields = {"model": "gpt-6-luna-2026-11-01", "purpose": "generate", **kw}
+    return LLMCall(input_tokens=i, output_tokens=o, **fields)
+
+
+def test_usage_sums_measured_tokens_including_retry():
+    res = _answered()
+    res.llm_calls = [
+        _call(0, 0, attempt=0, error="APIConnectionError: reset"),  # 실패한 시도 (토큰 0)
+        _call(1200, 250, attempt=1),
+        _call(30, 5, purpose="rewrite"),  # 추가 LLM 호출도 합산
+    ]
+    body = _check_format(_client(FixedPipeline(res)).post("/agent/invoke", json={"question": Q}))
+    assert body["usage"] == {
+        "model": OFFICIAL_LLM,  # API 가 돌려준 세부 모델명이 아니라 설정 모델명
+        "input_tokens": 1230,
+        "output_tokens": 255,
+        "total_tokens": 1485,
+        "embedding_model": OFFICIAL_EMBEDDING,
+    }
+
+
+def test_usage_excludes_estimated_and_cached_tokens():
+    """공지: 토큰은 실제 API 가 반환한 값만. 가짜 백엔드 추정치·캐시 적중은 넣지 않는다."""
+    res = _answered()
+    res.llm_calls = [
+        _call(500, 50, token_source="estimated"),
+        _call(0, 0, cached=True),
+        _call(10, 2),
+    ]
+    body = _check_format(_client(FixedPipeline(res)).post("/agent/invoke", json={"question": Q}))
+    assert (body["usage"]["input_tokens"], body["usage"]["output_tokens"]) == (10, 2)
+
+
+@pytest.mark.parametrize("payload", [b"not json", b"{}"])
+def test_usage_present_on_bad_request(payload):
+    r = _client(FixedPipeline(_answered())).post("/agent/invoke", content=payload)
+    assert _check_format(r)["usage"]["total_tokens"] == 0
+
+
+def test_usage_present_on_server_error_and_refusal():
+    c = _client(FixedPipeline(exc=RuntimeError("boom")))
+    assert (
+        _check_format(c.post("/agent/invoke", json={"question": Q}))["usage"]["total_tokens"] == 0
+    )
+    refusal = PipelineResult(status=Status.INSUFFICIENT_EVIDENCE, error_stage="out_of_scope")
+    c = _client(FixedPipeline(refusal))
+    assert (
+        _check_format(c.post("/agent/invoke", json={"question": Q}))["usage"]["total_tokens"] == 0
+    )
+
+
+def test_base_config_reports_official_models():
+    """Preflight 는 보고된 모델이 공식 모델과 다르면 FAIL (11/23 09:00~)."""
+    from brag.app.convert import reported_models
+
+    assert reported_models(load_config("configs/base.yaml")) == (OFFICIAL_LLM, OFFICIAL_EMBEDDING)
+
+
+def test_missing_embedding_config_is_clear_error():
+    from brag.app.convert import reported_models
+
+    cfg = _cfg()
+    cfg["retrieval"] = {"stages": ["bm25"]}
+    with pytest.raises(ValueError, match="embedding_model"):
+        reported_models(cfg)

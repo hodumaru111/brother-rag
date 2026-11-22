@@ -20,8 +20,9 @@ from brag.app.contract import (
     RESPONSE_BYTES_MARGIN,
     Evidence,
     InvokeResponse,
+    Usage,
 )
-from brag.schemas import FINAL_STAGE_ORDER, Chunk, PipelineResult, RetrievalHit, Status
+from brag.schemas import FINAL_STAGE_ORDER, Chunk, LLMCall, PipelineResult, RetrievalHit, Status
 
 ChunkLookup = Callable[[str], Chunk | None]
 
@@ -151,6 +152,37 @@ def to_response(
         resp = abstain_response(api_cfg)
         resp.retrieved_chunk_ids = retrieved
     return fit_size(resp), dropped
+
+
+def reported_models(cfg: Mapping[str, Any]) -> tuple[str, str]:
+    """응답 usage 에 보고할 (생성 모델, 임베딩 모델). 설정에서 읽는다 (공식: gpt-6-luna / text-embedding-3-small).
+
+    API 가 돌려주는 세부 모델명(날짜 접미사 등)이 아니라 설정한 모델명을 보고한다 — Preflight 는 공식 모델명과 비교한다.
+    """
+    try:
+        return str(cfg["generation"]["model"]), str(cfg["retrieval"]["vector"]["embedding_model"])
+    except (KeyError, TypeError) as e:
+        raise ValueError(
+            "usage 보고용 configs generation.model / retrieval.vector.embedding_model 이 필요합니다"
+        ) from e
+
+
+def build_usage(calls: list[LLMCall], models: tuple[str, str]) -> Usage:
+    """실측 토큰 합계 (재시도 포함, 실패한 시도는 토큰 0). 가짜 백엔드의 추정 토큰은 넣지 않는다.
+
+    LLM 을 부르지 않은 문항(검색 전 거부·검색 실패·dummy)은 0. 시간 한도에 걸려 기록이 오지 않은
+    호출의 토큰은 셀 수 없다 (answer_with_timeout 이 작업 스레드를 기다리지 않음).
+    """
+    measured = [c for c in calls if c.token_source == "measured" and not c.cached]
+    tin = sum(c.input_tokens for c in measured)
+    tout = sum(c.output_tokens for c in measured)
+    return Usage(
+        model=models[0],
+        input_tokens=tin,
+        output_tokens=tout,
+        total_tokens=tin + tout,
+        embedding_model=models[1],
+    )
 
 
 def to_json_bytes(resp: InvokeResponse) -> bytes:

@@ -18,7 +18,7 @@ retrieval:
   stages: [vector]     # A: [vector] / B: [vector, bm25, hybrid] / C: [vector, bm25, hybrid, rerank]
   model_filter: true   # 질문에서 찾은 모델의 청크만 검색 (교차 모델 인용 방지)
   vector:
-    embedding_model: TBD   # 역할 B가 확정 후 기입
+    embedding_model: text-embedding-3-small   # 공식 평가 필수 (운영 공지 11/22). 다른·로컬 임베딩 금지. 응답 usage.embedding_model 로도 보고
     top_k: 20
   bm25:
     tokenizer: TBD         # 예: kiwi 형태소
