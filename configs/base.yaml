@@ -18,7 +18,7 @@ retrieval:
   stages: [vector]     # A: [vector] / B: [vector, bm25, hybrid] / C: [vector, bm25, hybrid, rerank]
   model_filter: true   # 질문에서 찾은 모델의 청크만 검색 (교차 모델 인용 방지)
   vector:
-    embedding_model: TBD   # 역할 B가 확정 후 기입
+    embedding_model: text-embedding-3-small   # 공식 평가 필수 (운영 공지 11/22). 다른·로컬 임베딩 금지. 응답 usage.embedding_model 로도 보고
     top_k: 20
   bm25:
     tokenizer: TBD         # 예: kiwi 형태소
@@ -32,9 +32,14 @@ retrieval:
     top_n: 20
 
 generation:
-  model: TBD               # 역할 C가 확정 후 기입. A/B/C 비교 동안 고정
-  temperature: 0
-  max_output_tokens: 512
+  provider: openai         # anthropic | openai (src/brag/generate/llm.py)
+  model: gpt-6-luna        # 공식 평가 필수 모델 (운영 공지 11/22). 다른 생성 모델 사용 금지
+  temperature: null        # gpt-6-luna 는 temperature=0 을 400 으로 거부 (기본값 1만 허용) -> null 이면 보내지 않음.
+                           # 재현성은 seed 로 보완. anthropic==2.5.0 SDK 는 temperature 를 받지 않음
+  max_output_tokens: 1024  # 추론 토큰 포함 한도. 실측: 근거 없는 질문 1건에서 출력 427 중 추론 277
+  reasoning_effort: none   # none | low | medium | high | xhigh (null = 생략, 실측상 medium 과 같음).
+                           # 실측(11/22, 3문항×3회): none 은 정답형 결과 동일, 근거 없는 질문 지연 6.2s→1.5s,
+                           # 추론 토큰 381→0. 복합·구분 문항은 팀 평가셋으로 none vs low 비교 후 확정 (임시값)
   prompt_version: v1       # src/brag/generate/prompts/ 의 파일명과 일치
 
 optimization:
@@ -53,8 +58,8 @@ api:                       # Runner 호출용 Agent API 서버 (docs/API.md, 역
     inkjet_ko: MAN-INKJET-CVT830
     laser_ko: MAN-LASER-CVL2508
 
-pricing:                   # USD / 1M tokens. 기준일과 출처를 반드시 기입
-  as_of: "YYYY-MM-DD"
-  source: ""
-  models: {}
-  #  model-name: {input: 0.0, output: 0.0}
+pricing:                   # USD / 1M tokens, Standard(비배치). 기준일과 출처를 반드시 기입
+  as_of: "2026-11-22"
+  source: "https://developers.openai.com/api/docs/pricing"
+  models:
+    gpt-6-luna: {input: 0.10, output: 0.50}   # 272K 입력 초과 시 0.20/0.75 (우리 입력은 수천 토큰)
