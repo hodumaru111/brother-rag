@@ -42,7 +42,7 @@ class Backend(Protocol):
         system: str | None,
         user: str,
         max_tokens: int,
-        temperature: float,
+        temperature: float | None,  # None 이면 제공사 기본값 (인자를 보내지 않음)
         seed: int | None,
         timeout_s: float,
     ) -> Completion: ...
@@ -87,14 +87,17 @@ class OpenAIBackend:
     def complete(self, *, model, system, user, max_tokens, temperature, seed, timeout_s):
         messages = [{"role": "system", "content": system}] if system else []
         messages.append({"role": "user", "content": user})
-        resp = self._client.chat.completions.create(
-            model=model,
-            messages=messages,
-            max_completion_tokens=max_tokens,
-            temperature=temperature,
-            seed=seed,
-            timeout=timeout_s,
-        )
+        kwargs: dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "max_completion_tokens": max_tokens,  # 추론 모델은 내부 추론 토큰도 이 한도에 포함
+            "seed": seed,
+            "timeout": timeout_s,
+        }
+        # gpt-6-luna 등 일부 모델은 temperature 기본값(1) 외에는 400 오류 -> 설정이 null 이면 보내지 않는다
+        if temperature is not None:
+            kwargs["temperature"] = temperature
+        resp = self._client.chat.completions.create(**kwargs)
         usage = resp.usage
         return Completion(
             text=resp.choices[0].message.content or "",
@@ -148,7 +151,8 @@ class LLMClient:
         gen = cfg["generation"]
         self.model: str = gen["model"]
         self.max_tokens = int(gen["max_output_tokens"])
-        self.temperature = float(gen["temperature"])
+        temp = gen.get("temperature")
+        self.temperature: float | None = None if temp is None else float(temp)
         self.seed = cfg.get("seed")
         self.max_retries = int(cfg.get("max_retries", 1))
         self.pricing: Mapping[str, Any] = cfg.get("pricing") or {}

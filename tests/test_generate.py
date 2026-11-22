@@ -126,10 +126,47 @@ def test_expired_deadline_is_timeout():
     assert ei.value.is_timeout and backend.calls == []
 
 
-def test_unset_provider_or_model_fails_fast():
-    cfg = load_config("configs/experiments/smoke.yaml")  # provider·model = TBD
+@pytest.mark.parametrize("field", ["provider", "model"])
+def test_unset_provider_or_model_fails_fast(field):
+    cfg = load_config("configs/experiments/smoke.yaml")
+    cfg["generation"] = {**cfg["generation"], field: "TBD"}
     with pytest.raises(ValueError, match="TBD"):
         LLMClient(cfg)
+
+
+def test_base_config_generation_is_priced():
+    """configs/base.yaml 의 생성 모델에는 단가·기준일·출처가 있어야 한다 (비용 0 과 미등록 구분)."""
+    cfg = load_config("configs/base.yaml")
+    gen, pricing = cfg["generation"], cfg["pricing"]
+    assert gen["provider"] in {"openai", "anthropic"} and gen["model"] not in {"", "TBD"}
+    assert pricing["models"][gen["model"]]["input"] > 0
+    assert pricing["as_of"] != "YYYY-MM-DD" and pricing["source"].startswith("https://")
+
+
+class _CapturingCompletions:
+    def __init__(self) -> None:
+        self.kwargs: dict = {}
+
+    def create(self, **kwargs):
+        from types import SimpleNamespace as NS
+
+        self.kwargs = kwargs
+        usage = NS(prompt_tokens=3, completion_tokens=2)
+        return NS(choices=[NS(message=NS(content="ok"))], usage=usage, model=kwargs["model"])
+
+
+@pytest.mark.parametrize(("temperature", "sent"), [(None, False), (0, True)])
+def test_openai_temperature_omitted_when_null(monkeypatch, temperature, sent):
+    """gpt-6-luna 는 temperature=0 을 400 으로 거부 -> 설정이 null 이면 인자를 보내지 않는다."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key-not-real")
+    cfg = _cfg(**{MODEL: {"input": 1.0, "output": 2.0}})
+    cfg["generation"] = {**cfg["generation"], "provider": "openai", "temperature": temperature}
+    client = LLMClient(cfg)
+    fake = _CapturingCompletions()
+    client.backend._client = type("C", (), {"chat": type("Ch", (), {"completions": fake})})()
+    assert client.complete("q", Deadline(5))[0] == "ok"
+    assert ("temperature" in fake.kwargs) is sent
+    assert fake.kwargs["seed"] == cfg["seed"]
 
 
 def test_cost_without_price_is_zero():
