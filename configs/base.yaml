@@ -21,7 +21,7 @@ retrieval:
     embedding_model: text-embedding-3-small   # 공식 평가 필수 (운영 공지 11/22). 다른·로컬 임베딩 금지. 응답 usage.embedding_model 로도 보고
     top_k: 20
   bm25:
-    tokenizer: TBD         # 예: kiwi 형태소
+    tokenizer: kiwi         # 예: kiwi 형태소
     top_k: 20
   hybrid:
     method: rrf
