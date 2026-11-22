@@ -38,7 +38,8 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
     {"document_id": "MAN-LASER-CVL2508", "pdf_page": 622, "title": "소비 전력", "section": null, "url": null}
   ],
   "abstained": false,
-  "retrieved_chunk_ids": ["MAN-LASER-CVL2508#p622#01", "MAN-LASER-CVL2508#p621#03"]
+  "retrieved_chunk_ids": ["MAN-LASER-CVL2508#p622#01", "MAN-LASER-CVL2508#p621#03"],
+  "usage": {"model": "gpt-6-luna", "input_tokens": 1234, "output_tokens": 256, "total_tokens": 1490, "embedding_model": "text-embedding-3-small"}
 }
 ```
 
@@ -51,8 +52,9 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 | `evidence[].title/section/url` | 문자열 또는 null, 선택 | 참고용, 채점 미사용 |
 | `abstained` | bool, 기본 false | 근거 부족으로 거부하면 true |
 | `retrieved_chunk_ids` | 문자열 배열, 최대 20 | 검색 상위 결과 순서(1위 먼저). 진단용(Hit@5)이며 순위에 영향 없음 |
+| `usage` | 객체 (**v2**, 11/23 경고·**11/24 09:00 Preflight 필수**) | `model`(생성, 공식 `gpt-6-luna`)·`input_tokens`·`output_tokens`·`total_tokens`(정수 ≥0, 합계 일치)·`embedding_model`(공식 `text-embedding-3-small`). 토큰은 **실제 API 반환값**만 |
 
-- 응답 시간·토큰·비용·status 는 보내지 않아도 된다 (Runner가 측정). 추가 필드는 무시될 뿐 오류가 아니다.
+- 응답 시간·비용·status 는 보내지 않아도 된다 (Runner가 측정). 추가 필드는 무시될 뿐 오류가 아니다. 토큰은 v2 부터 `usage` 로 보낸다.
 - 거부 예: `{"answer": "제공된 설명서에서 해당 정보를 찾을 수 없습니다.", "evidence": [], "abstained": true}`. **답할 수 있는 질문에서 거부하면 오답**이다.
 - 청크 본문은 응답에 넣지 않는다 (AGENTS.md).
 
@@ -80,6 +82,7 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 | `answer` | `PipelineResult.answer`. 비어 있으면 거부 안내 문장으로 채움 |
 | `evidence` | 답변에 인용한 청크(`citations`) 중 **① 최종 단계 hits 에 있고 ② `ChunkStore` 에 실재하며 ③ 질문 모델(있으면)에 적용되는 것만** `document_id`·`pdf_page`(=`page_start`)·`title`·`section`·`url` 로 변환. chunk_id 문자열에서 페이지를 추측하지 않는다 (ChunkStore 미연결이면 `[]`). 중복(문서+페이지) 제거, 최대 5개. 버린 인용 수는 서버 로그에 남김 |
 | `abstained` | 정상 거부(`insufficient_evidence`)일 때 true |
+| `usage` | `model`·`embedding_model` = 설정의 `generation.model`·`retrieval.vector.embedding_model` (API 가 돌려주는 날짜 붙은 세부 모델명이 아니라 설정 모델명). 토큰 = `PipelineResult.llm_calls` 중 `token_source="measured"`·캐시 아님의 합 (재시도·리라이트 등 모든 LLM 호출 포함, 실패한 시도는 0). LLM 을 부르지 않은 응답(검색 전 거부·검색 실패·잘못된 요청·서버 예외)은 토큰 0. 시간 한도에 걸린 호출은 API 가 사용량을 돌려주지 않아 셀 수 없음 → 응답의 0 은 '호출 없음' 또는 '셀 수 없음'일 수 있고, 서버 로그의 `usage_complete=false`(시간 초과·파이프라인 예외로 기록 유실)로 구분한다 (#35 A 리뷰). 파이프라인이 끝난 뒤 서버 예외가 나면 이미 받은 호출 토큰은 보고한다. 내부 지표(`metrics.py`, 모든 `LLMCall` 합)와의 차이: 캐시 적중 호출은 스키마상 토큰 0 이라 같고, **가짜 백엔드의 추정 토큰만** usage 에서 빠진다 → 실제 실행에서는 두 합계가 같다. **임베딩 모델은 한 설정 키만 쓴다**: B 검색기(색인 생성·질의 임베딩)도 `retrieval.vector.embedding_model` 을 읽어야 보고값과 실제 호출이 일치한다 → 검색기 연결 시 일치 확인 테스트 추가. **v2 공지 세부 규격 확인 후 맞출 것**: LLM 미호출 문항 값, 재시도 합산, 임베딩 토큰 포함 여부, 셀 수 없는 호출의 보고 방법 |
 | `retrieved_chunk_ids` | **최종 검색 단계**(`FINAL_STAGE_ORDER` 기준 마지막 단계, 구성에 따라 vector / hybrid / rerank)의 hits 를 순위대로, 최대 20개. 응답용 표기는 `{응답 document_id}#p{page}#{seq}` 로 변환. Vector·BM25·Hybrid·Re-ranking 각 단계 후보는 응답에 넣지 않고 `PipelineResult.retrieval` 에 단계별로 보존(내부 실험 로그). **거부할 때도** 검색이 실행됐으면 최종 단계 hits 를 그대로 담는다(진단용, `evidence` 는 `[]`). 검색 전에 거부(범위 밖 모델만)했거나 검색 자체가 실패했으면 `[]` |
 
 - `pdf_page` 는 청크의 `page_start` 를 그대로 쓴다. manifest 의 `page_citation_rule` 상 `page_start` 는 **PDF 파일 기준 1부터**다. 인쇄 쪽번호(`PDF 페이지 - printed_page_offset`)로 바꾸지 않는다.

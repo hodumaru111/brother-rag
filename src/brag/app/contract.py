@@ -1,4 +1,4 @@
-"""주최측 Runner 와의 API 계약 (Team Agent API 규격 v1, docs/API.md).
+"""주최측 Runner 와의 API 계약 (Team Agent API 규격 v1 + v2 의 usage, docs/API.md).
 
 여기 숫자는 실험으로 바꾸는 매개변수가 아니라 규격이 정한 고정값이다.
 바꿔 볼 수 있는 값(서버 시간 한도, 거부 문장, 문서 ID 대응)은 configs/base.yaml 의 api 절에 있다.
@@ -32,11 +32,26 @@ class Evidence(BaseModel):
     url: str | None = None
 
 
+class Usage(BaseModel):
+    """API v2 `usage` (운영 공지 11/22 "공식 평가 모델 사용 기준" 예시 형식).
+
+    토큰은 실제 API 가 돌려준 값(LLMCall.token_source == "measured")의 합. 추정값은 넣지 않는다.
+    11/23 미반환 경고, 11/24 09:00 부터 Preflight 필수.
+    """
+
+    model: str = Field(min_length=1)
+    input_tokens: int = Field(ge=0)
+    output_tokens: int = Field(ge=0)
+    total_tokens: int = Field(ge=0)
+    embedding_model: str = Field(min_length=1)
+
+
 class InvokeResponse(BaseModel):
     answer: str = Field(min_length=1)
     evidence: list[Evidence] = Field(default_factory=list, max_length=MAX_EVIDENCE)
     abstained: bool = False
     retrieved_chunk_ids: list[str] = Field(default_factory=list, max_length=MAX_RETRIEVED_CHUNK_IDS)
+    usage: Usage | None = None  # 서버(app/server.py)는 모든 응답에 채운다
 
 
 class HealthResponse(BaseModel):
