@@ -33,12 +33,14 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from brag import models as brag_models
 from brag.schemas import EvalItem
 
 DISCLAIMER = (
     "자동 텍스트 비교 결과이며 정답의 옳고 그름을 판정하지 않는다. NO_MATCH 는 정답 오류가 아니고, "
     "표·그림·모델별 값의 대응은 사람이 원문(PDF 쪽)으로 확인해야 한다. B/C 독립 교차 검수를 대체하지 않는다."
 )
+SCHEMA_VERSION = 1  # JSON 결과의 필드 구성이 바뀌면 올린다 (docs/EVIDENCE_CHECK.md 필드표)
 MODEL_MAPPING_NOTE = (
     "MODEL_MAPPING_UNCHECKED: 근거 쪽에 모델 목록이 여러 개라 일치한 값이 target_models 의 것인지는 "
     "확인하지 않았음"
@@ -88,8 +90,6 @@ _CUES = (
     "제외",
 )
 
-_MODEL = re.compile(r"(?:DCP|MFC|HL)-[TL]\d{3,4}[A-Z]{1,5}")
-_MODEL_GROUP = re.compile(rf"{_MODEL.pattern}(?:\s*/\s*{_MODEL.pattern})*")
 # 눈에 보이지 않는 문자: 200B 200C 200D 2060 FEFF 00AD (소스에는 코드 번호로만 적는다)
 _INVISIBLE = (0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF, 0x00AD)
 _ZERO_WIDTH = dict.fromkeys(_INVISIBLE, None)
@@ -169,8 +169,17 @@ def _is_hangul(ch: str) -> bool:
 
 
 def _mask_models(text: str) -> str:
-    """모델명을 같은 길이의 공백으로 바꾼다 (모델명 안의 숫자를 값으로 읽지 않기 위해, 위치는 유지)."""
-    return _MODEL.sub(lambda m: " " * len(m.group(0)), unicodedata.normalize("NFC", text))
+    """모델명을 같은 길이의 공백으로 바꾼다 (모델명 안의 숫자를 값으로 읽지 않기 위해, 위치는 유지).
+    모델명 인식은 공용 `brag.models.extract_models` 가 한다. 그 함수는 같은 모델의 중복 표기를 하나로
+    합치므로, 더 찾을 것이 없을 때까지 되풀이해 모든 표기를 가린다."""
+    masked = unicodedata.normalize("NFC", text)
+    for _ in range(20):
+        mentions = brag_models.extract_models(masked)
+        if not mentions:
+            break
+        for mention in sorted(mentions, key=lambda m: -len(m.raw)):
+            masked = masked.replace(mention.raw, " " * len(mention.raw))
+    return masked
 
 
 def _iter_values(masked: str) -> Iterator[tuple[int, int, ValueToken]]:
@@ -189,8 +198,14 @@ def _iter_values(masked: str) -> Iterator[tuple[int, int, ValueToken]]:
         yield m.start(), end, ValueToken(raw=m.group(1) + unit, number=m.group(1), unit=unit)
 
 
-def extract_models(text: str) -> list[str]:
-    return list(dict.fromkeys(_MODEL.findall(text)))
+def model_keys(text: str) -> list[str]:
+    """텍스트 속 모델 언급의 키 목록 (순서 유지, 중복 없음). 인식·정규화는 공용
+    `brag.models.extract_models` 가 한다(공백·소문자 표기 포함). 대상 모델은 정식 코드, 범위 밖 모델은
+    구분자를 뺀 대문자 표기가 키다 — 대상 모델과 범위 밖 모델을 섞지 않는다."""
+    return [
+        m.code or re.sub(r"[\s_-]", "", m.raw).upper()
+        for m in brag_models.extract_models(unicodedata.normalize("NFC", text))
+    ]
 
 
 def extract_values(text: str) -> list[ValueToken]:
@@ -282,7 +297,9 @@ class ItemResult:
     facts_matched: int = 0  # 모든 근거 쪽을 통틀어 MATCH 가 된 key_facts 수
     model_mapping_unchecked: bool = False  # 모델 목록이 여러 개인 쪽을 인용 → 값의 모델 대응 미확인
     pages: list[PageResult] = field(default_factory=list)
-    fact_best: dict[str, str] = field(default_factory=dict)
+    fact_best: list[dict[str, str]] = field(
+        default_factory=list
+    )  # [{fact, status}] (key_facts 순서, 중복 포함)
     answer_values: dict[str, list[str]] = field(default_factory=dict)
 
 
@@ -332,7 +349,7 @@ class Report:
         )
 
     def to_dict(self) -> dict[str, Any]:
-        data = asdict(self)
+        data = {"schema_version": SCHEMA_VERSION, **asdict(self)}
         data["summary"] = self.summary()
         return json.loads(json.dumps(data, ensure_ascii=False, default=str))
 
@@ -354,16 +371,39 @@ def _import_pymupdf():
     return pymupdf
 
 
+def _model_group_count(raw: str) -> int:
+    """쪽에 나온 서로 다른 모델 목록(그룹) 수. 모델 인식은 공용 함수(`model_keys`)가 하고, 여기서는
+    줄 끝이 "/" 라서 다음 줄로 이어지는 목록을 한 줄로 잇기만 한다. 한 줄의 모델 키 집합이 한 그룹이다."""
+    logical: list[str] = []
+    buffer = ""
+    for line in raw.split(chr(10)):  # 줄바꿈(LF)
+        buffer += line
+        if line.rstrip().endswith("/"):
+            continue
+        logical.append(buffer)
+        buffer = ""
+    if buffer:
+        logical.append(buffer)
+    groups = {frozenset(model_keys(line)) for line in logical}
+    groups.discard(frozenset())
+    return len(groups)
+
+
 @dataclass
 class PageText:
     raw: str
     norm: str
     groups: int  # 쪽에 나온 서로 다른 모델 목록(그룹)의 수
+    models: frozenset[str] = frozenset()  # 쪽에 나온 모델 키 (`model_keys`)
 
     @classmethod
     def build(cls, raw: str) -> PageText:
-        groups = {frozenset(_MODEL.findall(m.group(0))) for m in _MODEL_GROUP.finditer(raw)}
-        return cls(raw=raw, norm=normalize_text(raw), groups=len(groups))
+        return cls(
+            raw=raw,
+            norm=normalize_text(raw),
+            groups=_model_group_count(raw),
+            models=frozenset(model_keys(raw)),
+        )
 
     @property
     def table_structure_suspected(self) -> bool:
@@ -445,13 +485,13 @@ def evaluate_fact(fact: str, page: PageText) -> FactResult:
     nf = normalize_text(fact)
     if not nf:
         return FactResult(fact, S.UNVERIFIED, "empty", "빈 key_fact")
-    models = extract_models(fact)
+    models = model_keys(fact)
     values = extract_values(fact)
     desc = description_of(fact)
     if (
         models and not values and not desc
     ):  # 모델명만 있는 문장: 모델명이 나온다고 내용이 일치하는 것은 아니다
-        present = [m for m in models if m in page.raw]
+        present = [m for m in models if m in page.models]
         return FactResult(
             fact,
             S.UNVERIFIED if present else S.NO_MATCH,
@@ -469,8 +509,8 @@ def evaluate_fact(fact: str, page: PageText) -> FactResult:
 
     found = [v.raw for v in values if _value_in_page(v, page.norm)]
     missing = [v.raw for v in values if v.raw not in found]
-    models_found = [m for m in models if m in page.raw]
-    models_missing = [m for m in models if m not in page.raw]
+    models_found = [m for m in models if m in page.models]
+    models_missing = [m for m in models if m not in page.models]
     base = {
         "found_values": found,
         "missing_values": missing,
@@ -639,20 +679,22 @@ def check_item(item: EvalItem, docs: dict[str, DocumentStatus], pdfs: PdfPages) 
         return result
 
     facts = [f for f in item.key_facts if f.strip()]
-    best = dict.fromkeys(facts, S.NO_MATCH)
+    best = [S.NO_MATCH] * len(facts)  # key_facts 와 같은 순서 (중복 문장도 하나씩 센다)
     for page_result, text in texts:
-        for fact in facts:
+        for index, fact in enumerate(facts):
             fact_result = evaluate_fact(fact, text)
             page_result.facts.append(fact_result)
-            if _RANK[fact_result.status] < _RANK[best[fact]]:
-                best[fact] = fact_result.status
+            if _RANK[fact_result.status] < _RANK[best[index]]:
+                best[index] = fact_result.status
         page_result.facts_total = len(page_result.facts)
         page_result.facts_matched = sum(1 for f in page_result.facts if f.status == S.MATCH)
         page_result.status = _page_status(page_result.facts)
 
-    result.fact_best = {fact: status.value for fact, status in best.items()}
+    result.fact_best = [
+        {"fact": fact, "status": status.value} for fact, status in zip(facts, best, strict=True)
+    ]
     result.facts_total = len(facts)
-    result.facts_matched = sum(1 for s in best.values() if s == S.MATCH)
+    result.facts_matched = sum(1 for s in best if s == S.MATCH)
     result.model_mapping_unchecked = bool(item.target_models) and any(
         p.table_structure_suspected for p in result.pages
     )
@@ -661,7 +703,7 @@ def check_item(item: EvalItem, docs: dict[str, DocumentStatus], pdfs: PdfPages) 
     elif not texts:
         result.reason = "NO_TEXT: 모든 근거 쪽에서 텍스트를 추출할 수 없음"
     else:
-        result.status = _item_status(best.values())
+        result.status = _item_status(best)
     if result.model_mapping_unchecked and not result.reason:
         result.reason = MODEL_MAPPING_NOTE
 
@@ -725,7 +767,16 @@ def run_check(
 
     errors: list[str] = []
     for entry, status in zip(entries, documents, strict=True):  # 읽는 동안 PDF 가 바뀌지 않았는지
-        if status.ok and sha256_of(raw_dir / status.file_name) != entry.get("sha256"):
+        if not status.ok:
+            continue
+        try:
+            changed = sha256_of(raw_dir / status.file_name) != entry.get("sha256")
+        except (
+            OSError
+        ):  # 검사 도중 PDF 가 사라졌거나 읽을 수 없게 됨 → 입력 오류가 아니라 데이터 ERROR(1)
+            errors.append(f"PDF_UNREADABLE_AFTER_CHECK: {status.file_name}")
+            continue
+        if changed:
             errors.append(f"PDF_CHANGED_DURING_CHECK: {status.file_name}")
 
     # 결과(JSON)를 공유해도 개인 PC 경로가 드러나지 않도록 파일·폴더 이름만 남긴다

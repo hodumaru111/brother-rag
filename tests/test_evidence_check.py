@@ -512,19 +512,42 @@ def test_out_refuses_directory_and_missing_parent_and_pdf_folder(tmp_path, capsy
     assert not (raw / "result.json").exists()
 
 
-def test_write_failure_leaves_no_partial_output_file(tmp_path, monkeypatch, capsys):
+def test_out_file_created_during_the_run_is_not_overwritten(tmp_path, monkeypatch, capsys):
+    """검사 이후 쓰기 전에 같은 이름의 파일이 생겨도 덮어쓰지 않고 종료 코드 2 (원자적 `os.link`)."""
     items = [_item("T-1", ["절전 약 4.1 W"], [("laser_ko", 1)])]
     manifest_path, raw, eval_path = _setup(tmp_path, items)
     out = tmp_path / "result.json"
+    real_link = cli.os.link
 
-    def boom(src, dst):
-        raise OSError("disk full")
+    def racing_link(src, dst):
+        Path(dst).write_text("RACE", encoding="utf-8")
+        real_link(src, dst)
 
-    monkeypatch.setattr(cli.os, "replace", boom)
+    monkeypatch.setattr(cli.os, "link", racing_link)
     assert cli.main([*_args(manifest_path, raw, eval_path), "--out", str(out)]) == 2
-    assert "disk full" in capsys.readouterr().err
-    assert not out.exists()
+    assert "결과 파일을 쓸 수 없습니다" in capsys.readouterr().err
+    assert out.read_text(encoding="utf-8") == "RACE"
     assert list(tmp_path.glob(".*.tmp")) == []  # 임시 파일도 지운다
+
+
+def test_pdf_that_disappears_after_the_check_is_a_data_error_not_an_input_error(
+    tmp_path, monkeypatch, capsys
+):
+    items = [_item("T-1", ["절전 약 4.1 W"], [("laser_ko", 1)])]
+    manifest_path, raw, eval_path = _setup(tmp_path, items)
+    calls = []
+    real_sha = ec.sha256_of
+
+    def vanishing(path):
+        if Path(path).suffix == ".pdf":
+            calls.append(path)
+            if len(calls) > 1:  # 검사 도중 읽은 뒤, 사후 해시 확인 때 사라짐
+                raise FileNotFoundError(path)
+        return real_sha(path)
+
+    monkeypatch.setattr(ec, "sha256_of", vanishing)
+    assert cli.main(_args(manifest_path, raw, eval_path)) == 1  # 입력 오류(2)가 아니다
+    assert "PDF_UNREADABLE_AFTER_CHECK" in capsys.readouterr().out
 
 
 def test_cli_exit_codes_and_options(tmp_path, capsys):

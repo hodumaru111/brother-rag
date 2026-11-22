@@ -58,13 +58,36 @@ python scripts/check_evidence.py --raw-dir C:\dev\brother-rag\data\raw --format 
 | 0 | 검사 완료. MATCH·PARTIAL·NO_MATCH·UNVERIFIED 는 정보이며 실패가 아니다 |
 | 1 | ERROR 가 있음: 문항의 근거 쪽 오류(없는 쪽, 없는 `document_id` 등) **또는 manifest 에 등록된 PDF 가 없거나 SHA-256·크기·쪽수가 다름(평가셋이 그 문서를 참조하지 않아도)**. `--strict` 이면 NO_MATCH 도 1 |
 | 2 | 입력 오류 (파일 없음, 평가셋·manifest 형식 오류, 없는 qid, `--out` 경로 문제, pymupdf 미설치) |
+| 3 | 내부 오류: 처리하지 못한 예외. 데이터 ERROR(1)와 구분된다 — 도구 결함이므로 알려 주세요 |
+
+검사가 끝난 뒤 PDF 가 사라졌거나 읽을 수 없게 된 경우(`PDF_UNREADABLE_AFTER_CHECK`)는 입력 오류(2)가 아니라 데이터 ERROR(1)다.
 
 ### 출력 파일(`--out`) 안전 규칙
 
 - 이미 있는 파일은 **덮어쓰지 않는다** (평가셋·manifest·PDF·청크·소스 포함 모든 기존 파일). 디렉터리를 지정하면 오류.
 - 폴더를 자동으로 만들지 않는다. 원본 PDF 폴더(`--raw-dir`)에는 쓰지 않는다.
-- 임시 파일에 먼저 쓴 뒤 옮기므로, 쓰는 도중 실패해도 불완전한 결과 파일이 남지 않는다 (실패는 종료 코드 2 와 설명).
+- **원자적으로 새 파일만 쓴다**: 임시 파일에 쓴 뒤 하드 링크(`os.link`)로 이름을 붙이므로, 검사 이후에 같은 이름의 파일이 생겨도
+  `FileExistsError` 로 거부된다(덮어쓰지 않음). 쓰는 도중 실패해도 불완전한 결과 파일이 남지 않는다 (실패는 종료 코드 2 와 설명).
+  하드 링크를 지원하지 않는 파일 시스템에서는 배타적 생성(`open(..., "x")`)으로 대신 쓰고, 실패하면 만든 파일을 지운다.
+  (이 저장소의 Windows NTFS 에서 `os.link` 가 동작하고 기존 대상에 `FileExistsError` 를 내는 것을 확인했다.)
 - JSON 에는 개인 PC 의 절대경로를 넣지 않는다 (파일·폴더 이름만). 결과 파일은 `runs/` 나 임시 폴더에 두고 커밋하지 않는다.
+
+### JSON 결과 필드 (`schema_version` = 1)
+
+필드 구성이 바뀌면 `schema_version` 을 올린다. 다른 도구는 이 값을 확인한 뒤 읽는다.
+
+| 필드 | 내용 |
+|---|---|
+| `schema_version` | 정수. 현재 1 |
+| `inputs` | `manifest`·`raw_dir`·`eval`(파일·폴더 **이름**만), `eval_sha256` |
+| `documents[]` | `document_id`, `file_name`, `ok`, `reason`, `pdf_pages`, `manifest_pages`, `sha256_ok`, `size_ok` |
+| `items[]` | `qid`, `category`, `answerable`, `status`, `reason`, `checked`, `facts_total`, `facts_matched`, `model_mapping_unchecked`, `pages[]`, `fact_best[]`, `answer_values` |
+| `items[].pages[]` | `document_id`, `page`, `status`, `reason`, `text_chars`, `table_structure_suspected`, `facts_total`, `facts_matched`, `facts[]` |
+| `items[].fact_best[]` | `{fact, status}` — key_facts 순서, **중복 문장도 하나씩**(`facts_total` 과 같은 기준) |
+| `items[].pages[].facts[]` | `fact`, `status`, `kind`, `detail`, `found_values`, `missing_values`, `models_found`, `models_missing` |
+| `errors[]` | 도구 수준 오류 (`PDF_CHANGED_DURING_CHECK`, `PDF_UNREADABLE_AFTER_CHECK`) |
+| `summary` | `items`·`pages`(상태별 개수), `items_total`, `items_without_gold_evidence`, `items_model_mapping_unchecked`, `match_items_model_mapping_unchecked`, `documents_error`, `tool_errors` |
+| `disclaimer` | 정답 판정이 아니라는 안내 문구 |
 
 ## 3. 결과 상태
 
@@ -89,6 +112,13 @@ python scripts/check_evidence.py --raw-dir C:\dev\brother-rag\data\raw --format 
 - 근거 쪽에 서로 다른 모델 목록이 둘 이상 있으면(사양표 등) 쪽 번호 뒤에 `*` 가 붙고, 문항에는 `model_mapping_unchecked: true` 와
   `MODEL_MAPPING_UNCHECKED` 사유가 붙는다. 요약에는 "모델 대응 미확인: N문항(그중 MATCH M문항)"이 나온다.
   이때 MATCH 는 **문장이 쪽에 있다**는 뜻이지 **그 값이 target_models 의 것**이라는 뜻이 아니다.
+- **모델명 인식은 공용 `brag.models.extract_models` 가 한다**(AGENTS.md 규칙). 공백(`DCP T830DW`)·소문자(`dcp-t830dw`)
+  표기도 같은 모델로 읽고, 대상 모델은 정식 코드로, 범위 밖 모델(예: HL-L2480DW)은 대상 모델과 섞이지 않는 별도 키로 다룬다.
+  이 도구는 모델 코드를 찾는 정규식을 따로 갖지 않는다.
+- 쪽의 "모델 목록(그룹)"을 세려면 모델이 **어느 줄**에 있는지 알아야 하는데 공용 함수는 위치를 돌려주지 않는다. 그래서 줄 단위로
+  공용 함수를 불러(줄 끝이 `/` 라 다음 줄로 이어지는 목록은 한 줄로 이어서) 줄마다 나온 모델 키 집합을 한 그룹으로 센다. 한 줄에
+  서로 다른 목록 두 개가 함께 나오면 한 그룹으로 세어 과소 집계될 수 있다(실제 두 PDF 의 1,099쪽에서는 이전 정규식 방식과 판정이
+  모두 같았다). 위치를 돌려주는 함수가 필요하면 공용 모듈(`brag.models`) 변경이므로 별도 합의·PR 사안이다.
 - key_fact 에 모델명이 있고 그 쪽에 모델 목록이 여러 개이면 내용이 일치해 보여도 `UNVERIFIED`(`table_model_association`)다.
 - 모델명이 쪽에 **나온다는 것만으로는** 내용을 확인한 것이 아니다: 모델명 + 설명 문장은 설명이 확인될 때만 PARTIAL 이고,
   설명이 없으면 `UNVERIFIED`(`model_name_only`), 모델명만 있는 key_fact 는 `UNVERIFIED`(`models_only`)다.
@@ -127,6 +157,10 @@ python scripts/check_evidence.py --raw-dir C:\dev\brother-rag\data\raw --format 
 6. `answerable=false`(근거 없음) 문항은 대조하지 않는다. 근거가 **없다**는 것은 자동으로 확인할 수 없다.
 7. 이 도구의 통과가 정답의 정확성이나 B/C 독립 교차 검수의 완료를 뜻하지 않는다. `gold_answer` 의 값 후보는 JSON 의
    `answer_values` 에 참고용으로만 기록하고 판정에는 반영하지 않는다.
+8. **설명 문구 비교(`ordered_coverage`)는 쪽 전체에 흩어진 조각을 같은 문장으로 볼 수 있다.** 순서는 보지만 일치 덩어리가 걸친
+   거리에는 상한이 없어, 멀리 떨어진 조각들이 모여 기준(90%)을 넘길 수 있다(PR #47 리뷰에서 약 600자 간격 사례 확인). 이때도 결과는
+   최대 PARTIAL 이고 `MATCH` 가 되지 않는다. 거리 상한은 모델 목록·각주가 끼어드는 실제 표 문장(수십 자)을 깨지 않는 값을 DEV 결과를
+   보지 않고 정해야 해서 이번에는 하지 않았다(후속 과제).
 
 ## 6. 안전 장치
 

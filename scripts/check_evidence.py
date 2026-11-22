@@ -9,11 +9,14 @@
   1  ERROR 가 있음 (manifest 에 등록된 PDF 가 없거나 SHA-256 이 다름 — 평가셋이 그 문서를
      참조하지 않아도 —, 잘못된 쪽 등). --strict 이면 NO_MATCH 도 1
   2  입력 오류 (파일 없음, 평가셋 형식 오류, 없는 qid, --out 경로 문제, pymupdf 미설치)
+  3  내부 오류 (처리하지 못한 예외. 데이터 ERROR(1)와 구분된다 — 도구 결함이므로 알려 주세요)
 
 평가셋·PDF 는 읽기만 한다. 결과 파일(--out)은 **아직 없는 새 파일**만 쓸 수 있다: 기존 파일·디렉터리는
-거부하고, 폴더를 만들지 않으며, 원본 PDF 폴더에는 쓰지 않는다. 결과는 임시 파일에 먼저 쓴 뒤 옮겨
-불완전한 파일이 남지 않는다. 결과는 `runs/` 나 임시 폴더에 두고 Git 에 올리지 않는다.
-정답 여부를 판정하는 도구가 아니다.
+거부하고, 폴더를 만들지 않으며, 원본 PDF 폴더에는 쓰지 않는다. 임시 파일에 먼저 쓴 뒤 하드 링크
+(`os.link`)로 이름을 붙이므로 대상이 이미 있으면(검사 이후에 생긴 파일 포함) 원자적으로 거부되고,
+쓰는 도중 실패해도 불완전한 파일이 남지 않는다. 하드 링크를 지원하지 않는 파일 시스템에서는
+배타적 생성(`open(..., "x")`)으로 쓰고 실패하면 지운다. 결과는 `runs/` 나 임시 폴더에 두고 Git 에
+올리지 않는다. 정답 여부를 판정하는 도구가 아니다.
 """
 
 from __future__ import annotations
@@ -62,18 +65,32 @@ def check_out_path(out: Path, raw_dir: Path) -> str | None:
     return None
 
 
+def _create_exclusive(out: Path, text: str) -> None:
+    """하드 링크를 못 쓰는 파일 시스템용: 이미 있으면 FileExistsError, 쓰다 실패하면 우리가 만든 파일을 지운다."""
+    file = open(out, "x", encoding="utf-8", newline="\n")  # noqa: SIM115 - 아래에서 닫는다
+    try:
+        with file:
+            file.write(text)
+    except BaseException:
+        out.unlink(missing_ok=True)
+        raise
+
+
 def write_new_file(out: Path, text: str) -> None:
-    """임시 파일에 먼저 쓰고 옮긴다. 실패하면 임시 파일을 지워 불완전한 결과가 남지 않게 한다."""
+    """새 파일만 쓴다. 임시 파일에 먼저 쓴 뒤 `os.link` 로 이름을 붙인다: 대상이 이미 있으면(검사 이후에
+    생긴 파일 포함) FileExistsError 가 나므로 기존 파일을 덮어쓰지 않는다. 임시 파일은 항상 지운다."""
     tmp = out.with_name(f".{out.name}.{os.getpid()}.tmp")
     try:
         with open(tmp, "x", encoding="utf-8", newline="\n") as file:
             file.write(text)
-        if out.exists():  # 검사 이후에 생긴 파일도 덮어쓰지 않는다
-            raise FileExistsError(f"이미 있는 경로입니다: {out}")
-        os.replace(tmp, out)
-    except BaseException:
+        try:
+            os.link(tmp, out)
+        except FileExistsError:
+            raise
+        except OSError:  # 하드 링크를 지원하지 않는 파일 시스템
+            _create_exclusive(out, text)
+    finally:
         tmp.unlink(missing_ok=True)
-        raise
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -98,6 +115,9 @@ def main(argv: list[str] | None = None) -> int:
         report = run_check(args.manifest, args.raw_dir, args.eval, args.qid)
     except (ValueError, RuntimeError, json.JSONDecodeError, OSError) as exc:
         return _fail(str(exc))
+    except Exception as exc:  # noqa: BLE001 - 데이터 ERROR(1)와 구분되는 내부 오류(3)
+        print(f"내부 오류({type(exc).__name__}): {exc}", file=sys.stderr)
+        return 3
 
     payload = json.dumps(report.to_dict(), ensure_ascii=False, indent=2) + "\n"
     if args.out is not None:
