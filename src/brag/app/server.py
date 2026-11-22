@@ -48,6 +48,10 @@ MAX_LOGGED_REQUEST_ID = 64
 
 
 def _json(resp: InvokeResponse) -> Response:
+    # usage 누락(null)은 11/24 09:00 부터 Preflight FAIL. 빠뜨린 경로는 예외 -> invoke 의 except 가
+    # usage 를 채운 거부 응답으로 바꾼다 (abstain_json).
+    if resp.usage is None:
+        raise ValueError("응답에 usage 가 없습니다")
     return Response(content=to_json_bytes(resp), status_code=200, media_type=JSON_MEDIA_TYPE)
 
 

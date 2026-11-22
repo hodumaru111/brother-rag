@@ -170,8 +170,10 @@ def reported_models(cfg: Mapping[str, Any]) -> tuple[str, str]:
 def build_usage(calls: list[LLMCall], models: tuple[str, str]) -> Usage:
     """실측 토큰 합계 (재시도 포함, 실패한 시도는 토큰 0). 가짜 백엔드의 추정 토큰은 넣지 않는다.
 
-    LLM 을 부르지 않은 문항(검색 전 거부·검색 실패·dummy)은 0. 시간 한도에 걸려 기록이 오지 않은
-    호출의 토큰은 셀 수 없다 (answer_with_timeout 이 작업 스레드를 기다리지 않음).
+    LLM 을 부르지 않은 문항(검색 전 거부·검색 실패·dummy)은 0.
+    알려진 과소 집계 (v2 규격 확인 전까지 유지): 서버 시간 한도에 걸린 문항과 파이프라인 실행 뒤
+    서버 예외가 난 문항은 호출 기록(llm_calls)을 받지 못해, 실제로 과금된 호출이 있어도 0 으로 보고된다
+    (answer_with_timeout 이 작업 스레드를 기다리지 않고 새 TIMEOUT 결과를 만든다).
     """
     measured = [c for c in calls if c.token_source == "measured" and not c.cached]
     tin = sum(c.input_tokens for c in measured)

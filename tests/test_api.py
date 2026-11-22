@@ -442,3 +442,21 @@ def test_missing_embedding_config_is_clear_error():
     cfg["retrieval"] = {"stages": ["bm25"]}
     with pytest.raises(ValueError, match="embedding_model"):
         reported_models(cfg)
+
+
+def test_response_without_usage_is_never_sent(monkeypatch):
+    """usage 를 빠뜨린 경로가 생겨도 null 로 나가지 않고, usage 를 채운 거부 응답으로 바뀐다."""
+    import brag.app.server as server_mod
+
+    real = server_mod.build_usage
+    seen = []
+
+    def first_call_missing(calls, models):  # 정상 경로에서 usage 를 빠뜨린 상황을 흉내
+        seen.append(1)
+        return None if len(seen) == 1 else real(calls, models)
+
+    monkeypatch.setattr(server_mod, "build_usage", first_call_missing)
+    body = _check_format(
+        _client(FixedPipeline(_answered())).post("/agent/invoke", json={"question": Q})
+    )
+    assert body["abstained"] is True and body["usage"]["total_tokens"] == 0
