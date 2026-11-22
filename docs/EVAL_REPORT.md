@@ -42,6 +42,16 @@ CSV·JSON 에는 질문·정답·답변 본문과 개인 PC 경로를 넣지 않
 모든 점수는 `src/brag/evaluate/metrics.py` 의 `compute_metrics()` 가 계산한다(원본). 유형별·정답형/근거 없음 집계는 평가셋 항목을 나눠
 같은 함수를 다시 호출한 값이다.
 
+### Hit@k 해석 범위
+Markdown의 Hit@k·완전 Hit@k·gold 쪽 찾은 정도와 CSV의 gold_pages_found/hit_miss는
+모두 final_hits(rec)가 선택한 **최종 검색 결과 기준**이다. 기본 k=5라면 최종 결과의 Hit@5다.
+선택 우선순위는 기록된 단계 중 Rerank → Hybrid → Vector → BM25다.
+우선순위가 높은 단계의 목록이 비어 있어도 그 단계가 있으면 선택하며 하위 단계로 보충하지 않는다.
+따라서 이 보조 분석을 Vector·BM25·Hybrid·Rerank 단계별 성능 비교로 해석하지 않는다.
+단계별 비교는 **B의 검색 실험 로그에서 별도로 확인**한다.
+JSON의 metrics.hit@k_by_stage는 compute_metrics()가 이미 반환하는 값을 그대로 보존한 것이며,
+이 PR에서 단계별 계산·비교 기능을 추가하거나 집계값·분모를 변경한 것은 아니다.
+
 - Answer Accuracy: 분모는 (해당 집단의) 전체 문항. 오류·타임아웃·기록 누락은 0점, 정답형 거부는 0점, 근거 없음 문항은 거부해야 1점.
 - Evidence Accuracy: 채점된 `ANSWERED` 정답형만. Hit@k: 정답형 전체. 거부 관련 지표: `metrics.py` 의 정의 그대로.
 - **내부 핵심 지표**: Answer·Evidence Accuracy, Hit@k, 거부 관련 4개. **보조 지표**: 성공률, 오류·타임아웃·누락, 지연, 토큰, 비용,
@@ -69,5 +79,5 @@ CSV·JSON 에는 질문·정답·답변 본문과 개인 PC 경로를 넣지 않
 
 - 내부 지표와 대회 공식 점수의 대응(분모·거부 처리)은 확인되지 않았다(`docs/EVALUATION_GUIDE.md` §1.1). 리포트의 수치를 공식 점수로 옮겨 쓰지 않는다.
 - Answer Accuracy 의 채점은 사람이 한 `grades.jsonl` 에 의존한다. 채점의 정확성은 이 도구가 검증하지 않는다.
-- 단계별 Hit@k 는 `records.jsonl` 에 단계별 후보가 기록된 경우에만 `metrics` 에 나온다.
+- `summary.json`의 기존 단계별 지표 필드와 이 리포트의 최종 결과 보조 분석은 구분한다. 단계별 비교·해석은 B 실험 로그에서 확인한다.
 - 실행 간 비교표, 그래프, 오류 원인 자동 분류(검색 실패 vs 생성 실패)는 하지 않는다.

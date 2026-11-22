@@ -345,3 +345,40 @@ def test_cli_out_option_and_argument_errors(tmp_path):
     with pytest.raises(SystemExit) as exc:
         report.main(["--eval", str(e)])  # 기존 규칙: --run 필요
     assert exc.value.code == 2
+
+
+@pytest.mark.parametrize("selected", ["rerank_miss", "rerank_empty", "hybrid_hit"])
+def test_hit_scope_uses_final_result_and_retains_existing_metrics(tmp_path, selected):
+    both = [_hit(20), _hit(21, 2)]
+    retrieval = {
+        "rerank_miss": {"vector": both, "rerank": [_hit(7)]},
+        "rerank_empty": {"vector": both, "rerank": []},
+        "hybrid_hit": {"vector": [_hit(7)], "hybrid": both},
+    }[selected]
+    record = RunRecord.model_validate(_rec("q3").model_dump() | {"retrieval": retrieval})
+    items, records, grades = [ITEMS[2]], [record], [GRADES[2]]
+    code, out = _run(tmp_path, items=items, records=records, grades=grades)
+    assert code == 0
+    summary = _summary(out)
+    expected = compute_metrics(items, records, grades)
+    assert summary["metrics"] == expected
+    hit = int(selected == "hybrid_hit")
+    assert expected["hit@5"] == hit
+    assert summary["auxiliary"]["complete_hit@5"] == hit
+    assert expected["hit@5_by_stage"]["vector"] == 1 - hit
+    with (out / "items.csv").open(encoding="utf-8", newline="") as stream:
+        assert list(csv.DictReader(stream))[0]["gold_pages_found"] == ("2/2" if hit else "0/2")
+    markdown = (out / "report.md").read_text(encoding="utf-8")
+    assert "final_hits(rec)가 선택한 최종 검색 결과 기준" in markdown
+    assert "단계별 비교는 B의 검색 실험 로그" in markdown
+    assert "대회 공식 점수·순위가 아니다" in markdown
+
+
+def test_cli_help_explains_final_hit_scope(capsys):
+    with pytest.raises(SystemExit) as exc:
+        report.main(["--help"])
+    assert exc.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "최종 검색 결과 기준" in help_text
+    assert "B의 검색 실험 로그" in help_text
+    assert "대회 공식 점수 아님" in help_text

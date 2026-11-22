@@ -29,6 +29,11 @@ TIMEOUT_MS = 60_000  # compute_metrics 의 기본값과 같다
 NOTICE = (
     "이 리포트의 수치는 팀 내부 지표(`brag.evaluate.metrics`)이며 대회 공식 점수·순위가 아니다."
 )
+HIT_SCOPE = (
+    "Hit@k·완전 Hit@k·gold 쪽 찾은 정도와 문항별 gold_pages_found/hit_miss는 "
+    "final_hits(rec)가 선택한 최종 검색 결과 기준이다. 검색 단계별 성능 비교표가 아니며, "
+    "단계별 비교는 B의 검색 실험 로그에서 별도로 확인한다."
+)
 OUT_FILES = ("report.md", "items.csv", "summary.json")
 ERRORS = {Status.RETRIEVAL_ERROR, Status.GENERATION_ERROR}
 
@@ -95,7 +100,7 @@ def check_integrity(
 
 # ───────────────────────────── 집계 ─────────────────────────────
 def _hit_detail(items: list[EvalItem], rec_by: dict[str, RunRecord], k: int) -> dict[str, Any]:
-    """보조 분석: 완전 Hit@k(gold 쪽이 2개 이상인 정답형 중 gold 를 모두 찾은 비율)와 찾은 비율 분포."""
+    """최종 검색 결과 기준 보조 분석: 완전 Hit@k(gold 쪽이 2개 이상인 정답형 중 gold 를 모두 찾은 비율)와 찾은 비율 분포."""
     multi = {
         i.qid
         for i in items
@@ -239,7 +244,7 @@ def _ans(m: dict[str, Any]) -> str:
 
 def render_markdown(rep: dict[str, Any], run_id: str, inputs: dict[str, dict[str, Any]]) -> str:
     m, k, integ = rep["metrics"], rep["k"], rep["integrity"]
-    lines = [f"# 평가 실행 리포트 — {run_id}", "", f"> {NOTICE}", ""]
+    lines = [f"# 평가 실행 리포트 — {run_id}", "", f"> {NOTICE}", "", f"> {HIT_SCOPE}", ""]
     if integ["status"] != "OK":
         lines += [
             f"> ⚠ **기록 누락 {len(integ['missing_records'])}문항** (실행이 끝나지 않았거나 일부만 기록됨): "

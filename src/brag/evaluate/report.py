@@ -3,7 +3,8 @@
     python -m brag.evaluate.report --run runs/<run_id> --eval eval/dev_team.jsonl \
         [--grades runs/<run_id>/grades.jsonl]
 
-grades 없이 돌리면 Hit@k·거부·지연·토큰·비용만 계산된다.
+grades 없이 돌리면 최종 검색 결과 기준 Hit@k·거부·지연·토큰·비용만 계산된다.
+단계별 검색 성능 비교는 B의 검색 실험 로그에서 별도로 확인한다.
 결과는 runs/<run_id>/metrics.json 에 저장되고, 표 한 줄을 docs/EXPERIMENTS.md 에 붙여 넣는다.
 
 전체 리포트(무결성 검사·유형별 집계·문항별 CSV·Markdown, 새 폴더에만 씀)는 `--out` 을 준다:
@@ -23,7 +24,10 @@ from brag.schemas import EvalItem, Grade, RunRecord
 
 
 def main(argv: list[str] | None = None) -> int | None:
-    p = argparse.ArgumentParser()
+    p = argparse.ArgumentParser(
+        description="최종 검색 결과 기준 팀 내부 평가 리포트 (대회 공식 점수 아님).",
+        epilog="단계별 비교는 B의 검색 실험 로그에서 별도로 확인합니다.",
+    )
     p.add_argument("--run", help="runs/<run_id> (records.jsonl 이 있는 폴더)")
     p.add_argument("--records", help="records.jsonl 경로 (--out 과 함께, --run 대신)")
     p.add_argument("--eval", required=True)
