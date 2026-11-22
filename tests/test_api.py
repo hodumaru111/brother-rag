@@ -261,6 +261,7 @@ def test_pipeline_exception_is_200_and_internal_status_logged(caplog):
     # 응답은 거부 형식이지만 내부 status 는 정상 거부로 바뀌지 않는다
     assert events[-1]["status"] == "generation_error"
     assert events[-1]["request_id"] == "r-err"
+    assert events[-1]["usage_complete"] is False  # 파이프라인 예외로 호출 기록을 잃음
     # 로그에 질문 원문을 남기지 않는다
     assert all(Q not in rec.getMessage() for rec in caplog.records)
 
@@ -294,6 +295,7 @@ def test_api_log_is_safe_record(caplog, tmp_path, monkeypatch):
         "n_retrieved",
         "n_llm_calls",
         "total_tokens",
+        "usage_complete",
     }
     assert ev["status"] == "answered" and ev["request_id"] == "r-log"
     text = "\n".join(r.getMessage() for r in caplog.records)
@@ -310,6 +312,8 @@ def test_timeout_returns_within_limit(caplog):
     assert body["abstained"] is True
     # 응답은 거부 형식이지만 내부 기록은 timeout (정상 거부로 세지 않음)
     assert _events(caplog)[-1]["status"] == "timeout"
+    # 끊긴 호출의 토큰은 셀 수 없음 -> 응답 0 은 '실측 0' 이 아니라는 표시
+    assert _events(caplog)[-1]["usage_complete"] is False
 
 
 # ───────────── 요청 형식 ─────────────
@@ -460,3 +464,44 @@ def test_response_without_usage_is_never_sent(monkeypatch):
         _client(FixedPipeline(_answered())).post("/agent/invoke", json={"question": Q})
     )
     assert body["abstained"] is True and body["usage"]["total_tokens"] == 0
+
+
+def test_usage_complete_true_on_normal_answer(caplog):
+    caplog.set_level(logging.INFO, logger="brag.app")
+    _client(FixedPipeline(_answered())).post("/agent/invoke", json={"question": Q})
+    assert _events(caplog)[-1]["usage_complete"] is True
+
+
+def test_server_error_after_pipeline_reports_known_tokens(caplog, monkeypatch):
+    """파이프라인이 끝난 뒤 변환에서 예외가 나도, 이미 받은 호출 토큰은 usage 로 보고한다."""
+    import brag.app.server as server_mod
+
+    caplog.set_level(logging.INFO, logger="brag.app")
+
+    def broken(*a, **kw):
+        raise RuntimeError("convert failed")
+
+    monkeypatch.setattr(server_mod, "to_response", broken)
+    res = _answered()
+    res.llm_calls = [_call(100, 20)]
+    body = _check_format(_client(FixedPipeline(res)).post("/agent/invoke", json={"question": Q}))
+    assert body["abstained"] is True and body["usage"]["total_tokens"] == 120
+    ev = _events(caplog)[-1]
+    assert ev["status"] == "server_error" and ev["usage_complete"] is True
+
+
+def test_failed_attempt_marks_usage_incomplete(caplog):
+    caplog.set_level(logging.INFO, logger="brag.app")
+    res = _answered()
+    res.llm_calls = [
+        _call(0, 0, attempt=0, error="InternalServerError: 503"),
+        _call(100, 20, attempt=1),
+    ]
+    _client(FixedPipeline(res)).post("/agent/invoke", json={"question": Q})
+    assert _events(caplog)[-1]["usage_complete"] is False
+
+
+def test_bad_request_log_has_usage_complete(caplog):
+    caplog.set_level(logging.INFO, logger="brag.app")
+    _client(FixedPipeline(_answered())).post("/agent/invoke", content=b"not json")
+    assert _events(caplog)[-1]["usage_complete"] is True

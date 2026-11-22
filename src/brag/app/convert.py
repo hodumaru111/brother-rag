@@ -187,6 +187,19 @@ def build_usage(calls: list[LLMCall], models: tuple[str, str]) -> Usage:
     )
 
 
+def usage_is_complete(result: PipelineResult) -> bool:
+    """usage 토큰이 실제 사용량을 다 담았는지.
+
+    False: 시간 초과(끊긴 호출은 API 가 사용량을 돌려주지 않음), 또는 파이프라인 예외로 호출 기록을
+    잃은 경우(answer_with_timeout 이 error_stage="runner" 결과를 새로 만듦), 실패한 LLM 시도가 있는 경우.
+    이때 응답의 0 은
+    '호출 없음'이 아니라 '셀 수 없음'일 수 있다 -> 서버 로그·내부 보고서에서 구분한다.
+    """
+    # 실패한 시도(5xx·연결 끊김 등)도 제공사가 이미 처리했을 수 있어 실제 사용량을 모른다
+    failed_attempt = any(c.error for c in result.llm_calls)
+    return result.status != Status.TIMEOUT and result.error_stage != "runner" and not failed_attempt
+
+
 def to_json_bytes(resp: InvokeResponse) -> bytes:
     return resp.model_dump_json().encode("utf-8")
 

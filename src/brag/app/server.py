@@ -11,7 +11,8 @@
   Runner 질문은 비공개 평가 문항이므로, 호출마다 로그 한 줄(JSON)로 request_id·내부 status·
   error_stage·지연·개수·토큰만 남기고 질문 원문·답변·청크 본문은 남기지 않는다.
 - usage (API v2, 공지 11/22): 모든 응답에 보고 모델(설정의 생성·임베딩 모델)과 실측 토큰 합계를 넣는다.
-  거부·오류·잘못된 요청 응답도 형식을 지키도록 토큰 0 으로 채운다.
+  거부·오류·잘못된 요청 응답도 형식을 지키도록 채운다. 토큰을 다 셀 수 없었던 요청(시간 초과 등)은
+  응답에는 아는 만큼만 넣고, 서버 로그에 usage_complete=false 로 남겨 '실측 0' 과 구분한다.
 - 현재 상태: 파이프라인은 설정(pipeline.name)대로 만들고, ChunkStore(lookup)는 아직 연결하지 않았다.
   따라서 evidence 는 항상 [] 이며, 이 서버로 확인하는 것은 응답 형식이지 답변·근거 정확도가 아니다.
 """
@@ -36,6 +37,7 @@ from brag.app.convert import (
     reported_models,
     to_json_bytes,
     to_response,
+    usage_is_complete,
 )
 from brag.config import load_config
 from brag.pipeline import Pipeline, answer_with_timeout, build_pipeline
@@ -73,9 +75,10 @@ def create_app(
     config_name = cfg.get("name")
     models = reported_models(cfg)
 
-    def abstain_json() -> Response:  # 요청 오류·서버 예외: LLM 미호출이므로 토큰 0
+    def abstain_json(calls: list | None = None) -> Response:
+        # 요청 오류: LLM 미호출이므로 토큰 0. 서버 예외: 파이프라인 결과가 있으면 그 호출 토큰을 보고
         resp = abstain_response(api_cfg)
-        resp.usage = build_usage([], models)
+        resp.usage = build_usage(calls or [], models)
         return _json(resp)
 
     app = FastAPI(
@@ -94,12 +97,15 @@ def create_app(
     @app.post("/agent/invoke")
     async def invoke(request: Request) -> Response:
         request_id: str | None = None
+        result = None
         try:
             raw = await request.body()
             try:
                 req = InvokeRequest.model_validate(json.loads(raw))
             except (ValueError, ValidationError, TypeError):
-                _log_event(event="invoke", request_id=None, status="bad_request")
+                _log_event(
+                    event="invoke", request_id=None, status="bad_request", usage_complete=True
+                )
                 return abstain_json()
             request_id = (req.request_id or "")[:MAX_LOGGED_REQUEST_ID] or None
 
@@ -120,6 +126,7 @@ def create_app(
                 n_retrieved=len(resp.retrieved_chunk_ids),
                 n_llm_calls=len(result.llm_calls),
                 total_tokens=resp.usage.total_tokens,
+                usage_complete=usage_is_complete(result),
             )
             return _json(resp)
         except Exception as e:  # noqa: BLE001 — Runner 에는 항상 200 + 형식으로 응답
@@ -128,8 +135,9 @@ def create_app(
                 request_id=request_id,
                 status="server_error",
                 error=type(e).__name__,
+                usage_complete=result is None or usage_is_complete(result),
             )
-            return abstain_json()
+            return abstain_json(result.llm_calls if result is not None else None)
 
     return app
 
