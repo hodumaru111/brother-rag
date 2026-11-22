@@ -13,8 +13,8 @@
 - usage (API v2, 공지 11/22): 모든 응답에 보고 모델(설정의 생성·임베딩 모델)과 실측 토큰 합계를 넣는다.
   거부·오류·잘못된 요청 응답도 형식을 지키도록 채운다. 토큰을 다 셀 수 없었던 요청(시간 초과 등)은
   응답에는 아는 만큼만 넣고, 서버 로그에 usage_complete=false 로 남겨 '실측 0' 과 구분한다.
-- 현재 상태: 파이프라인은 설정(pipeline.name)대로 만들고, ChunkStore(lookup)는 아직 연결하지 않았다.
-  따라서 evidence 는 항상 [] 이며, 이 서버로 확인하는 것은 응답 형식이지 답변·근거 정확도가 아니다.
+- 근거(evidence): 파이프라인이 RagPipeline 이면 그 ChunkStore 로 인용 청크를 찾는다.
+  dummy 파이프라인은 ChunkStore 가 없어 evidence 가 항상 [] 이다 (응답 형식 점검용).
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ from brag.app.convert import (
     usage_is_complete,
 )
 from brag.config import load_config
-from brag.pipeline import Pipeline, answer_with_timeout, build_pipeline
+from brag.pipeline import Pipeline, RagPipeline, answer_with_timeout, build_pipeline
 from brag.run import git_sha as current_git_sha
 
 log = logging.getLogger("brag.app")
@@ -71,6 +71,8 @@ def create_app(
     api_cfg = cfg["api"]
     timeout_s = float(api_cfg["server_timeout_s"])
     pipe = pipeline if pipeline is not None else build_pipeline(cfg)
+    if lookup is None and isinstance(pipe, RagPipeline):
+        lookup = pipe.store.get
     sha = git_sha if git_sha is not None else current_git_sha()
     config_name = cfg.get("name")
     models = reported_models(cfg)
