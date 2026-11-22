@@ -28,6 +28,8 @@
 | 정답형에 대한 부당 거부는 오답 | `metrics.py` `false_refusal_rate`, Answer Accuracy 0점 처리 | ✅ |
 | 최종 평가 중 인터넷 검색 금지 | AGENTS.md 절대 금지 (LLM API 제외) | ✅ |
 | 질문별 수동 보정 금지 | AGENTS.md 절대 금지 (qid·문구 분기) | ✅ |
+| (공지 11/22) 공식 모델 고정: 생성 `gpt-6-luna`, Embedding `text-embedding-3-small`. 다른·로컬 모델 금지, 추가 LLM 호출도 `gpt-6-luna` (11/23 09:00~) | `docs/API.md` §공식 모델·Token Usage, `configs/base.yaml` | 🔧 생성 C(#22) / Embedding B |
+| (공지 11/22) `/agent/invoke` 응답에 실측 `usage`(model·tokens·embedding_model) 반환 (11/24 09:00~ Preflight 필수) | `docs/API.md` §공식 모델·Token Usage | 🔧 C (v2 공지 확인 후) |
 | 비공개 100문항·정답표는 교수자만 관리. 저장소·보고서·시연에 넣지 않음 | `scripts/check_forbidden_files.py` 파일명 검사, CONTRIBUTING §5 | ✅ |
 
 ## 3. 데이터 (평가표 1·2, 데이터 담당)
@@ -70,7 +72,7 @@
 | 지연 평균·P50·P95(완료 n 표시), 오류·타임아웃 별도 건수 | `metrics.py` `latency_ms`, `n_error`, `n_timeout` | ✅ |
 | 토큰 입력·출력·합계, 문항 평균 분모는 전체 시도 문항, 실측·추정 표시 | `metrics.py` `tokens`, `LLMCall.token_source` | ✅ |
 | 비용: 재시도 포함, 단가·통화·기준일 표기 | `configs/base.yaml` `pricing.as_of/source` | ⚠ 값 미기입 (모델 확정 후 C) |
-| 생성 모델 2개 이상을 **같은 검색 결과·프롬프트**로 비교 | CONTRIBUTING §6 (replay) | ✅ 규칙 / 🔧 C |
+| 생성 모델 2개 이상을 **같은 검색 결과·프롬프트**로 비교 | CONTRIBUTING §6 (replay) | ✅ 규칙 / ⚠ 공지 11/22(다른 생성 모델 금지)와 관계 운영진 확인 필요 (`docs/API.md`) |
 | 외부 모델로 자료를 보내기 전 수업 정책·이용 조건 확인, 유료 모델 예산은 운영 공지 따름 | 이 문서, CONTRIBUTING §6 예산 보호 | ✅ |
 
 ## 7. 협업·재현 (평가표 8)

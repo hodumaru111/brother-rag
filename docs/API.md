@@ -5,6 +5,7 @@
 - 소유: C (구현·배포). 규격이 바뀌면 공지의 새 버전 번호를 확인하고 이 문서를 먼저 고친다. 공지와 어긋나면 **공지가 우선**한다.
 - API 전용 모델·변환 코드는 `src/brag/app/` 안에 둔다. `src/brag/schemas.py` 는 고치지 않는다.
 - 규격(§엔드포인트~§호출 방식)은 v1 기준이다. 제출 직전에 최신 공지를 다시 확인한다.
+- ⚠ **v2 예고 (2026-11-22 공지 "공식 평가 모델 사용 기준")**: 응답에 `usage` 가 추가된다 → 아래 §공식 모델·Token Usage. v2 세부 규격 공지("Team Agent API 규격 v2 및 공식 제출 준비 안내")를 받으면 이 문서 전체를 v2 로 갱신한다.
 
 ## 엔드포인트
 제출하는 주소는 기본 주소(`scheme://host:port`, 경로 없음)다. Runner가 뒤에 경로를 붙여 호출한다.
@@ -134,6 +135,50 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 - 파이프라인 안에서 인터넷 검색 금지 (LLM API 제외). 질문별 수동 보정 금지.
 - LLM 호출은 `call_with_retry` 를 거치고 재시도 포함 모든 호출을 `LLMCall` 로 기록한다.
 
+## 공식 모델·Token Usage (운영 공지 2026-11-22, 11/22 개정)
+공지 "[필독] RAG League 공식 평가 모델 사용 기준 안내"를 요약했다. 공지와 어긋나면 **공지가 우선**한다.
+
+**공식 모델 (모든 팀 동일)**
+
+| 용도 | 모델 | 설정 위치 | 담당 |
+|---|---|---|---|
+| 생성 LLM | `gpt-6-luna` | `configs/base.yaml` `generation` (PR #22 에서 반영) | C |
+| Embedding | `text-embedding-3-small` | `configs/base.yaml` `retrieval.vector.embedding_model` (현재 TBD) | **B** |
+
+- 공식 평가에서 **금지**: 다른 생성 LLM(다른 OpenAI 생성 모델 포함), Gemini·Claude·Local LLM 병용, 다른 Embedding·**Local Embedding** 모델.
+- 질문 처리 중 **추가 LLM 호출**(Query Rewrite, LLM 기반 Reranking 등)도 `gpt-6-luna` 만 쓴다. Embedding 이 필요하면 `text-embedding-3-small` 만 쓴다.
+- 목적: 모델 성능이 아니라 RAG 설계·구현(전처리·청킹·메타데이터·Vector/Hybrid·필터·Reranking·근거·거부·캐시·Agent 구조)을 비교.
+
+**일정 (KST)**
+
+| 시점 | 적용 |
+|---|---|
+| 11/23(월) 09:00 | 공식 모델 필수. Preflight 가 **보고된** 모델을 확인해 다르면 **FAIL** |
+| 11/23(월) 하루 | `usage` / `usage.embedding_model` 미반환은 **경고만**, 공식 제출 가능 |
+| 11/24(화) 09:00 | `usage`(model·input/output/total tokens)와 `usage.embedding_model` **필수**. 없거나 형식 오류면 Preflight **FAIL** |
+
+- **Preflight 다시 실행**: 11/23 09:00 이전 PASS 는 11/23 09:00 에, 11/24 09:00 이전 PASS 는 11/24 09:00 에 다시 받아야 한다.
+
+**`/agent/invoke` 응답 `usage` (API v2, 예시 — 세부 규격은 v2 공지 확인 후 확정)**
+```json
+{
+  "usage": {
+    "model": "gpt-6-luna",
+    "input_tokens": 1234,
+    "output_tokens": 256,
+    "total_tokens": 1490,
+    "embedding_model": "text-embedding-3-small"
+  }
+}
+```
+- 토큰은 **실제 LLM API/SDK 가 반환한 usage 값**을 쓴다. 글자 수 등으로 추정하지 않는다 → 우리 `LLMCall`(`token_source="measured"`) 합계를 쓴다. 가짜 백엔드(`estimated`) 값은 응답에 넣지 않는다.
+- v2 공지에서 확인할 것: 거부·오류(LLM 미호출) 문항의 `usage` 값, 재시도 토큰 합산 여부, 임베딩 토큰 포함 여부.
+- **순위에는 반영되지 않는다** (참고 지표). 공식 순위: Answer Accuracy → Evidence Accuracy → P95 → Abstention Accuracy → False Answer Rate.
+
+**확인 필요 (운영진 Q&A 후보)**
+1. 발제문 "생성 모델 2개 이상 비교"와 이 공지(다른 생성 모델 금지)의 관계 — 공식 평가 밖 보고서용 실험에서는 다른 모델 비교가 허용되는지.
+2. 로컬 **cross-encoder 리랭커**(LLM·Embedding 이 아닌 모델)가 허용되는지. 공지는 LLM 기반 Reranking 만 `gpt-6-luna` 로 제한한다.
+
 ## 배포·운영 규칙
 - **주소**: 사설 IP(교실 Wi-Fi `KANT_16F`, 방화벽에서 포트 인바운드 허용) 또는 `https://` 공개 주소·터널(ngrok, Cloudflare Tunnel 등). `localhost`·`127.0.0.1`·`0.0.0.0`·`file://`·VPN 안쪽 주소는 불가. 서버를 `0.0.0.0` 에 바인딩하는 것은 가능하다 (`uvicorn ... --host 0.0.0.0 --port 8001`). 22·3389·5432·3306 등 관리용 포트는 쓰지 않는다. 외부 주소는 https 필수.
 - **고정 버전만 배포**: 제출한 40자리 커밋 SHA(팀 저장소 main 에 push 된 커밋)와 실행 중인 서버 코드·인덱스가 같아야 하고, 평가가 끝날 때까지 바꾸지 않는다. 배포한 SHA·config 를 `docs/DECISIONS.md` 에 기록하고, `/health` 에 `git_sha`·`config_name` 을 함께 담아 확인한다 (선택 필드).
@@ -154,6 +199,9 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 ## 제출 전 체크리스트
 - [ ] `GET /health` → 200, `{"status": "ok"}` (10초 이내)
 - [ ] `POST /agent/invoke` 에 위 요청을 보내면 `answer`·`evidence` 형식으로 응답
+- [ ] 생성 `gpt-6-luna`, Embedding `text-embedding-3-small` 만 사용 (11/23 09:00~)
+- [ ] 응답에 `usage`(model·input/output/total tokens·embedding_model) 포함, 실측 토큰 (11/24 09:00~ 필수)
+- [ ] 11/23 09:00, 11/24 09:00 이후 Preflight 를 다시 받아 PASS
 - [ ] 근거 없는 질문에서 `evidence: []`, `abstained: true` 로 오류 없이 응답
 - [ ] 공개 DEV 10문항이 모두 60초 안에 응답
 - [ ] 인증 없이 호출 가능
