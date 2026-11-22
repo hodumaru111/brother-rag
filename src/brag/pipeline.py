@@ -20,7 +20,7 @@ from brag.generate.store import ChunkStore
 from brag.models import extract_models, in_scope_codes
 from brag.retrieve.base import Retriever
 from brag.runtime import Deadline
-from brag.schemas import FINAL_STAGE_ORDER, Chunk, PipelineResult, Stage, Status
+from brag.schemas import FINAL_STAGE_ORDER, Chunk, PipelineResult, RetrievalHit, Stage, Status
 
 
 class Pipeline(Protocol):
@@ -58,8 +58,8 @@ class RagPipeline:
     """질문 -> 모델 판정 -> 검색(B) -> 본문 조회(ChunkStore) -> 근거 기반 생성(C).
 
     1. detected_models: 질문 속 대상 모델. 모델 언급이 있는데 대상 모델이 없으면 검색 전에 거부
-    2. 검색: Retriever.search(question, models, top_k). 최종 단계 이름으로 retrieval 에 기록
-       (현재 B 인터페이스는 최종 hits 한 목록만 돌려준다. 단계별 기록은 B 와 합의 후 확장)
+    2. 검색: 검색기의 search_stages(단계별 결과) 또는 search(최종 hits) -> retrieval 에 단계별 기록.
+       생성·응답에는 최종 단계(FINAL_STAGE_ORDER)만 쓴다 (_search 참고)
     3. 본문 조회: 상위 top_k_final 개. model_filter 가 켜져 있으면 질문 모델과 맞지 않는 청크는
        프롬프트에 넣지 않는다 (응답 evidence 는 설정과 무관하게 app/convert.py 에서 한 번 더 거른다)
     4. 생성: generate_answer (인용 검증·거부 포함)
@@ -98,6 +98,20 @@ class RagPipeline:
         self.llm = llm if llm is not None else LLMClient(cfg)
         self.retriever = retriever  # 역할 B 구현 전에는 None -> answer 에서 retrieval_error
 
+    def _search(self, question: str, models: list[str]) -> dict[Stage, list[RetrievalHit]]:
+        """검색 1회 -> {단계: hits}. 요청마다 새 결과를 돌려받는다 (검색기 인스턴스 상태를 읽지 않음).
+
+        - 검색기에 `search_stages(query, models, top_k) -> {Stage: list[RetrievalHit]}` 가 있으면
+          단계별 결과(Vector·BM25·Hybrid·Rerank)를 그대로 retrieval 에 저장한다 (#32 B 협의).
+          생성·응답에는 FINAL_STAGE_ORDER 상 마지막 단계만 쓴다.
+        - 없으면 `search()` 의 최종 hits 를 설정의 최종 단계 이름으로 저장한다 (첫 Vector 연결용).
+        """
+        search_stages = getattr(self.retriever, "search_stages", None)
+        if callable(search_stages):
+            stages = search_stages(question, models, self.search_top_k)
+            return {Stage(stage): list(hits) for stage, hits in stages.items()}
+        return {self.stage: self.retriever.search(question, models, self.search_top_k)}
+
     def answer(self, question: str, deadline: Deadline) -> PipelineResult:
         mentions = extract_models(question)
         models = [m.code for m in mentions if m.code]
@@ -111,9 +125,7 @@ class RagPipeline:
         if self.retriever is None:
             raise NotImplementedError("검색기 미연결 (역할 B)")
         try:
-            hits = self.retriever.search(
-                question, models if self.model_filter else [], self.search_top_k
-            )
+            retrieval = self._search(question, models if self.model_filter else [])
         except Exception as e:  # noqa: BLE001 - 검색 실패는 문항 단위 오류로 기록
             return PipelineResult(
                 status=Status.RETRIEVAL_ERROR,
@@ -121,7 +133,7 @@ class RagPipeline:
                 error_stage="retrieve",
                 error_message=f"{type(e).__name__}: {e}"[:MAX_ERROR_CHARS],
             )
-        retrieval = {self.stage: hits}
+        hits = next((retrieval[s] for s in FINAL_STAGE_ORDER if s in retrieval), [])
         if deadline.expired():  # 검색이 시간을 다 쓰면 생성 단계 탓으로 기록되지 않게 여기서 끊는다
             return PipelineResult(
                 status=Status.TIMEOUT,

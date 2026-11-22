@@ -302,3 +302,57 @@ def test_server_uses_pipeline_store_for_evidence():
         }
     ]
     assert body["retrieved_chunk_ids"] == ["MAN-LASER-CVL2508#p622#01", "MAN-LASER-CVL2508#p621#03"]
+
+
+# ───────────── 단계별 검색 결과 (#32 B 협의) ─────────────
+class StageRetriever:
+    """search_stages 로 단계별 결과를 요청마다 새로 돌려주는 검색기."""
+
+    def __init__(self, stages) -> None:
+        self.stages = stages
+        self.calls = 0
+
+    def search_stages(self, query, models, top_k):
+        self.calls += 1
+        return {stage: list(hits) for stage, hits in self.stages.items()}
+
+    def search(self, query, models, top_k):  # search_stages 가 있으면 쓰이지 않아야 함
+        raise AssertionError("search_stages 가 있으면 search 를 부르지 않는다")
+
+
+def test_stage_results_are_all_recorded_and_final_stage_is_used():
+    stages = {
+        "vector": [_hit(C3, 1), _hit(C1, 2)],
+        "bm25": [_hit(C2, 1)],
+        "hybrid": [_hit(C1, 1), _hit(C3, 2), _hit(C2, 3)],
+        "rerank": [_hit(C2, 1), _hit(C1, 2)],
+    }
+    retriever = StageRetriever(stages)
+    pipe, _, backend = _pipe(cfg=_cfg("configs/experiments/C_rerank.yaml"), retriever=retriever)
+    res = pipe.answer(Q, Deadline(5))
+    assert set(res.retrieval) == {Stage.VECTOR, Stage.BM25, Stage.HYBRID, Stage.RERANK}
+    assert [h.chunk_id for h in res.retrieval[Stage.HYBRID]] == [
+        C1.chunk_id,
+        C3.chunk_id,
+        C2.chunk_id,
+    ]
+    # 생성 컨텍스트는 최종 단계(rerank) 순서: [1]=전원(C2), [2]=소비 전력(C1)
+    assert "[1] 전원" in backend.calls[0] and "[2] 소비 전력" in backend.calls[0]
+    assert retriever.calls == 1
+
+
+def test_stage_results_feed_server_response_from_final_stage_only():
+    stages = {"vector": [_hit(C3, 1)], "rerank": [_hit(C1, 1), _hit(C2, 2)]}
+    pipe, _, _ = _pipe(
+        cfg=_cfg("configs/experiments/C_rerank.yaml"), retriever=StageRetriever(stages)
+    )
+    client = TestClient(create_app(_cfg(), pipeline=pipe, git_sha="test"))
+    body = client.post("/agent/invoke", json={"question": Q, "request_id": "r1"}).json()
+    assert body["retrieved_chunk_ids"] == ["MAN-LASER-CVL2508#p622#01", "MAN-LASER-CVL2508#p621#03"]
+
+
+def test_unknown_stage_name_is_retrieval_error():
+    pipe, _, backend = _pipe(retriever=StageRetriever({"dense_v2": [_hit(C1, 1)]}))
+    res = pipe.answer(Q, Deadline(5))
+    assert res.status == Status.RETRIEVAL_ERROR and res.error_stage == "retrieve"
+    assert backend.calls == []
