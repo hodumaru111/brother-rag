@@ -28,8 +28,8 @@
 | 정답형에 대한 부당 거부는 오답 | `metrics.py` `false_refusal_rate`, Answer Accuracy 0점 처리 | ✅ |
 | 최종 평가 중 인터넷 검색 금지 | AGENTS.md 절대 금지 (LLM API 제외) | ✅ |
 | 질문별 수동 보정 금지 | AGENTS.md 절대 금지 (qid·문구 분기) | ✅ |
-| (공지 11/22) 공식 모델 고정: 생성 `gpt-6-luna`, Embedding `text-embedding-3-small`. 다른·로컬 모델 금지, 추가 LLM 호출도 `gpt-6-luna` (11/23 09:00~) | `docs/API.md` §공식 모델·Token Usage, `configs/base.yaml` | 🔧 생성 C(#22) / Embedding B |
-| (공지 11/22) `/agent/invoke` 응답에 실측 `usage`(model·tokens·embedding_model) 반환 (11/24 09:00~ Preflight 필수) | `docs/API.md` §공식 모델·Token Usage | 🔧 C (v2 공지 확인 후) |
+| (공지 11/22) 공식 모델 고정: 생성 `gpt-6-luna`, Embedding `text-embedding-3-small`. 다른 생성·임베딩 모델 금지, 추가 LLM 호출도 `gpt-6-luna` (11/23 09:00 KST부터) | `docs/API.md` §공식 모델·Token Usage, `configs/base.yaml` | ✅ 설정 반영(#22·#35) / 🔧 B 색인·질의 임베딩, B·C 실제 호출 대조 |
+| (공지 11/22) `/agent/invoke` 응답에 실측 `usage`(model·tokens·embedding_model) 반환 (11/23 미반환 경고, 11/24 09:00 KST부터 Preflight 필수) | `docs/API.md` §공식 모델·Token Usage, `src/brag/app/` | ✅ 반환 구현(#35) / ⚠ 토큰 집계 예외의 v2 상세 규격 및 실제 Preflight 확인 필요 |
 | 비공개 100문항·정답표는 교수자만 관리. 저장소·보고서·시연에 넣지 않음 | `scripts/check_forbidden_files.py` 파일명 검사, CONTRIBUTING §5 | ✅ |
 
 ## 3. 데이터 (평가표 1·2, 데이터 담당)
@@ -104,7 +104,7 @@
 | 협업·재현성 | 5 | GitHub 기여, 실험 기록, 팀원 재실행, 시연 |
 
 - **Answer Accuracy가 0.40 미만이면 효율성 15점이 0점**이다. 지연·비용 최적화보다 정확도를 먼저 0.40 위로 올린다. ⚠ 리포트에 이 경고가 아직 없다.
-- 경진대회 순위: Answer Accuracy → Evidence Accuracy → P95 Latency(낮을수록) → 근거 없음 대응률 → 근거 없이 답한 비율(낮을수록).
+- 공식 순위: Answer Accuracy → Evidence Accuracy → P95 Latency(낮을수록) → Abstention Accuracy(근거 없음 대응 정확도) → False Answer Rate(근거 없이 답한 비율, 낮을수록). Hit@5는 내부 검색 진단에 쓰고, 토큰·비용은 참고 지표로 별도 보고한다.
 - 비공개 평가 문항 구성: 기능·사양 25, 사용법·설정·오류 25, 유사 제품 구분 20, 복합 조건·예외 20, 근거 없음 10 → `Category` 비율과 같다. 팀 평가셋도 이 비율을 따른다.
 
 ## 10. 확인 필요
