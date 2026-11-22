@@ -1,10 +1,10 @@
 # 질의응답 API 계약 (주최측 Runner 호출용)
 
-주최측 Runner가 팀의 Agent 서버를 직접 호출해 채점한다. 이 문서는 **운영 공지 "Team Agent API 규격 v1" (2026-11-20 확정)** 을 그대로 옮긴 계약이다.
+주최측 Runner가 팀의 Agent 서버를 직접 호출해 채점한다. 이 문서는 11/20의 v1 계약과 11/22 공식 모델 공지의 `usage` 반환 요구를 함께 정리한다.
 
 - 소유: C (구현·배포). 규격이 바뀌면 공지의 새 버전 번호를 확인하고 이 문서를 먼저 고친다. 공지와 어긋나면 **공지가 우선**한다.
 - API 전용 모델·변환 코드는 `src/brag/app/` 안에 둔다. `src/brag/schemas.py` 는 고치지 않는다.
-- 규격(§엔드포인트~§호출 방식)은 v1 기준이다. 제출 직전에 최신 공지를 다시 확인한다.
+- `usage` 반환은 #35에서 `main`에 반영했다. 아래 예시는 11/22 공식 모델 공지와 현재 구현을 기준으로 한다. 제출 전 별도 v2 상세 공지와 Portal을 확인한다.
 
 ## 엔드포인트
 제출하는 주소는 기본 주소(`scheme://host:port`, 경로 없음)다. Runner가 뒤에 경로를 붙여 호출한다.
@@ -38,7 +38,8 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
     {"document_id": "MAN-LASER-CVL2508", "pdf_page": 622, "title": "소비 전력", "section": null, "url": null}
   ],
   "abstained": false,
-  "retrieved_chunk_ids": ["MAN-LASER-CVL2508#p622#01", "MAN-LASER-CVL2508#p621#03"]
+  "retrieved_chunk_ids": ["MAN-LASER-CVL2508#p622#01", "MAN-LASER-CVL2508#p621#03"],
+  "usage": {"model": "gpt-6-luna", "input_tokens": 1234, "output_tokens": 256, "total_tokens": 1490, "embedding_model": "text-embedding-3-small"}
 }
 ```
 
@@ -51,8 +52,9 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 | `evidence[].title/section/url` | 문자열 또는 null, 선택 | 참고용, 채점 미사용 |
 | `abstained` | bool, 기본 false | 근거 부족으로 거부하면 true |
 | `retrieved_chunk_ids` | 문자열 배열, 최대 20 | 검색 상위 결과 순서(1위 먼저). 진단용(Hit@5)이며 순위에 영향 없음 |
+| `usage` | 객체 (**v2**, 11/23 경고·**11/24 09:00 Preflight 필수**) | `model`(생성, 공식 `gpt-6-luna`)·`input_tokens`·`output_tokens`·`total_tokens`(정수 ≥0, 합계 일치)·`embedding_model`(공식 `text-embedding-3-small`). 토큰은 **실제 API 반환값**만 |
 
-- 응답 시간·토큰·비용·status 는 보내지 않아도 된다 (Runner가 측정). 추가 필드는 무시될 뿐 오류가 아니다.
+- 응답 시간·비용·status 는 보내지 않아도 된다 (Runner가 측정). 추가 필드는 무시될 뿐 오류가 아니다. 토큰은 v2 부터 `usage` 로 보낸다.
 - 거부 예: `{"answer": "제공된 설명서에서 해당 정보를 찾을 수 없습니다.", "evidence": [], "abstained": true}`. **답할 수 있는 질문에서 거부하면 오답**이다.
 - 청크 본문은 응답에 넣지 않는다 (AGENTS.md).
 
@@ -80,6 +82,7 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 | `answer` | `PipelineResult.answer`. 비어 있으면 거부 안내 문장으로 채움 |
 | `evidence` | 답변에 인용한 청크(`citations`) 중 **① 최종 단계 hits 에 있고 ② `ChunkStore` 에 실재하며 ③ 질문 모델(있으면)에 적용되는 것만** `document_id`·`pdf_page`(=`page_start`)·`title`·`section`·`url` 로 변환. chunk_id 문자열에서 페이지를 추측하지 않는다 (ChunkStore 미연결이면 `[]`). 중복(문서+페이지) 제거, 최대 5개. 버린 인용 수는 서버 로그에 남김 |
 | `abstained` | 정상 거부(`insufficient_evidence`)일 때 true |
+| `usage` | 모델명은 `generation.model`과 `retrieval.vector.embedding_model` 설정값에서 읽는다. 토큰 집계는 아래 §공식 모델·Token Usage의 현재 구현을 따른다. |
 | `retrieved_chunk_ids` | **최종 검색 단계**(`FINAL_STAGE_ORDER` 기준 마지막 단계, 구성에 따라 vector / hybrid / rerank)의 hits 를 순위대로, 최대 20개. 응답용 표기는 `{응답 document_id}#p{page}#{seq}` 로 변환. Vector·BM25·Hybrid·Re-ranking 각 단계 후보는 응답에 넣지 않고 `PipelineResult.retrieval` 에 단계별로 보존(내부 실험 로그). **거부할 때도** 검색이 실행됐으면 최종 단계 hits 를 그대로 담는다(진단용, `evidence` 는 `[]`). 검색 전에 거부(범위 밖 모델만)했거나 검색 자체가 실패했으면 `[]` |
 
 - `pdf_page` 는 청크의 `page_start` 를 그대로 쓴다. manifest 의 `page_citation_rule` 상 `page_start` 는 **PDF 파일 기준 1부터**다. 인쇄 쪽번호(`PDF 페이지 - printed_page_offset`)로 바꾸지 않는다.
@@ -113,8 +116,9 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 | 질문 속 모델 | 처리 |
 |---|---|
 | 대상 10개 중 1개 이상 | 그 모델들로 메타데이터 필터를 걸어 검색하고, 여러 모델이면 모델별로 구분해 답한다 |
-| 범위 밖 모델만 | 거부 (`abstained: true`) (발제문: 범위 밖 모델 제외) |
-| 모델명 없음 | 필터 없이 검색. 근거가 모든 대상 모델에 공통일 때만 답하고, 아니면 거부하며 모델명을 알려 달라고 안내 |
+| 대상 + 범위 밖 모델 섞임 | 대상 모델만 검색기에 넘긴다 (구현됨). **답변 정책은 팀 합의 대기**: 제안 (A) 대상 모델 근거로만 답하고 범위 밖 모델은 "지원 범위 밖"이라고 명시 — 범위 밖 모델의 수치·기능을 추측하거나 대상 모델 답으로 대신하지 않는다 (A 동의, PR #32). 확정 후 프롬프트·테스트로 강제 |
+| 범위 밖 모델만 | 검색 전 거부 (`abstained: true`, 내부 `insufficient_evidence` / `error_stage=out_of_scope`) (발제문: 범위 밖 모델 제외). 현 평가셋에 해당 문항이 적어 별도 테스트·보고 필요 |
+| 모델명 없음 | 필터 없이 검색. 근거가 모든 대상 모델에 공통일 때만 답하고, 아니면 거부하며 모델명을 알려 달라고 안내. ⚠ **현재는 프롬프트로만 지시**하며, v0 청크는 문서 단위 태깅(`model_tag_source=document`)이라 **공통성을 보증할 수 없다**. A v1 모델별 태깅 후 코드로 강제하고 회귀 테스트를 추가한다 |
 
 ## 인용 구성 (chunk_id → 본문·출처)
 - 공용 **`ChunkStore`** 가 서버 시작 시 `data/processed/chunks.jsonl` 을 읽어 `chunk_id → Chunk` 로 보관한다. 본문(`text`)은 생성 프롬프트에만 쓰고 응답에는 넣지 않는다.
@@ -133,6 +137,42 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
   - Memory를 구현할 때도 같은 원칙: 다른 평가 문항에서 얻은 정보를 저장했다가 답변에 쓰지 않는다.
 - 파이프라인 안에서 인터넷 검색 금지 (LLM API 제외). 질문별 수동 보정 금지.
 - LLM 호출은 `call_with_retry` 를 거치고 재시도 포함 모든 호출을 `LLMCall` 로 기록한다.
+
+## 공식 모델·Token Usage (운영 공지 2026-11-22, 11/22 개정)
+공지 "[필독] RAG League 공식 평가 모델 사용 기준 안내"를 요약했다. 공지와 어긋나면 **공지가 우선**한다.
+
+**공식 모델 (모든 팀 동일)**
+
+| 용도 | 모델 | 설정 위치 | 담당 |
+|---|---|---|---|
+| 생성 LLM | `gpt-6-luna` | `configs/base.yaml`의 `generation.model` (#22 반영) | C: 배포 설정 확인 |
+| Embedding | `text-embedding-3-small` | `configs/base.yaml`의 `retrieval.vector.embedding_model` (#35 반영) | B: 색인 생성·질의 임베딩 연결 및 실제 모델 확인 |
+
+- 공식 평가에서 **금지**: 다른 생성 LLM(다른 OpenAI 생성 모델 포함), Gemini·Claude·Local LLM 병용, 다른 Embedding·**Local Embedding** 모델.
+- 질문 처리 중 **추가 LLM 호출**(Query Rewrite, LLM 기반 Reranking 등)도 `gpt-6-luna` 만 쓴다. Embedding 이 필요하면 `text-embedding-3-small` 만 쓴다.
+- 목적: 모델 성능이 아니라 RAG 설계·구현(전처리·청킹·메타데이터·Vector/Hybrid·필터·Reranking·근거·거부·캐시·Agent 구조)을 비교.
+- B는 색인 생성과 질의 임베딩에서 같은 `retrieval.vector.embedding_model` 값을 읽는다. 색인 메타데이터에 모델명·버전·청크 SHA-256을 남기고, B·C 통합 테스트에서 실제 임베딩 호출 모델과 `usage.embedding_model`이 일치하는지 확인한다.
+
+**일정 (KST)**
+
+| 시점 | 적용 |
+|---|---|
+| 11/23(월) 09:00 | 공식 모델 필수. Preflight 가 **보고된** 모델을 확인해 다르면 **FAIL** |
+| 11/23(월) 하루 | `usage` / `usage.embedding_model` 미반환은 **경고만**, 공식 제출 가능 |
+| 11/24(화) 09:00 | `usage`(model·input/output/total tokens)와 `usage.embedding_model` **필수**. 없거나 형식 오류면 Preflight **FAIL** |
+
+- **Preflight 다시 실행**: 11/23 09:00 이전 PASS 는 11/23 09:00 에, 11/24 09:00 이전 PASS 는 11/24 09:00 에 다시 받아야 한다.
+
+**`usage` 현재 구현 (#35)과 확인할 항목**
+
+- `POST /agent/invoke`는 정상·거부·오류 응답에 `usage`를 반환한다. 리라이트·재시도를 포함해 SDK가 반환한 실측 LLM 토큰(`token_source="measured"`)을 합산한다. 캐시 적중과 추정 토큰은 제외하고, 임베딩 토큰은 현재 합산하지 않는다.
+- LLM 미호출 응답은 토큰을 0으로 반환한다. 호출 중 타임아웃이나 예외로 사용량을 받지 못하면 확인된 토큰만 반환하고 서버 로그의 `usage_complete=false`로 구분한다. 0이더라도 실제 사용량을 확인하지 못한 경우가 있다.
+- 위 응답 예시는 11/22 공식 모델 공지의 형식을 따른다. 미호출 거부·오류의 값, 재시도와 임베딩 토큰의 합산 범위, 사용량을 받지 못한 호출의 보고 방법은 별도 API v2 상세 공지로 다시 확인한다.
+- **공식 순위:** Answer Accuracy → Evidence Accuracy → P95 Latency → Abstention Accuracy → False Answer Rate. Hit@5는 내부 검색 진단 지표이며, 토큰·비용은 참고 지표다.
+
+**확인 필요 (운영진 Q&A 후보)**
+1. 발제문 "생성 모델 2개 이상 비교"와 이 공지(다른 생성 모델 금지)의 관계 — 공식 평가 밖 보고서용 실험에서는 다른 모델 비교가 허용되는지.
+2. 로컬 **cross-encoder 리랭커**의 허용 범위는 운영진 답변을 확인한다. 그 전까지 공식 평가 경로에는 미확인 cross-encoder와 다른 임베딩·LLM을 사용하는 리랭커를 넣지 않는다.
 
 ## 배포·운영 규칙
 - **주소**: 사설 IP(교실 Wi-Fi `KANT_16F`, 방화벽에서 포트 인바운드 허용) 또는 `https://` 공개 주소·터널(ngrok, Cloudflare Tunnel 등). `localhost`·`127.0.0.1`·`0.0.0.0`·`file://`·VPN 안쪽 주소는 불가. 서버를 `0.0.0.0` 에 바인딩하는 것은 가능하다 (`uvicorn ... --host 0.0.0.0 --port 8001`). 22·3389·5432·3306 등 관리용 포트는 쓰지 않는다. 외부 주소는 https 필수.
@@ -154,6 +194,9 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 ## 제출 전 체크리스트
 - [ ] `GET /health` → 200, `{"status": "ok"}` (10초 이내)
 - [ ] `POST /agent/invoke` 에 위 요청을 보내면 `answer`·`evidence` 형식으로 응답
+- [ ] 생성 `gpt-6-luna`, Embedding `text-embedding-3-small` 만 사용 (11/23 09:00~)
+- [ ] 응답에 `usage`(model·input/output/total tokens·embedding_model) 포함, 실측 토큰 (11/24 09:00~ 필수)
+- [ ] 11/23 09:00, 11/24 09:00 이후 Preflight 를 다시 받아 PASS
 - [ ] 근거 없는 질문에서 `evidence: []`, `abstained: true` 로 오류 없이 응답
 - [ ] 공개 DEV 10문항이 모두 60초 안에 응답
 - [ ] 인증 없이 호출 가능

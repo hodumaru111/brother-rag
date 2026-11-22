@@ -4,7 +4,7 @@
   내부 기록(RunRecord.status)은 원래 값을 유지한다 — 변환은 기록이 끝난 뒤 이 모듈에서만 한다.
 - 청크 본문은 응답에 넣지 않는다. 위치(문서·PDF 페이지)와 제목·절·URL 만 쓴다.
 - 근거(evidence)는 최종 검색 hits·ChunkStore·질문 모델로 검증된 인용만 쓴다 (valid_citation_chunks).
-  ChunkStore 가 연결되기 전(현재 DummyPipeline 단계)에는 근거가 항상 [] 이다.
+  ChunkStore 가 없는 파이프라인(DummyPipeline)에서는 근거가 항상 [] 이다.
 """
 
 from __future__ import annotations
@@ -20,8 +20,9 @@ from brag.app.contract import (
     RESPONSE_BYTES_MARGIN,
     Evidence,
     InvokeResponse,
+    Usage,
 )
-from brag.schemas import FINAL_STAGE_ORDER, Chunk, PipelineResult, RetrievalHit, Status
+from brag.schemas import FINAL_STAGE_ORDER, Chunk, LLMCall, PipelineResult, RetrievalHit, Status
 
 ChunkLookup = Callable[[str], Chunk | None]
 
@@ -151,6 +152,52 @@ def to_response(
         resp = abstain_response(api_cfg)
         resp.retrieved_chunk_ids = retrieved
     return fit_size(resp), dropped
+
+
+def reported_models(cfg: Mapping[str, Any]) -> tuple[str, str]:
+    """응답 usage 에 보고할 (생성 모델, 임베딩 모델). 설정에서 읽는다 (공식: gpt-6-luna / text-embedding-3-small).
+
+    API 가 돌려주는 세부 모델명(날짜 접미사 등)이 아니라 설정한 모델명을 보고한다 — Preflight 는 공식 모델명과 비교한다.
+    """
+    try:
+        return str(cfg["generation"]["model"]), str(cfg["retrieval"]["vector"]["embedding_model"])
+    except (KeyError, TypeError) as e:
+        raise ValueError(
+            "usage 보고용 configs generation.model / retrieval.vector.embedding_model 이 필요합니다"
+        ) from e
+
+
+def build_usage(calls: list[LLMCall], models: tuple[str, str]) -> Usage:
+    """실측 토큰 합계 (재시도 포함, 실패한 시도는 토큰 0). 가짜 백엔드의 추정 토큰은 넣지 않는다.
+
+    LLM 을 부르지 않은 문항(검색 전 거부·검색 실패·dummy)은 0.
+    알려진 과소 집계 (v2 규격 확인 전까지 유지): 서버 시간 한도에 걸린 문항과 파이프라인 실행 뒤
+    서버 예외가 난 문항은 호출 기록(llm_calls)을 받지 못해, 실제로 과금된 호출이 있어도 0 으로 보고된다
+    (answer_with_timeout 이 작업 스레드를 기다리지 않고 새 TIMEOUT 결과를 만든다).
+    """
+    measured = [c for c in calls if c.token_source == "measured" and not c.cached]
+    tin = sum(c.input_tokens for c in measured)
+    tout = sum(c.output_tokens for c in measured)
+    return Usage(
+        model=models[0],
+        input_tokens=tin,
+        output_tokens=tout,
+        total_tokens=tin + tout,
+        embedding_model=models[1],
+    )
+
+
+def usage_is_complete(result: PipelineResult) -> bool:
+    """usage 토큰이 실제 사용량을 다 담았는지.
+
+    False: 시간 초과(끊긴 호출은 API 가 사용량을 돌려주지 않음), 또는 파이프라인 예외로 호출 기록을
+    잃은 경우(answer_with_timeout 이 error_stage="runner" 결과를 새로 만듦), 실패한 LLM 시도가 있는 경우.
+    이때 응답의 0 은
+    '호출 없음'이 아니라 '셀 수 없음'일 수 있다 -> 서버 로그·내부 보고서에서 구분한다.
+    """
+    # 실패한 시도(5xx·연결 끊김 등)도 제공사가 이미 처리했을 수 있어 실제 사용량을 모른다
+    failed_attempt = any(c.error for c in result.llm_calls)
+    return result.status != Status.TIMEOUT and result.error_stage != "runner" and not failed_attempt
 
 
 def to_json_bytes(resp: InvokeResponse) -> bytes:
