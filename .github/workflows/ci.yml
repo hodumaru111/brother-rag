@@ -13,8 +13,10 @@ jobs:
         with:
           python-version-file: ".python-version"
           cache: pip
-      # api: Runner API 형식 테스트 (tests/test_api.py), generate: LLM SDK 설정 테스트 (tests/test_generate.py, 네트워크 호출 없음)
-      - run: pip install -e ".[dev,api,generate]"
+      # api: Runner API 형식 테스트 (tests/test_api.py)
+      # generate: LLM SDK 설정 테스트 (tests/test_generate.py, 네트워크 호출 없음)
+      # ingest: A 청킹 테스트 (tests/test_ingest.py, 합성 PDF 사용)
+      - run: pip install -e ".[dev,api,generate,ingest]"
       - name: 금지 파일 검사
         run: python scripts/check_forbidden_files.py
       - name: Lint
