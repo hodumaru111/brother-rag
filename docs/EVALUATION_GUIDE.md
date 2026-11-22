@@ -1,33 +1,51 @@
 # 평가·채점 기준서 (A 소유)
 
-> 상태: **A 초안, B·C 검수 전.** 공식 지표 정의는 `src/brag/evaluate/metrics.py` 가 원본이며 이 문서는 그 정의를 바꾸지 않는다.
-> 채점 입력은 `Grade`(`docs/SCHEMAS.md`)이고, 공식 점수에 들어가는 값은 `answer_score`·`evidence_score` 두 개뿐이다. 그 밖의 표기는 모두 **보조 기록**이다.
+> 상태: **A 초안, B·C 검수 전.** 팀 내부 지표의 정의(이하 **내부 핵심 지표**)는 `src/brag/evaluate/metrics.py` 가 원본이며 이 문서는 그 정의를 바꾸지 않는다. **내부 핵심 지표는 팀이 DEV·holdout 을 보고하는 데 쓰는 지표이며 대회 공식 점수·순위 산정과 같다고 표현하지 않는다** (§1.1).
+> 채점 입력은 `Grade`(`docs/SCHEMAS.md`)이고, `metrics.py` 의 Answer·Evidence 계산에 들어가는 채점 값은 `answer_score`·`evidence_score` 두 개뿐이다. 그 밖의 표기는 모두 **보조 기록**이다.
+> **용어**: 이 문서에서 "공식"은 대회 공식 점수·순위를 가리킬 때만 쓴다(§1.1). `metrics.py` 가 정의한 지표는 "내부 핵심 지표"라고 부른다. 이전 판에서 "공식 지표·공식 규칙"이라 부르던 것은 모두 이 내부 핵심 지표(`metrics.py` 규칙)를 뜻한다.
 > 실제 평가 결과가 아직 없으므로 이 문서에는 점수·정확도 수치가 없다.
 
-## 1. 공식 지표와 보조 기록의 구분
+## 1. 내부 핵심 지표(`metrics.py`)와 보조 기록의 구분
 
-| 구분 | 항목 | 정의 위치 | 점수 반영 |
+| 구분 | 항목 | 정의 위치 | 내부 핵심 지표 표 반영 |
 |---|---|---|---|
-| **공식** | Answer Accuracy | `metrics.py`: 거부·오류·누락 0점, 정답형 거부 0점, 무근거 문항은 거부해야 1점, 나머지는 `Grade.answer_score`(key_facts 충족 비율) | O |
-| **공식** | Evidence Accuracy | `metrics.py`: **정답형 중 실제로 답한(`answered`) 문항**의 `Grade.evidence_score` 평균 | O |
-| **공식** | Hit@5 | `metrics.py` `is_hit`: 상위 5개 청크의 `[page_start, page_end]` 에 gold 페이지 **하나라도** 있으면 Hit(OR), 분모 = 정답형 전체 | O |
-| **공식** | 거부 지표 | `no_evidence_refusal_rate`, `false_refusal_rate`, `unsupported_answer_rate` | O |
+| **내부 핵심** | Answer Accuracy | `metrics.py`: 거부·오류·누락 0점, 정답형 거부 0점, 무근거 문항은 거부해야 1점, 나머지는 `Grade.answer_score`(key_facts 충족 비율) | O |
+| **내부 핵심** | Evidence Accuracy | `metrics.py`: **정답형 중 실제로 답한(`answered`) 문항**의 `Grade.evidence_score` 평균 | O |
+| **내부 핵심** | Hit@5 | `metrics.py` `is_hit`: 상위 5개 청크의 `[page_start, page_end]` 에 gold 페이지 **하나라도** 있으면 Hit(OR), 분모 = 정답형 전체 | O |
+| **내부 핵심** | 거부 지표 | `no_evidence_refusal_rate`, `false_refusal_rate`, `unsupported_answer_rate` | O |
 | 보조 | 완전 Hit(모든 gold 페이지가 상위 5개에) | 이 문서 §6 | X (별도 표) |
 | 보조 | 오류 유형 태그 | 이 문서 §5 | X |
 | 보조 | 모델 혼동 건수 | 이 문서 §3.4 | X |
 
-규칙: 보조 기록을 공식 표에 섞지 않는다. 보고서에서는 "공식 / 보조"를 표 두 개로 나눈다.
+규칙: 보조 기록을 내부 핵심 지표 표에 섞지 않는다. 보고서에서는 "내부 핵심 / 보조"를 표 두 개로 나눈다. **"내부 핵심 지표 표 반영 O"는 팀 내부 보고 표에 넣는다는 뜻이며, 대회 최종 점수에 반영된다는 뜻이 아니다.** 어떤 지표가 대회 점수에 직접 들어가는지는 §1.1 에서 따로 구분한다.
 
-### 1.1 대회 공식 순위와 내부 지표 (PR #33 이 전한 11/22 운영 공지 기준)
-> **11/22 공지 원문은 A 가 직접 확인하지 못했고 PR #33 의 요약으로만 알고 있다.** 아래는 그 요약 기준이며, 원문과 다르면 원문을 따라 고친다 (공지가 우선, `docs/API.md`).
+### 1.1 대회 공식 점수 · 운영 리더보드 정렬 · 팀 내부 지표 (세 가지를 섞지 않는다)
+> **출처와 검증 한계**: 아래 ①·② 의 수치와 순서는 **B(`lsh0555`)가 PR #34 댓글(`7078788095`, 2026-11-22 11:58Z)에서 전달한 11/22 19:11 공지 「RAG League 공식 제출 일정 및 최종 평가·순위 산정 안내」의 내용**이다. **공지 원문은 저장소에 없고 A 가 직접 확인하지 못했다.** 원문과 다르면 원문을 따라 고친다 (공지가 우선, `docs/API.md`). 이 절은 이전 판의 "대회 공식 순위 = Answer Accuracy → Evidence Accuracy → P95 → …" 서술을 정정한 것이다 — 그 순서는 **최종 순위 계산식이 아니다.**
 
-| 구분 | 내용 | 이 문서와의 관계 |
+**① 대회 최종 순위 = 아래 3개 구성의 합계 (공식 점수, 100점)**
+| 구성 | 배점 |
+|---|---:|
+| 11/23~11/29 **일별 확정 Composite 평균** | 56 |
+| 11/30 **Final Composite** | 24 |
+| 발표·질의응답 | 20 |
+| **합계** | **100** |
+
+- 일별 Composite 와 Final Composite 의 계산식: `Composite = 100 × (0.70 × Answer Accuracy + 0.30 × Evidence Accuracy)`.
+- 이 식에는 Answer Accuracy 와 Evidence Accuracy **두 항만** 있다. **Hit@5·P95·토큰·비용은 Composite 에 직접 반영되지 않는다.** 거부 지표(`no_evidence_refusal_rate` 등)도 식에 직접 들어가지 않는다 (Answer Accuracy 의 정의 안에서 거부가 어떻게 다뤄지는지는 공지의 정의에 달려 있으며 확인하지 못했다. 팀 `metrics.py` 에서는 거부가 Answer Accuracy 에 포함된다).
+- **적어 두지 않은 것 (전달 내용에 없음, NOT VERIFIED)**: Composite(0~100)가 56점·24점으로 환산되는 방식, "일별 확정"의 의미(하루 2회 제출 중 어느 기록이 확정되는지; `docs/API.md` 는 "가장 최근 성공 제출"이 대표 기록이라고 적고 있으나 이 공지와의 관계는 확인 못 함), Answer·Evidence Accuracy 의 대회 측 정의(분모·거부 처리·채점 주체). 이 문서는 환산식을 만들어 쓰지 않는다.
+
+**② 운영 리더보드의 정렬 기준 (순위 계산식이 아니다)**
+- B 의 전달: `Answer Accuracy → Evidence Accuracy → P95 → …`. 이것은 리더보드를 **정렬**하는 순서이며 최종 점수 계산식이 아니다.
+- B 의 전달은 P95 뒤를 "…"로 줄였다. 뒤의 두 항목 `Abstention Accuracy → False Answer Rate` 는 **그보다 먼저 PR #33(C)이 11/22 공지 요약으로 `docs/API.md` 등에 적은 내용**이며, 11/22 19:11 공지에도 같은 순서로 남아 있는지는 **NOT VERIFIED** 다.
+- `Abstention Accuracy`·`False Answer Rate` 가 `abstention_accuracy`·`no_evidence_refusal_rate`·`unsupported_answer_rate` 중 무엇에 대응하는지도 **NOT VERIFIED** 다 (`docs/BRIEF.md` §9 는 이전에 "근거 없음 대응률 → 근거 없이 답한 비율"로 적었다). 확인 전에는 세 지표를 모두 내부 보고에 싣되 어느 것이 리더보드 지표인지 단정하지 않는다.
+
+**③ 팀 내부 지표 (`metrics.py`, 이 문서 §1 의 내부 핵심 지표)**
+| 항목 | 설명 | 대회 점수와의 관계 |
 |---|---|---|
-| 대회 공식 순위 | Answer Accuracy → Evidence Accuracy → P95 → Abstention Accuracy → False Answer Rate | 앞 3개는 `metrics.py` 의 `answer_accuracy`·`evidence_accuracy`·`latency_ms.p95` 에 대응한다 |
-| 뒤 2개의 대응 지표 | "Abstention Accuracy"·"False Answer Rate" 가 `abstention_accuracy`·`no_evidence_refusal_rate`·`unsupported_answer_rate` 중 무엇인지 | **NOT VERIFIED.** `docs/BRIEF.md` §9 는 "근거 없음 대응률 → 근거 없이 답한 비율"로 적고 있어 용어가 둘이다. 공지 원문으로 정의를 확인한 뒤 통일한다 (확인 전에는 위 세 지표를 모두 보고하되 어느 것이 순위 지표인지 단정하지 않는다) |
-| Hit@5 | 순위에 쓰이지 않는 **내부 진단 지표**다. 검색 품질과 gold 라벨 점검, 청킹·검색 실패 원인 분리에 쓴다 (API 응답의 `retrieved_chunk_ids` 도 진단용) | 정확도 점수가 아니다 |
-| 토큰·비용 | 대회 순위에는 반영되지 않는 **참고 지표**다 (PR #33 의 공지 요약) | 단, 수업 평가표(`docs/BRIEF.md` §9 배점: 효율 15점, 토큰·비용 포함)는 별도 기준이다. **대회 순위와 수업 평가표를 섞어 해석하지 않는다** |
-| 평가셋 기반 수치 | 팀 DEV·holdout 결과는 내부 보고용이며 공식 순위 점수가 아니다 | — |
+| Answer Accuracy·Evidence Accuracy | `metrics.py` 의 계산(§1 표). 팀 DEV·holdout 을 내부 보고하는 데 쓴다 | **대회 Composite 의 입력과 이름은 같지만, 같은 정의라고 단정하지 않는다.** `metrics.py` 의 docstring 은 "발제문 6단계 지표를 구현"이라고만 하며 11/22 공지의 정의와의 일치는 확인하지 못했다. 팀 DEV 수치는 **Composite 계산값이 아니며** 56점·24점과 무관하다 |
+| Hit@5 | 검색 품질과 gold 라벨 점검, 청킹·검색 실패 원인 분리에 쓰는 **내부 진단 지표** (API 응답의 `retrieved_chunk_ids` 도 진단용) | Composite 에 반영되지 않는다 |
+| P95·토큰·비용 | 응답 시간·토큰·비용 보고용. P95 는 리더보드 정렬에 쓰인다(②) | Composite 에 반영되지 않는다. 수업 평가표(`docs/BRIEF.md` §9 배점: 효율 15점)는 **별도 기준**이며 대회 점수와 섞어 해석하지 않는다 |
+| 이 문서 §3 의 Evidence 채점(AND·상한 0.5·대체 페이지) | **팀 내부 `evidence_score` 채점 기준(A 제안, 내부 보고용)** | **Composite 계산식이 아니며 대회 Evidence 채점과 같다고 보지 않는다.** 대회 측은 Runner 가 `evidence` 앞 5개의 문서·페이지를 채점한다고만 `docs/API.md` 에 적혀 있고, 내부 AND 규칙과 다를 수 있다 |
 
 공식 모델 고정(생성 `gpt-6-luna`, Embedding `text-embedding-3-small`)이 평가 **실행 조건**에 주는 영향은 `docs/EVAL_OPERATIONS.md` §7 에 적었다. 이 문서의 채점은 사람이 하는 일이라 별도 LLM 호출이 필요 없다.
 
@@ -58,9 +76,9 @@
 ### 2.4 거부 응답
 | 문항 | 응답 | 처리 |
 |---|---|---|
-| 정답형 | 거부 (`abstained`) | 공식 규칙으로 0점. 채점 불필요. §5 로 원인 태그(E4/E6 등) |
-| 무근거(no_evidence) | 거부 | 공식 규칙으로 1점. 거부 안내문에 사실 주장이 섞여 있어도 점수는 그대로, `note` 기록 |
-| 무근거 | 답변함 | 공식 규칙으로 0점. 어떤 추측·일반 상식 답변도 해당 |
+| 정답형 | 거부 (`abstained`) | `metrics.py` 규칙으로 0점. 채점 불필요. §5 로 원인 태그(E4/E6 등) |
+| 무근거(no_evidence) | 거부 | `metrics.py` 규칙으로 1점. 거부 안내문에 사실 주장이 섞여 있어도 점수는 그대로, `note` 기록 |
+| 무근거 | 답변함 | `metrics.py` 규칙으로 0점. 어떤 추측·일반 상식 답변도 해당 |
 
 ## 3. Evidence Accuracy 채점 (`Grade.evidence_score`, 0~1)
 
@@ -75,7 +93,7 @@ Runner 응답은 `evidence` 앞 5개만 채점되고 `pdf_page` 는 PDF 파일 �
 | 4 | 필요한 gold 페이지를 모두 인용 | 1 |
 | 5 | (3·4 에서 계산한 값에) 질문 모델에 맞지 않는 인용이 **섞여** 있음 | 위 값과 0.5 중 작은 값 (상한 0.5) |
 
-- **필요 페이지**: `gold_evidence` 의 모든 항목을 필요(AND)로 본다. `metrics.py` 의 Hit@5 는 OR 이지만 채점은 AND 로 한다 (공식 지표 정의는 그대로, 판정 기준만 엄격하게).
+- **필요 페이지**: `gold_evidence` 의 모든 항목을 필요(AND)로 본다. `metrics.py` 의 Hit@5 는 OR 이지만 채점은 AND 로 한다 (`metrics.py` 의 지표 정의는 그대로, 팀 내부 채점 기준만 엄격하게. 이 AND 규칙은 대회 Composite 와 무관하다, §1.1).
 - **대체 페이지**: gold 에 없지만 같은 사실을 같은 모델 조건으로 뒷받침하는 페이지(예: 같은 사양이 다른 절에 반복)는 검수자가 원문으로 확인했을 때만 인정하고 `note` 에 `alt_page: <문서> p<쪽>` 을 남긴다. 확인하지 못하면 인정하지 않는다. 같은 대체 페이지가 반복 인정되면 §7 의 변경 절차로 gold 에 추가를 제안한다.
 - **인용이 답변과 연결되는가**: 인용 페이지가 맞아도 그 페이지에 답변의 핵심 값이 없으면 3 단계에서 "인용되지 않은 것"으로 본다.
 - 거부 응답과 무근거 문항은 Evidence Accuracy 분모에서 자동 제외된다 (`metrics.py`).
@@ -129,7 +147,7 @@ Runner 응답은 `evidence` 앞 5개만 채점되고 `pdf_page` 는 PDF 파일 �
 
 ## 6. 복합 질문 보조 지표
 
-공식 Hit@5 는 변경하지 않는다. 복합 질문(gold 페이지 2개 이상)에 대해 보고서에서 아래를 **별도 표**로 낸다.
+`metrics.py` 의 Hit@5 정의(내부 핵심 지표, OR 판정)는 변경하지 않는다. 복합 질문(gold 페이지 2개 이상)에 대해 보고서에서 아래를 **별도 표**로 낸다.
 
 | 보조 지표 | 정의 |
 |---|---|
@@ -168,4 +186,4 @@ Runner 응답은 `evidence` 앞 5개만 채점되고 `pdf_page` 는 PDF 파일 �
 - §3.1 의 0.5 상한·AND 판정은 **A 제안**이다. B·C 가 동의하기 전에는 확정으로 보지 않는다 (확정 시 `docs/DECISIONS.md` 기록).
 - `Grade` 에는 보조 기록용 필드가 없어 `note` 문자열(`err=`, `alt_page:` 등)에 담는다. 집계를 자동화하려면 schema-change 가 필요하며 지금은 하지 않는다.
 - 팀 평가셋에 모델명 없음·범위 밖 모델 문항이 없어 §4 의 해당 줄들은 아직 측정되지 않는다 (평가셋 확장 작업의 범위). 혼합 질문 정책은 §4 와 같이 합의 전이다.
-- §1.1 의 순위 지표 용어(Abstention Accuracy·False Answer Rate)와 `metrics.py` 지표의 대응은 공지 원문 확인 전이다.
+- §1.1 의 11/22 19:11 공지 내용은 B 의 전달에 근거하며 원문은 확인 전이다. 리더보드 정렬 기준의 뒤 항목(Abstention Accuracy·False Answer Rate)이 이 공지에도 남아 있는지, `metrics.py` 지표와의 대응, Composite 의 56점·24점 환산, Answer·Evidence Accuracy 의 대회 측 정의는 모두 NOT VERIFIED 다.

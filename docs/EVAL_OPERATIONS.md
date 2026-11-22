@@ -62,7 +62,7 @@
 
 - 평가 실행: `make run CONFIG=... EVAL=eval/dev_team.jsonl` → `make score RUN=runs/<id>` (CONTRIBUTING §6). 실행 전에 `docs/DATA_HANDOFF.md` 의 청크 SHA-256 이 같은지 확인한다.
 - 한 번 실행에 쓴 설정 파일은 수정하지 않는다. `runs/<id>/records.jsonl`, `grades.jsonl`, 평가셋 해시를 함께 보관한다.
-- 지표는 `metrics.py` 의 공식 정의만 쓴다. 보조 지표는 보고서에서 따로 표기한다 (`docs/EVALUATION_GUIDE.md` §1).
+- 지표는 `metrics.py` 의 정의(내부 핵심 지표)만 쓴다. 보조 지표는 보고서에서 따로 표기한다 (`docs/EVALUATION_GUIDE.md` §1). 내부 핵심 지표는 대회 공식 점수(일별·Final Composite)와 같지 않으므로 보고서에서 섞어 쓰지 않는다 (`docs/EVALUATION_GUIDE.md` §1.1).
 
 ### 7.1 공식 모델 고정이 평가 실행 조건에 주는 영향 (PR #33 이 전한 11/22 운영 공지 기준, 공지 원문은 A 가 직접 확인하지 못함)
 - 공식 평가 경로의 생성 LLM 은 `gpt-6-luna`, Embedding 은 `text-embedding-3-small` 만이며, 질문 처리 중 추가 LLM 호출(리라이트·LLM 리랭킹 등)도 `gpt-6-luna` 다. **팀 평가셋 실행(`make run`)도 같은 설정으로 해야** 공식 경로와 같은 조건의 결과다.

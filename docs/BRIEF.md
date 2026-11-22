@@ -104,7 +104,9 @@
 | 협업·재현성 | 5 | GitHub 기여, 실험 기록, 팀원 재실행, 시연 |
 
 - **Answer Accuracy가 0.40 미만이면 효율성 15점이 0점**이다. 지연·비용 최적화보다 정확도를 먼저 0.40 위로 올린다. ⚠ 리포트에 이 경고가 아직 없다.
-- 공식 순위: Answer Accuracy → Evidence Accuracy → P95 Latency(낮을수록) → Abstention Accuracy(근거 없음 대응 정확도) → False Answer Rate(근거 없이 답한 비율, 낮을수록). Hit@5는 내부 검색 진단에 쓰고, 토큰·비용은 참고 지표로 별도 보고한다.
+- **최종 순위(공식 점수, 100점)**: 11/23~11/29 일별 확정 Composite 평균 56 + 11/30 Final Composite 24 + 발표·질의응답 20. 일별·Final Composite = `100 × (0.70 × Answer Accuracy + 0.30 × Evidence Accuracy)`. Hit@5·P95·토큰·비용은 Composite 에 직접 반영되지 않는다 (11/22 19:11 공지, B 전달 기준 — 원문은 저장소에 없고 A 가 직접 확인하지 못함, `docs/EVALUATION_GUIDE.md` §1.1).
+- **운영 리더보드 정렬 기준**(최종 점수 계산식이 아님): Answer Accuracy → Evidence Accuracy → P95 Latency(낮을수록) → …. 뒤의 Abstention Accuracy(근거 없음 대응 정확도) → False Answer Rate(근거 없이 답한 비율, 낮을수록)는 이전 공지 요약(PR #33)의 내용이며 19:11 공지에도 남아 있는지는 미확인이다.
+- Hit@5는 내부 검색 진단에 쓰고, 토큰·비용은 참고 지표로 별도 보고한다.
 - 비공개 평가 문항 구성: 기능·사양 25, 사용법·설정·오류 25, 유사 제품 구분 20, 복합 조건·예외 20, 근거 없음 10 → `Category` 비율과 같다. 팀 평가셋도 이 비율을 따른다.
 
 ## 10. 확인 필요
