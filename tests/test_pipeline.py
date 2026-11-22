@@ -119,9 +119,13 @@ def test_out_of_scope_only_refuses_before_search():
 
 
 def test_mixed_models_search_only_targets():
-    pipe, retriever, _ = _pipe()
-    pipe.answer(f"{IN_SCOPE}와 {OUT_OF_SCOPE}의 소비 전력", Deadline(5))
+    """혼합 질문: 검색·프롬프트의 '질문의 모델'·결과 detected_models 에 범위 밖 모델이 들어가지 않는다.
+    (답변 정책은 팀 합의 대기 — docs/API.md 모델 코드 처리)"""
+    pipe, retriever, backend = _pipe()
+    res = pipe.answer(f"{IN_SCOPE}와 {OUT_OF_SCOPE}의 소비 전력", Deadline(5))
     assert retriever.calls[0][1] == [IN_SCOPE]
+    assert f"질문의 모델: {IN_SCOPE}." in backend.calls[0]
+    assert res.detected_models == [IN_SCOPE]
 
 
 def test_no_model_searches_without_filter():
