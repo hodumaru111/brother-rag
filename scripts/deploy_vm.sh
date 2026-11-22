@@ -26,7 +26,7 @@ scp -i "$KEY" -q "$TMP/brag.bundle" "$HOST:/tmp/brag.bundle"
 
 "${SSH[@]}" "$HOST" "set -e
 cd /opt/brag
-git fetch -q /tmp/brag.bundle '$FULL_REF:refs/remotes/bundle/deploy'
+git fetch -q /tmp/brag.bundle '+$FULL_REF:refs/remotes/bundle/deploy'
 git checkout -q -B main '$SHA'
 EXTRAS=\$(sed -n 's/^BRAG_EXTRAS=//p' /etc/brag/brag.conf | tail -1)
 EXTRAS=\${EXTRAS:-api,generate}
