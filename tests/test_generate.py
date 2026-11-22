@@ -14,7 +14,7 @@ from brag.generate.generator import (
     strip_citation_marks,
 )
 from brag.generate.llm import FakeBackend, LLMClient, LLMError, cost_usd
-from brag.generate.prompt import NO_MODEL_LABEL, build_prompt, load_template
+from brag.generate.prompt import DOCUMENT_TAG_NOTE, NO_MODEL_LABEL, build_prompt, load_template
 from brag.runtime import Deadline
 from brag.schemas import Chunk, Status
 
@@ -65,6 +65,19 @@ class Http503(Exception):
 
 
 # ───────────── LLMClient ─────────────
+def test_cost_uses_configured_model_when_api_returns_dated_name():
+    class DatedBackend(FakeBackend):
+        def complete(self, **kw):
+            comp = super().complete(**kw)
+            comp.model = f"{comp.model}-2026-01-01"  # API 가 세부 버전명을 돌려주는 경우
+            return comp
+
+    client = LLMClient(_cfg(**{MODEL: {"input": 1.0, "output": 2.0}}), backend=DatedBackend(["ok"]))
+    _, calls = client.complete("질문", Deadline(5))
+    assert calls[0].model == f"{MODEL}-2026-01-01"  # 기록은 실제 응답 모델명
+    assert calls[0].cost_usd > 0  # 단가는 설정 모델명으로 찾음
+
+
 def test_success_records_tokens_and_cost():
     client, _ = _client(["답 [1]"], **{MODEL: {"input": 1.0, "output": 2.0}})
     text, calls = client.complete("질문", Deadline(5))
@@ -129,10 +142,19 @@ def test_cost_without_price_is_zero():
 def test_sdk_internal_retries_disabled(monkeypatch, provider, env):
     """재시도는 call_with_retry 한 곳에서만 — SDK 자체 재시도가 켜져 있으면 기록이 어긋난다."""
     monkeypatch.setenv(env, "test-key-not-real")
-    cfg = _cfg()
+    cfg = _cfg(**{MODEL: {"input": 1.0, "output": 2.0}})
     cfg["generation"]["provider"] = provider
     client = LLMClient(cfg)
     assert client.backend._client.max_retries == 0
+
+
+def test_real_provider_requires_price(monkeypatch):
+    """단가가 없으면 비용 0 이 '무료'와 구분되지 않으므로 실제 호출은 시작하지 않는다."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key-not-real")
+    cfg = _cfg()  # pricing.models 비어 있음
+    cfg["generation"]["provider"] = "openai"
+    with pytest.raises(ValueError, match="단가"):
+        LLMClient(cfg)
 
 
 # ───────────── 프롬프트 ─────────────
@@ -144,6 +166,14 @@ def test_prompt_v1_filled():
     assert "[2] 전원\n" in p
     assert p.rstrip().endswith(Q)
     assert INSUFFICIENT_TOKEN in load_template("v1")
+
+
+def test_prompt_marks_document_level_tags():
+    """v0 문서 단위 태깅은 모델별 내용 보증이 아님을 프롬프트에 표시 (#22 리뷰 3)."""
+    doc_tagged = CHUNKS[0].model_copy(update={"model_tag_source": "document"})
+    p = build_prompt("v1", Q, ["MFC-L2805DW"], [doc_tagged, CHUNKS[1]])
+    assert f"[적용 모델] MFC-L2805DW {DOCUMENT_TAG_NOTE}\n" in p
+    assert p.count(DOCUMENT_TAG_NOTE) == 1  # section 태깅 청크에는 붙지 않음
 
 
 def test_prompt_without_model():
@@ -179,10 +209,43 @@ def test_no_chunks_refuses_without_llm():
     assert backend.calls == [] and res.llm_calls == []
 
 
-@pytest.mark.parametrize("reply", [INSUFFICIENT_TOKEN, f"**{INSUFFICIENT_TOKEN}**\n", "  "])
+@pytest.mark.parametrize(
+    "reply",
+    [
+        INSUFFICIENT_TOKEN,
+        f"**{INSUFFICIENT_TOKEN}**\n",
+        f"`{INSUFFICIENT_TOKEN}`.",
+        f" \n{INSUFFICIENT_TOKEN}\n",
+    ],
+)
 def test_insufficient_reply(reply):
     res, _ = _gen([reply])
     assert res.status == Status.INSUFFICIENT_EVIDENCE and res.llm_calls
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        f"{INSUFFICIENT_TOKEN}\n피크 소비 전력은 약 920 W입니다 [1].",  # 토큰 + 실제 답변
+        f"{INSUFFICIENT_TOKEN}\n다만 일반적으로는 900 W 정도입니다.",
+        f"피크 소비 전력은 약 920 W입니다 [1]. {INSUFFICIENT_TOKEN}",
+        "",
+        "  \n ",
+    ],
+)
+def test_mixed_or_empty_reply_is_format_error(reply):
+    """거부 토큰 단독이 아니면 정상 거부로 세지 않는다 (잘못된 거부가 false_refusal 로 잡히지 않게, #22 리뷰 1)."""
+    res, _ = _gen([reply])
+    assert res.status == Status.GENERATION_ERROR and res.error_stage == "format"
+    assert res.answer == "" and res.citations == []
+
+
+@pytest.mark.parametrize("reply", ["A는 920 W [1]. B는 50 W [99].", "A [1, 3]. B [2]."])
+def test_any_invalid_citation_number_is_error(reply):
+    """넣지 않은 근거 번호가 하나라도 있으면 그 답변을 내보내지 않는다 (#22 리뷰 2)."""
+    res, _ = _gen([reply])  # 근거 2개
+    assert res.status == Status.GENERATION_ERROR and res.error_stage == "citation"
+    assert "근거 2개" in res.error_message and res.citations == []
 
 
 @pytest.mark.parametrize("reply", ["근거 없이 단정한 답변입니다.", "범위 밖 근거만 [7]"])

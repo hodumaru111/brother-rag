@@ -131,7 +131,8 @@ BACKENDS: dict[str, Callable[[], Backend]] = {
 def cost_usd(
     pricing: Mapping[str, Any], model: str, input_tokens: int, output_tokens: int
 ) -> float:
-    """단가가 없는 모델은 0 (비용 미기입). 단가 기입은 configs pricing.models."""
+    """단가가 없는 모델은 0. 실제 호출(LLMClient)은 단가가 없으면 시작하지 않으므로,
+    0 은 가짜 백엔드(token_source='estimated') 기록에서만 나온다. 단가 기입은 configs pricing.models."""
     price = (pricing.get("models") or {}).get(model)
     if not price:
         return 0.0
@@ -159,6 +160,11 @@ class LLMClient:
                 )
             if provider not in BACKENDS:
                 raise ValueError(f"지원하지 않는 generation.provider: {provider}")
+            # 단가가 없으면 비용이 0 으로 기록돼 '무료 호출'과 구분되지 않는다 -> 실제 호출은 단가 필수
+            if not (self.pricing.get("models") or {}).get(self.model):
+                raise ValueError(
+                    f"configs pricing.models 에 '{self.model}' 단가(input·output, USD/1M)가 없습니다."
+                )
             backend = BACKENDS[provider]()
         self.backend = backend
 
@@ -208,7 +214,9 @@ class LLMClient:
                 purpose=purpose,
                 input_tokens=comp.input_tokens,
                 output_tokens=comp.output_tokens,
-                cost_usd=cost_usd(self.pricing, comp.model, comp.input_tokens, comp.output_tokens),
+                # 단가는 설정한 모델명으로 찾는다. API 가 돌려주는 이름(comp.model)은 날짜가 붙은
+                # 세부 버전일 수 있어(예: gpt-4o-2024-08-06) 단가표와 맞지 않는다.
+                cost_usd=cost_usd(self.pricing, self.model, comp.input_tokens, comp.output_tokens),
                 latency_ms=round((time.perf_counter() - started[n]) * 1000, 1),
                 attempt=n,
                 token_source="estimated" if isinstance(self.backend, FakeBackend) else "measured",

@@ -14,6 +14,8 @@ from brag.schemas import Chunk
 
 PROMPT_DIR = Path(__file__).parent / "prompts"
 NO_MODEL_LABEL = "질문에 모델명 없음"
+# 문서 단위 태깅(v0)은 설명서 계열 모델 전체를 붙인 것이라, 그 페이지 내용이 모든 모델에 맞다는 보증이 아니다
+DOCUMENT_TAG_NOTE = "(설명서 전체 기준, 모델별 차이 미확인)"
 _COMMENT = re.compile(r"<!--.*?-->\s*", re.S)
 _SPACES = re.compile(r"[ \t ]+")
 _BLANKS = re.compile(r"\n\s*\n+")
@@ -34,9 +36,10 @@ def format_context(chunks: list[Chunk]) -> str:
     blocks = []
     for i, c in enumerate(chunks, start=1):
         head = c.title if not c.section else f"{c.title} / {c.section}"
-        blocks.append(
-            f"[{i}] {head}\n[적용 모델] {', '.join(c.applicable_models)}\n{normalize_text(c.text)}"
-        )
+        models = ", ".join(c.applicable_models)
+        if c.model_tag_source == "document":
+            models = f"{models} {DOCUMENT_TAG_NOTE}"
+        blocks.append(f"[{i}] {head}\n[적용 모델] {models}\n{normalize_text(c.text)}")
     return "\n\n".join(blocks)
 
 
