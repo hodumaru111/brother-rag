@@ -4,7 +4,7 @@
 - 호출은 `brag.runtime.call_with_retry` 로 한다 — 네트워크·5xx 에 한해 1회 재시도, 같은 시간 한도 안에서.
 - SDK 자체 재시도는 끈다(max_retries=0). 재시도는 call_with_retry 한 곳에서만 일어나야 기록이 맞는다.
 - 실패한 시도를 포함해 **모든 시도를 LLMCall 로 기록**한다 (토큰·비용·지연·attempt·error).
-- 제공사·모델명·max_tokens·temperature·단가는 configs 에서 읽는다. 코드에 하드코딩하지 않는다.
+- 제공사·모델명·max_tokens·temperature·reasoning_effort·단가는 configs 에서 읽는다. 코드에 하드코딩하지 않는다.
 - API 키는 brag.settings.require 로만 읽는다.
 """
 
@@ -45,6 +45,7 @@ class Backend(Protocol):
         temperature: float | None,  # None 이면 제공사 기본값 (인자를 보내지 않음)
         seed: int | None,
         timeout_s: float,
+        reasoning_effort: str | None = None,  # None 이면 제공사 기본값 (인자를 보내지 않음)
     ) -> Completion: ...
 
 
@@ -56,8 +57,20 @@ class AnthropicBackend:
 
         self._client = anthropic.Anthropic(api_key=require("ANTHROPIC_API_KEY"), max_retries=0)
 
-    def complete(self, *, model, system, user, max_tokens, temperature, seed, timeout_s):
+    def complete(
+        self,
+        *,
+        model,
+        system,
+        user,
+        max_tokens,
+        temperature,
+        seed,
+        timeout_s,
+        reasoning_effort=None,
+    ):
         # anthropic==2.5.0 의 messages.create 에는 temperature·seed 인자가 없다 (고정 SDK 확인).
+        # reasoning_effort 는 OpenAI 전용이라 여기서는 쓰지 않는다.
         kwargs: dict[str, Any] = {
             "model": model,
             "max_tokens": max_tokens,
@@ -84,7 +97,18 @@ class OpenAIBackend:
 
         self._client = openai.OpenAI(api_key=require("OPENAI_API_KEY"), max_retries=0)
 
-    def complete(self, *, model, system, user, max_tokens, temperature, seed, timeout_s):
+    def complete(
+        self,
+        *,
+        model,
+        system,
+        user,
+        max_tokens,
+        temperature,
+        seed,
+        timeout_s,
+        reasoning_effort=None,
+    ):
         messages = [{"role": "system", "content": system}] if system else []
         messages.append({"role": "user", "content": user})
         kwargs: dict[str, Any] = {
@@ -97,6 +121,9 @@ class OpenAIBackend:
         # gpt-6-luna 등 일부 모델은 temperature 기본값(1) 외에는 400 오류 -> 설정이 null 이면 보내지 않는다
         if temperature is not None:
             kwargs["temperature"] = temperature
+        # 추론 강도 (gpt-6-luna: none·low·medium·high·xhigh, minimal 은 400). 기본값은 medium 수준으로 실측됨
+        if reasoning_effort is not None:
+            kwargs["reasoning_effort"] = reasoning_effort
         resp = self._client.chat.completions.create(**kwargs)
         usage = resp.usage
         return Completion(
@@ -114,7 +141,18 @@ class FakeBackend:
         self.replies = replies
         self.calls: list[str] = []
 
-    def complete(self, *, model, system, user, max_tokens, temperature, seed, timeout_s):
+    def complete(
+        self,
+        *,
+        model,
+        system,
+        user,
+        max_tokens,
+        temperature,
+        seed,
+        timeout_s,
+        reasoning_effort=None,
+    ):
         self.calls.append(user)
         if callable(self.replies):
             reply: str | Exception = self.replies(user)
@@ -154,6 +192,7 @@ class LLMClient:
         temp = gen.get("temperature")
         self.temperature: float | None = None if temp is None else float(temp)
         self.seed = cfg.get("seed")
+        self.reasoning_effort: str | None = gen.get("reasoning_effort")
         self.max_retries = int(cfg.get("max_retries", 1))
         self.pricing: Mapping[str, Any] = cfg.get("pricing") or {}
         if backend is None:
@@ -193,6 +232,7 @@ class LLMClient:
                 max_tokens=self.max_tokens,
                 temperature=self.temperature,
                 seed=self.seed,
+                reasoning_effort=self.reasoning_effort,
                 timeout_s=max(remaining_s, 0.001),
             )
 
