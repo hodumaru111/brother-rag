@@ -17,6 +17,9 @@ data:
 retrieval:
   stages: [vector]     # A: [vector] / B: [vector, bm25, hybrid] / C: [vector, bm25, hybrid, rerank]
   model_filter: true   # 질문에서 찾은 모델의 청크만 검색 (교차 모델 인용 방지)
+  factory: null        # 검색기 생성 함수 "모듈:함수" (예: brag.retrieve.vector:build_retriever, 역할 B).
+                       # 함수는 build_retriever(cfg) -> Retriever. null 이면 검색기 없음(retrieval_error).
+                       # rag 파이프라인을 만들 때 한 번 호출 (dummy 는 호출하지 않음)
   vector:
     embedding_model: text-embedding-3-small   # 공식 평가 필수 (운영 공지 11/22). 다른·로컬 임베딩 금지. 응답 usage.embedding_model 로도 보고
     top_k: 20
