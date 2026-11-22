@@ -64,7 +64,9 @@ class EchoPipeline:
     """질문에 따라 결정되는 결과 (문항 독립성 확인용)."""
 
     def answer(self, question: str, deadline: Deadline) -> PipelineResult:
-        return PipelineResult(answer=f"답:{len(question)}", status=Status.ANSWERED)
+        result = _answered()
+        result.answer = f"답:{len(question)}"
+        return result
 
 
 def _chunk(chunk_id: str, models=("MFC-L2805DW",), title="소비 전력", section="사양") -> Chunk:
@@ -140,7 +142,17 @@ def _check_format(r) -> dict:
     assert len(body["retrieved_chunk_ids"]) <= MAX_RETRIEVED_CHUNK_IDS
     # v2 usage (11/24 09:00 부터 Preflight 필수): 모든 응답에 있고 형식이 맞아야 한다
     u = body["usage"]
-    assert set(u) == {"model", "input_tokens", "output_tokens", "total_tokens", "embedding_model"}
+    assert set(u) == {
+        "model",
+        "input_tokens",
+        "output_tokens",
+        "total_tokens",
+        "embedding_model",
+        "cache_hit",
+    }
+    assert isinstance(u["cache_hit"], bool)
+    if u["cache_hit"]:
+        assert u["total_tokens"] == 0
     assert (u["model"], u["embedding_model"]) == (OFFICIAL_LLM, OFFICIAL_EMBEDDING)
     for k in ("input_tokens", "output_tokens", "total_tokens"):
         assert isinstance(u[k], int) and u[k] >= 0
@@ -226,6 +238,17 @@ def test_unknown_document_dropped():
 def test_no_chunk_store_means_no_evidence():
     # ChunkStore 미연결(현재 DummyPipeline 단계)에서는 근거를 만들지 않는다
     assert _evidence_for(["laser_ko:p0622:0001"], lookup=None) == []
+
+
+def test_all_invalid_citations_abstain_and_keep_usage(caplog):
+    caplog.set_level(logging.INFO, logger="brag.app")
+    result = _answered(citations=["laser_ko:p0622:0002"])
+    result.llm_calls = [_call(10, 2)]
+    body = _check_format(_client(FixedPipeline(result)).post("/agent/invoke", json={"question": Q}))
+    assert body["abstained"] and body["evidence"] == [] and body["retrieved_chunk_ids"]
+    assert body["answer"] != result.answer and body["usage"]["total_tokens"] == 12
+    event = _events(caplog)[-1]
+    assert (event["status"], event["error_stage"]) == ("generation_error", "citation")
 
 
 # ───────────── 거부·오류·타임아웃: 항상 200 + 거부 형식 ─────────────
@@ -347,7 +370,8 @@ def test_no_redirect_on_trailing_slash():
 
 # ───────────── 크기·독립성 ─────────────
 def test_response_size_capped():
-    res = PipelineResult(answer="가" * 100_000, status=Status.ANSWERED)
+    res = _answered()
+    res.answer = "가" * 100_000
     r = _client(FixedPipeline(res)).post("/agent/invoke", json={"question": Q})
     body = _check_format(r)
     assert body["answer"].startswith("가")
@@ -399,6 +423,7 @@ def test_usage_sums_measured_tokens_including_retry():
         "output_tokens": 255,
         "total_tokens": 1485,
         "embedding_model": OFFICIAL_EMBEDDING,
+        "cache_hit": False,
     }
 
 
@@ -432,6 +457,15 @@ def test_usage_present_on_server_error_and_refusal():
     )
 
 
+def test_missing_provider_usage_is_not_reported_as_zero(caplog):
+    caplog.set_level(logging.INFO, logger="brag.app")
+    result = PipelineResult(status=Status.GENERATION_ERROR, error_stage="usage")
+    result.llm_calls = [_call(0, 0, error="missing usage")]
+    response = _client(FixedPipeline(result)).post("/agent/invoke", json={"question": Q})
+    assert response.status_code == 502 and not response.content
+    assert _events(caplog)[-1]["usage_complete"] is False
+
+
 def test_base_config_reports_official_models():
     """Preflight 는 보고된 모델이 공식 모델과 다르면 FAIL (11/23 09:00~)."""
     from brag.app.convert import reported_models
@@ -455,9 +489,9 @@ def test_response_without_usage_is_never_sent(monkeypatch):
     real = server_mod.build_usage
     seen = []
 
-    def first_call_missing(calls, models):  # 정상 경로에서 usage 를 빠뜨린 상황을 흉내
+    def first_call_missing(calls, models, cache_hit=False):
         seen.append(1)
-        return None if len(seen) == 1 else real(calls, models)
+        return None if len(seen) == 1 else real(calls, models, cache_hit)
 
     monkeypatch.setattr(server_mod, "build_usage", first_call_missing)
     body = _check_format(

@@ -1,10 +1,10 @@
 # 질의응답 API 계약 (주최측 Runner 호출용)
 
-주최측 Runner가 팀의 Agent 서버를 직접 호출해 채점한다. 이 문서는 11/20의 v1 계약과 11/22 공식 모델 공지의 `usage` 반환 요구를 함께 정리한다.
+주최측 Runner가 팀 API를 호출한다. 2026-11-22 22:16 KST 개정판을 기준으로 한다. [Team Agent API v2](https://unawarely-lubricatory-lanita.ngrok-free.dev/#/announcements/621)
 
 - 소유: C (구현·배포). 규격이 바뀌면 공지의 새 버전 번호를 확인하고 이 문서를 먼저 고친다. 공지와 어긋나면 **공지가 우선**한다.
 - API 전용 모델·변환 코드는 `src/brag/app/` 안에 둔다. `src/brag/schemas.py` 는 고치지 않는다.
-- `usage` 반환은 #35에서 `main`에 반영했다. 아래 예시는 11/22 공식 모델 공지와 현재 구현을 기준으로 한다. 제출 전 별도 v2 상세 공지와 Portal을 확인한다.
+- 제출 전 유효한 Preflight PASS와 제출 시점의 main SHA를 확인한다. [제출 전 체크리스트](https://unawarely-lubricatory-lanita.ngrok-free.dev/#/announcements/699)
 
 ## 엔드포인트
 제출하는 주소는 기본 주소(`scheme://host:port`, 경로 없음)다. Runner가 뒤에 경로를 붙여 호출한다.
@@ -14,7 +14,7 @@
 | 상태 확인 | `GET {기본주소}/health` |
 | 질문 호출 | `POST {기본주소}/agent/invoke` |
 
-- **인증 없음.** Runner는 API Key·토큰을 보내지 않는다. 인증·헤더 토큰·호출 한도로 막으면 호출이 실패하므로 만들지 않는다.
+- 팀 서버는 Portal의 기본값인 **인증 없음**으로 운영한다. v2에서 Bearer는 선택 사항이다. 선택하려면 서버가 `/agent/invoke`에서 토큰을 검증하도록 먼저 구현해야 한다. `/health`는 항상 인증 없이 호출한다. 인증 방식이나 키를 변경하면 Preflight를 다시 받는다.
 - 리다이렉트 금지 (다른 주소로의 리다이렉트는 형식 오류).
 
 ### `GET /health`
@@ -61,7 +61,7 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 ### 형식 오류 (해당 문항 0점)
 200이 아닌 응답(4xx 포함), JSON이 아닌 응답, `answer` 누락·빈 값, `evidence` 누락 또는 비배열, `document_id` 가 문자열이 아님, `pdf_page` 가 정수·null이 아님, 64KB 초과, 다른 주소로의 리다이렉트.
 
-**결론: `/agent/invoke` 는 어떤 경우에도 HTTP 200 + 위 형식으로 응답한다.** 요청 본문이 비정상이어도 422를 내지 말고 `abstained: true` 응답으로 돌려준다 (어차피 0점이지만 형식 오류와 같은 점수이므로 서버 안정성을 우선한다).
+답변·정상 거부는 HTTP 200이다. 생성 SDK가 응답을 반환했지만 필수 토큰 수가 빠진 경우에는 실측 0을 주장할 수 없어 HTTP 502를 반환한다. Runner는 남은 60초 안에서 한 번 재시도할 수 있다. 이는 v2의 실측 요구를 지키기 위한 팀 구현 결정이다. 비정상 요청 본문은 기존대로 200과 거부 형식으로 처리한다.
 
 ## 내부 모델 ↔ 응답 변환 (`src/brag/app/` 에서 수행)
 내부 스키마(`PipelineResult`, `Chunk`)는 그대로 두고 응답 직전에 변환한다.
@@ -81,7 +81,7 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 |---|---|
 | `answer` | `PipelineResult.answer`. 비어 있으면 거부 안내 문장으로 채움 |
 | `evidence` | 답변에 인용한 청크(`citations`) 중 **① 최종 단계 hits 에 있고 ② `ChunkStore` 에 실재하며 ③ 질문 모델(있으면)에 적용되는 것만** `document_id`·`pdf_page`(=`page_start`)·`title`·`section`·`url` 로 변환. chunk_id 문자열에서 페이지를 추측하지 않는다 (ChunkStore 미연결이면 `[]`). 중복(문서+페이지) 제거, 최대 5개. 버린 인용 수는 서버 로그에 남김 |
-| `abstained` | 정상 거부(`insufficient_evidence`)일 때 true |
+| `abstained` | 정상 거부·실행 오류 또는 최종 인용 검증에 실패한 응답은 true. 검증된 인용이 있는 답변은 false |
 | `usage` | 모델명은 `generation.model`과 `retrieval.vector.embedding_model` 설정값에서 읽는다. 토큰 집계는 아래 §공식 모델·Token Usage의 현재 구현을 따른다. |
 | `retrieved_chunk_ids` | **최종 검색 단계**(`FINAL_STAGE_ORDER` 기준 마지막 단계, 구성에 따라 vector / hybrid / rerank)의 hits 를 순위대로, 최대 20개. 응답용 표기는 `{응답 document_id}#p{page}#{seq}` 로 변환. Vector·BM25·Hybrid·Re-ranking 각 단계 후보는 응답에 넣지 않고 `PipelineResult.retrieval` 에 단계별로 보존(내부 실험 로그). **거부할 때도** 검색이 실행됐으면 최종 단계 hits 를 그대로 담는다(진단용, `evidence` 는 `[]`). 검색 전에 거부(범위 밖 모델만)했거나 검색 자체가 실패했으면 `[]` |
 
@@ -167,8 +167,8 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 
 - `POST /agent/invoke`는 정상·거부·오류 응답에 `usage`를 반환한다. 리라이트·재시도를 포함해 SDK가 반환한 실측 LLM 토큰(`token_source="measured"`)을 합산한다. 캐시 적중과 추정 토큰은 제외하고, 임베딩 토큰은 현재 합산하지 않는다.
 - LLM 미호출 응답은 토큰을 0으로 반환한다. 호출 중 타임아웃이나 예외로 사용량을 받지 못하면 확인된 토큰만 반환하고 서버 로그의 `usage_complete=false`로 구분한다. 0이더라도 실제 사용량을 확인하지 못한 경우가 있다.
-- 위 응답 예시는 11/22 공식 모델 공지의 형식을 따른다. 미호출 거부·오류의 값, 재시도와 임베딩 토큰의 합산 범위, 사용량을 받지 못한 호출의 보고 방법은 별도 API v2 상세 공지로 다시 확인한다.
-- **공식 순위:** Answer Accuracy → Evidence Accuracy → P95 Latency → Abstention Accuracy → False Answer Rate. Hit@5는 내부 검색 진단 지표이며, 토큰·비용은 참고 지표다.
+- v2 §12–14에 따라 이번 요청에서 발생한 생성형 호출만 합산한다. 임베딩은 모델 ID만 보고한다. `usage.cache_hit`는 실제 생성형 호출 없이 캐시로 답한 경우에만 true다. 사용량을 돌려받지 못한 실패는 완전한 비용 측정에서 제외된 사실과 건수를 별도로 밝힌다.
+- 운영 리더보드는 Answer Accuracy → Evidence Accuracy → P95 Latency → Abstention Accuracy → False Answer Rate 순으로 정렬한다. 일별·Final Composite는 `100 × (0.70 × Answer Accuracy + 0.30 × Evidence Accuracy)`다. 토큰·비용은 참고 지표다. [평가·순위 공지](https://unawarely-lubricatory-lanita.ngrok-free.dev/#/announcements/698)
 
 **확인 필요 (운영진 Q&A 후보)**
 1. 발제문 "생성 모델 2개 이상 비교"와 이 공지(다른 생성 모델 금지)의 관계 — 공식 평가 밖 보고서용 실험에서는 다른 모델 비교가 허용되는지.
@@ -177,7 +177,7 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 ## 배포·운영 규칙
 - **주소**: 사설 IP(교실 Wi-Fi `KANT_16F`, 방화벽에서 포트 인바운드 허용) 또는 `https://` 공개 주소·터널(ngrok, Cloudflare Tunnel 등). `localhost`·`127.0.0.1`·`0.0.0.0`·`file://`·VPN 안쪽 주소는 불가. 서버를 `0.0.0.0` 에 바인딩하는 것은 가능하다 (`uvicorn ... --host 0.0.0.0 --port 8001`). 22·3389·5432·3306 등 관리용 포트는 쓰지 않는다. 외부 주소는 https 필수.
 - **고정 버전만 배포**: 제출한 40자리 커밋 SHA(팀 저장소 main 에 push 된 커밋)와 실행 중인 서버 코드·인덱스가 같아야 하고, 평가가 끝날 때까지 바꾸지 않는다. 배포한 SHA·config 를 `docs/DECISIONS.md` 에 기록하고, `/health` 에 `git_sha`·`config_name` 을 함께 담아 확인한다 (선택 필드).
-- **서버 유지**: 제출 후 결과가 Portal에 "성공/실패"로 나올 때까지 서버·터널·PC 를 끄지 않는다 (절전 주의). Final 은 12:30 까지.
+- **서버 유지**: 정규·Final 모두 접수된 평가 결과가 Portal에 표시될 때까지 엔드포인트를 유지한다. 접수 마감 후에도 대기 중인 평가는 계속된다.
 - **Secret 금지**: LLM API 키는 서버 환경 변수로만 둔다. 저장소·응답·로그·제출 메모·주소(쿼리 문자열 포함)에 넣지 않는다.
 - **자료 보호**: PDF·청크·색인은 서버 안에만 두고 내려받을 수 있는 경로를 만들지 않는다. 응답에는 인용 위치만 넣는다. 외부 서버에 자료를 올리기 전 수업 정책·이용 조건을 확인한다 (BRIEF §8).
 - **Runner 요청 기록**: Runner가 보내는 질문은 비공개 평가 문항이다.
@@ -186,10 +186,10 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
   - 성능 기록은 `request_id`·status·지연·토큰·비용 등 스키마 필드만 남긴다. 서버 로그에도 질문 원문은 남기지 않는다.
 
 ## 제출 절차
-- 공식 제출은 2026-11-23(월)~11-29(일) 매일 09:00~22:00 (KST), 팀당 하루 최대 2회. Final 은 2026-11-30 09:00 까지 최종 Endpoint + main 커밋 SHA 를 제출한다.
+- 정규 제출은 11/23~29 매일 09:00 이상 22:00 미만(KST), 하루 최대 2회다. 11/23은 첫 공식 제출의 확정 점수만, 11/24~29는 당일 최고 확정 점수를 반영한다. Final은 11/30 09:00 이상 12:00 미만 1회이며 제출 즉시 해당 main SHA가 고정된다.
 - Portal 입력값: Team Agent Endpoint, Git Commit SHA(40자리), 제출 메모(선택, 200자 이내, secret 금지).
-- 사전 확인(주소 규칙 → `/health` → 공개 질문 1개 형식 확인 → 커밋 SHA)을 통과하면 1회 차감되고, 이후 팀 쪽 원인 실패는 복구되지 않는다.
-- 리더보드 대표 기록은 **가장 최근에 성공한 제출**이다 (최고 점수 아님). 바뀐 버전은 공개 DEV 질문으로 충분히 확인한 뒤 제출한다.
+- Preflight는 횟수를 차감하지 않는다. PASS 후 공식 Submission을 생성하면 1회 차감되며, 이후 팀 원인 실패는 원칙적으로 복구되지 않는다.
+- 운영 리더보드는 해당 세트에서 가장 최근 FINALIZED된 정상 공식 제출을 표시한다. 최종 성적은 7일 일별 평균 56점, Final 24점, 발표·질의응답 20점으로 합산한다.
 
 ## 제출 전 체크리스트
 - [ ] `GET /health` → 200, `{"status": "ok"}` (10초 이내)

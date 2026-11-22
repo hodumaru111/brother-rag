@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from brag.generate.llm import LLMClient, LLMError
+from brag.generate.llm import LLMClient, LLMError, MissingTokenUsageError
 from brag.generate.prompt import build_prompt
 from brag.runtime import Deadline
 from brag.schemas import Chunk, LLMCall, Status
@@ -94,7 +94,7 @@ def generate_answer(
         return GenerationResult(
             status=Status.TIMEOUT if e.is_timeout else Status.GENERATION_ERROR,
             llm_calls=e.calls,
-            error_stage="generate",
+            error_stage="usage" if isinstance(e.cause, MissingTokenUsageError) else "generate",
             error_message=str(e),
         )
 

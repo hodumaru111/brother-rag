@@ -98,6 +98,32 @@ def _pipe(replies=("MFC-L2805DW의 피크 소비 전력은 약 920 W입니다 [1
 Q = f"{IN_SCOPE}의 피크 소비 전력은 얼마입니까?"
 
 
+def test_cache_reuses_only_exact_question_and_keeps_evidence():
+    cfg = _cfg(optimization={"cache": {"enabled": True}})
+    pipe, retriever, backend = _pipe(cfg=cfg, replies=["첫 답 [1].", "다른 답 [2]."])
+    client = TestClient(create_app(cfg, pipeline=pipe, git_sha="test"))
+    first, hit, different = [
+        client.post("/agent/invoke", json={"question": q, "request_id": str(i)}).json()
+        for i, q in enumerate([Q, Q, Q + " 추가 조건"])
+    ]
+    assert [r["usage"]["cache_hit"] for r in (first, hit, different)] == [False, True, False]
+    assert hit["answer"] == first["answer"] and hit["evidence"] == first["evidence"]
+    assert hit["retrieved_chunk_ids"] == first["retrieved_chunk_ids"]
+    assert hit["usage"]["total_tokens"] == 0 and len(retriever.calls) == len(backend.calls) == 2
+    assert different["answer"] != first["answer"]
+
+
+def test_cache_does_not_reuse_generation_failure_or_return_mutable_state():
+    cfg = _cfg(optimization={"cache": {"enabled": True}})
+    pipe, _, backend = _pipe(cfg=cfg, replies=["인용 누락", "근거 [1]."])
+    failed, success, hit = [pipe.answer(Q, Deadline(5)) for _ in range(3)]
+    assert failed.status == Status.GENERATION_ERROR and failed.cache_hit is False
+    assert success.cache_hit is False and success.llm_calls and hit.cache_hit is True
+    assert hit.llm_calls == [] and len(backend.calls) == 2
+    hit.citations.clear()
+    assert pipe.answer(Q, Deadline(5)).citations == success.citations
+
+
 # ───────────── 정상 흐름 ─────────────
 def test_answered_end_to_end():
     pipe, retriever, backend = _pipe()
