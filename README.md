@@ -30,7 +30,7 @@ pip install -e ".[dev,retrieve,generate,api,app]" # C 생성·API·운영 (파�
 ```
 pip 밖에서 필요한 도구: Python 3.12(3.14 가능), Git, (선택) make, (PM) GitHub CLI `gh`.
 
-**설치 검증 현황** — CI는 `.[dev,api]` 를 설치해 기본 검사와 Runner API 형식 테스트를 돌린다. 역할별·전체 설치와 실제 실행은 각자 확인한 결과를 이 표에 갱신한다.
+**설치 검증 현황** — CI는 `.[dev,api,generate]` 를 설치해 기본 검사, Runner API 형식 테스트, 생성 모듈 테스트(가짜 LLM, 네트워크 호출 없음)를 돌린다. 역할별·전체 설치와 실제 실행은 각자 확인한 결과를 이 표에 갱신한다.
 
 | 그룹 | 검증 범위 | 결과 | 확인 |
 |---|---|---|---|
@@ -38,7 +38,8 @@ pip 밖에서 필요한 도구: Python 3.12(3.14 가능), Git, (선택) make, (P
 | `ingest` (A) | 설치 + PDF 읽기 | ⬜ 미확인 (A가 3.14에서 확인 예정) | |
 | `retrieve` (B) | 고정 의존성 4개 설치·`pip check`·import·작은 BM25/FAISS 예제 | ✅ Windows·3.14.6 (최소 동작). `-e .[retrieve]`·`requirements.txt` 명령, 실제 PDF·임베딩 모델, Linux는 미확인 | B, 2026-11-20 |
 | `api` (C) | 설치 + 서버 기동 + `/health`·`/agent/invoke` 호출 (dummy 파이프라인, **응답 형식만** — ChunkStore·검색 미연결이라 답변·근거 정확도는 미검증) | ✅ Windows·3.14.6 로컬, ✅ CI(3.12) 테스트 | C, 2026-11-20 |
-| `generate`·`app` (C) | 설치 + LLM 호출 | ⬜ 미확인 | |
+| `generate` (C) | 설치 + SDK 클라이언트 생성(재시도 off) + 가짜 LLM 생성 테스트. **실제 LLM 호출은 제공사·모델 확정 후** | ✅ Windows·3.14.6 로컬 (실제 호출 ⬜) | C, 2026-11-20 |
+| `app` (C) | 설치 + Streamlit 시연 | ⬜ 미확인 | |
 | `all` | `pip install -r requirements.txt` 전체 | ⬜ 미확인 | |
 
 최종 재현 Python 버전(3.12 유지 또는 3.14 통일)은 이 표가 채워진 뒤, 늦어도 코드 프리즈 전에 정한다 (`docs/DECISIONS.md`).
