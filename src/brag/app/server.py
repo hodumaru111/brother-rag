@@ -10,8 +10,8 @@
 - 실행 기록: 이 경로는 RunRecord 를 만들거나 저장하지 않는다 (RunRecord 는 평가 러너 run.py 전용).
   Runner 질문은 비공개 평가 문항이므로, 호출마다 로그 한 줄(JSON)로 request_id·내부 status·
   error_stage·지연·개수만 남기고 질문 원문·답변·청크 본문은 남기지 않는다.
-- 현재 상태: 파이프라인은 설정(pipeline.name)대로 만들고, ChunkStore(lookup)는 아직 연결하지 않았다.
-  따라서 evidence 는 항상 [] 이며, 이 서버로 확인하는 것은 응답 형식이지 답변·근거 정확도가 아니다.
+- 근거(evidence): 파이프라인이 RagPipeline 이면 그 ChunkStore 로 인용 청크를 찾는다.
+  dummy 파이프라인은 ChunkStore 가 없어 evidence 가 항상 [] 이다 (응답 형식 점검용).
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ from starlette.concurrency import run_in_threadpool
 from brag.app.contract import HealthResponse, InvokeRequest, InvokeResponse
 from brag.app.convert import ChunkLookup, abstain_response, to_json_bytes, to_response
 from brag.config import load_config
-from brag.pipeline import Pipeline, answer_with_timeout, build_pipeline
+from brag.pipeline import Pipeline, RagPipeline, answer_with_timeout, build_pipeline
 from brag.run import git_sha as current_git_sha
 
 log = logging.getLogger("brag.app")
@@ -56,6 +56,8 @@ def create_app(
     api_cfg = cfg["api"]
     timeout_s = float(api_cfg["server_timeout_s"])
     pipe = pipeline if pipeline is not None else build_pipeline(cfg)
+    if lookup is None and isinstance(pipe, RagPipeline):
+        lookup = pipe.store.get
     sha = git_sha if git_sha is not None else current_git_sha()
     config_name = cfg.get("name")
 

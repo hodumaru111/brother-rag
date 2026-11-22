@@ -4,7 +4,7 @@
   내부 기록(RunRecord.status)은 원래 값을 유지한다 — 변환은 기록이 끝난 뒤 이 모듈에서만 한다.
 - 청크 본문은 응답에 넣지 않는다. 위치(문서·PDF 페이지)와 제목·절·URL 만 쓴다.
 - 근거(evidence)는 최종 검색 hits·ChunkStore·질문 모델로 검증된 인용만 쓴다 (valid_citation_chunks).
-  ChunkStore 가 연결되기 전(현재 DummyPipeline 단계)에는 근거가 항상 [] 이다.
+  ChunkStore 가 없는 파이프라인(DummyPipeline)에서는 근거가 항상 [] 이다.
 """
 
 from __future__ import annotations

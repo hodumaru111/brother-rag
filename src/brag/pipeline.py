@@ -6,14 +6,21 @@
 
 from __future__ import annotations
 
+import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
+from pathlib import Path
 from typing import Any, Protocol
 
-from brag.models import in_scope_codes
+from brag.generate.generator import generate_answer
+from brag.generate.llm import MAX_ERROR_CHARS, LLMClient
+from brag.generate.prompt import load_template
+from brag.generate.store import ChunkStore
+from brag.models import extract_models, in_scope_codes
+from brag.retrieve.base import Retriever
 from brag.runtime import Deadline
-from brag.schemas import PipelineResult, Status
+from brag.schemas import FINAL_STAGE_ORDER, Chunk, PipelineResult, Stage, Status
 
 
 class Pipeline(Protocol):
@@ -32,22 +39,132 @@ class DummyPipeline:
         )
 
 
+def final_stage(stages: list[str]) -> Stage:
+    """설정한 검색 단계 중 마지막 단계 (FINAL_STAGE_ORDER 기준). 응답 retrieved_chunk_ids 의 출처."""
+    configured = {Stage(s) for s in stages}
+    for s in FINAL_STAGE_ORDER:
+        if s in configured:
+            return s
+    raise ValueError(f"retrieval.stages 에 검색 단계가 없습니다: {stages}")
+
+
+def manifest_pages(path: str | Path) -> dict[str, int]:
+    """data/manifest.json -> {내부 document_id: PDF 총 페이지 수}."""
+    docs = json.loads(Path(path).read_text(encoding="utf-8"))["documents"]
+    return {d["document_id"]: int(d["pages"]) for d in docs}
+
+
 class RagPipeline:
-    """구현 순서 (각 단계 결과는 PipelineResult 필드에 기록):
-    1. detected_models = in_scope_codes(question)      # 모델 코드 정규화 (공통)
-    2. (선택) 쿼리 리라이트 -> rewritten_query           # 역할 B
-    3. 캐시 조회 -> cache_hit                           # 역할 B
-    4. 검색 stages 실행 -> retrieval[stage]              # 역할 B (brag.retrieve)
-    5. 근거 충분성 판단 -> INSUFFICIENT_EVIDENCE 여부     # 역할 C (brag.generate)
-    6. 생성 + 인용 -> answer, citations, llm_calls       # 역할 C
-    예외는 단계별로 잡아 RETRIEVAL_ERROR / GENERATION_ERROR 와 error_stage 로 기록한다.
+    """질문 -> 모델 판정 -> 검색(B) -> 본문 조회(ChunkStore) -> 근거 기반 생성(C).
+
+    1. detected_models: 질문 속 대상 모델. 모델 언급이 있는데 대상 모델이 없으면 검색 전에 거부
+    2. 검색: Retriever.search(question, models, top_k). 최종 단계 이름으로 retrieval 에 기록
+       (현재 B 인터페이스는 최종 hits 한 목록만 돌려준다. 단계별 기록은 B 와 합의 후 확장)
+    3. 본문 조회: 상위 top_k_final 개. model_filter 가 켜져 있으면 질문 모델과 맞지 않는 청크는
+       프롬프트에 넣지 않는다 (응답 evidence 는 설정과 무관하게 app/convert.py 에서 한 번 더 거른다)
+    4. 생성: generate_answer (인용 검증·거부 포함)
+    리라이트·캐시(B)는 설정이 켜질 때 붙인다. 지금은 rewritten_query·cache_hit 을 기록하지 않는다.
     """
 
-    def __init__(self, cfg: dict[str, Any]) -> None:
+    def __init__(
+        self,
+        cfg: dict[str, Any],
+        retriever: Retriever | None = None,
+        store: ChunkStore | None = None,
+        llm: LLMClient | None = None,
+    ) -> None:
         self.cfg = cfg
+        rcfg = cfg["retrieval"]
+        self.stage = final_stage(rcfg["stages"])
+        key = "top_n" if self.stage == Stage.RERANK else "top_k"  # configs: rerank 만 top_n
+        try:
+            self.search_top_k = int(rcfg[self.stage.value][key])
+        except (KeyError, TypeError) as e:
+            raise ValueError(f"configs retrieval.{self.stage.value}.{key} 가 필요합니다") from e
+        if self.search_top_k < 1:
+            raise ValueError(f"retrieval.{self.stage.value}.{key} 는 1 이상: {self.search_top_k}")
+        self.model_filter = bool(rcfg.get("model_filter", True))
+        self.top_k_final = int(cfg["top_k_final"])
+        self.prompt_version = str(cfg["generation"]["prompt_version"])
+
+        # 데이터·설정 오류는 서버를 켤 때 바로 드러나게 한다 (Runner 호출 중에 발견하지 않도록)
+        load_template(self.prompt_version)  # 없는 프롬프트 버전이면 여기서 FileNotFoundError
+        self.store = store if store is not None else ChunkStore.from_jsonl(cfg["data"]["chunks"])
+        if len(self.store) == 0:  # 빈 청크 파일이면 모든 질문이 조용히 거부된다
+            raise ValueError("청크가 0개입니다 (data.chunks 확인)")
+        answerable = cfg["api"]["document_ids"]
+        pages = manifest_pages(cfg["data"]["manifest"])
+        self.store.check_documents({d: n for d, n in pages.items() if d in answerable})
+        self.llm = llm if llm is not None else LLMClient(cfg)
+        self.retriever = retriever  # 역할 B 구현 전에는 None -> answer 에서 retrieval_error
 
     def answer(self, question: str, deadline: Deadline) -> PipelineResult:
-        raise NotImplementedError("RagPipeline: 역할 B(검색)·C(생성)가 구현")
+        mentions = extract_models(question)
+        models = [m.code for m in mentions if m.code]
+        if mentions and not models:
+            return PipelineResult(
+                status=Status.INSUFFICIENT_EVIDENCE,
+                error_stage="out_of_scope",
+                error_message="질문의 모델이 대상 10개 모델이 아님",
+            )
+
+        if self.retriever is None:
+            raise NotImplementedError("검색기 미연결 (역할 B)")
+        try:
+            hits = self.retriever.search(
+                question, models if self.model_filter else [], self.search_top_k
+            )
+        except Exception as e:  # noqa: BLE001 - 검색 실패는 문항 단위 오류로 기록
+            return PipelineResult(
+                status=Status.RETRIEVAL_ERROR,
+                detected_models=models,
+                error_stage="retrieve",
+                error_message=f"{type(e).__name__}: {e}"[:MAX_ERROR_CHARS],
+            )
+        retrieval = {self.stage: hits}
+        if deadline.expired():  # 검색이 시간을 다 쓰면 생성 단계 탓으로 기록되지 않게 여기서 끊는다
+            return PipelineResult(
+                status=Status.TIMEOUT,
+                retrieval=retrieval,
+                detected_models=models,
+                error_stage="retrieve",
+                error_message="검색 후 남은 시간 없음",
+            )
+
+        if hits and not any(h.chunk_id in self.store for h in hits):
+            # 색인이 다른 청크 파일로 만들어진 경우. 정상 거부로 세면 데이터 불일치가 숨겨진다
+            return PipelineResult(
+                status=Status.RETRIEVAL_ERROR,
+                retrieval=retrieval,
+                detected_models=models,
+                error_stage="store_mismatch",
+                error_message=f"검색 결과 {len(hits)}개가 모두 청크 파일에 없음 (색인·청크 버전 확인)",
+            )
+
+        chunks: list[Chunk] = []
+        seen: set[str] = set()
+        for h in hits:
+            c = self.store.get(h.chunk_id)
+            if c is None or c.chunk_id in seen:
+                continue  # 일부 청크만 없음(색인 일부 불일치), 또는 같은 청크 중복
+            if self.model_filter and models and not set(models) & set(c.applicable_models):
+                continue  # 다른 모델 청크 -> 근거로 쓰지 않음 (model_filter 실험에서 끄면 그대로 둔다)
+            seen.add(c.chunk_id)
+            chunks.append(c)
+            if len(chunks) == self.top_k_final:
+                break
+
+        gen = generate_answer(question, chunks, models, deadline, self.llm, self.prompt_version)
+        return PipelineResult(
+            answer=gen.answer,
+            status=gen.status,
+            citations=gen.citations,
+            retrieval=retrieval,
+            llm_calls=gen.llm_calls,
+            detected_models=models,
+            error_stage=gen.error_stage,
+            error_message=gen.error_message,
+        )
 
 
 def answer_with_timeout(
