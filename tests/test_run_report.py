@@ -6,14 +6,15 @@
 import csv
 import hashlib
 import json
-import os
+import subprocess
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 
 from brag.evaluate import report, run_report
 from brag.evaluate.metrics import compute_metrics
-from brag.schemas import EvalItem, Grade, LLMCall, RetrievalHit, RunRecord
+from brag.schemas import EvalItem, Grade, LLMCall, RetrievalHit, RunRecord, Status
 
 
 def _item(qid, category, answerable=True, pages=()):
@@ -274,15 +275,14 @@ def test_output_path_is_protected(tmp_path, capsys):
 
 def test_write_failure_leaves_no_partial_output(tmp_path, monkeypatch, capsys):
     e, r, g = _setup(tmp_path)
-    calls = []
+    original = Path.open
 
-    def flaky(src, dst):
-        calls.append(dst)
-        if len(calls) == 2:
+    def flaky(path, *args, **kwargs):
+        if path.name == "items.csv" and args and args[0] == "x":
             raise OSError("disk full")
-        os.replace(src, dst)
+        return original(path, *args, **kwargs)
 
-    monkeypatch.setattr(run_report.os, "replace", flaky)
+    monkeypatch.setattr(Path, "open", flaky)
     out = tmp_path / "out"
     with pytest.raises(OSError, match="disk full"):
         run_report.generate(e, r, g, out)
@@ -382,3 +382,134 @@ def test_cli_help_explains_final_hit_scope(capsys):
     assert "최종 검색 결과 기준" in help_text
     assert "B의 검색 실험 로그" in help_text
     assert "대회 공식 점수 아님" in help_text
+
+
+@pytest.mark.parametrize("estimated", [False, True])
+def test_estimated_usage_labels_do_not_change_metrics(tmp_path, estimated):
+    call = (
+        RECORDS[0]
+        .llm_calls[0]
+        .model_copy(
+            update={"token_source": "estimated" if estimated else "measured", "cost_usd": 0.0}
+        )
+    )
+    records = [RECORDS[0].model_copy(update={"llm_calls": [call]}), *RECORDS[1:]]
+    _, out = _run(tmp_path, records=records)
+    assert _summary(out)["metrics"] == compute_metrics(ITEMS, records, GRADES)
+    markdown = (out / "report.md").read_text(encoding="utf-8")
+    for prefix in ("| 토큰 합계", "| 비용 USD 합계"):
+        line = next(line for line in markdown.splitlines() if line.startswith(prefix))
+        assert ("추정치 포함" in line) is estimated
+        assert ("비용 0은 무료 호출이 아님" in line) is estimated
+    with (out / "items.csv").open(encoding="utf-8", newline="") as stream:
+        row = next(csv.DictReader(stream))
+    assert ("estimated_usage" in row["flags"]) is estimated
+    assert _summary(out)["metrics"]["tokens"]["n_estimated_calls"] == int(estimated)
+
+
+@pytest.mark.parametrize("has_calls", [False, True])
+def test_timeout_usage_unknown_is_annotated_without_filling_values(tmp_path, has_calls):
+    record = RECORDS[0].model_copy(
+        update={"status": Status.TIMEOUT, "llm_calls": RECORDS[0].llm_calls if has_calls else []}
+    )
+    records = [record, *RECORDS[1:]]
+    _, out = _run(tmp_path, records=records)
+    assert _summary(out)["metrics"] == compute_metrics(ITEMS, records, GRADES)
+    markdown = (out / "report.md").read_text(encoding="utf-8")
+    assert "타임아웃에서는 토큰 사용량·비용을 알 수 없어 0으로 기록될 수 있다" in markdown
+    assert "기록된 0은 실제 사용량 0의 증거가 아니다" in markdown
+    with (out / "items.csv").open(encoding="utf-8", newline="") as stream:
+        row = next(csv.DictReader(stream))
+    assert ("timeout_usage_unknown" in row["flags"]) is not has_calls
+    assert int(row["input_tokens"]) == (100 if has_calls else 0)
+
+
+def test_documented_output_files_are_git_ignored():
+    root = Path(__file__).resolve().parents[1]
+    document = (root / "docs/EVAL_REPORT.md").read_text(encoding="utf-8")
+    assert "--out runs/<run_id>/report" in document
+    assert "--out reports/" not in document
+    paths = [f"runs/synthetic-run/report/{name}" for name in run_report.OUT_FILES]
+    result = subprocess.run(
+        [
+            "git",
+            "-c",
+            f"safe.directory={root.as_posix()}",
+            "-C",
+            str(root),
+            "check-ignore",
+            "--stdin",
+            "-z",
+        ],
+        input="\0".join(paths) + "\0",
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.split("\0")[:-1] == paths
+    assert "튜터(Runner) 비공개 문항 로그에는 사용하지 않는다" in document
+
+
+def test_writer_rechecks_directory_after_initial_validation(tmp_path):
+    out = tmp_path / "out"
+    assert run_report.check_out_dir(out) is None
+    out.mkdir()
+    keep = out / "keep.txt"
+    keep.write_text("KEEP", encoding="utf-8")
+    with pytest.raises(ValueError, match="비어 있지"):
+        run_report.write_outputs(out, {"report.md": "Synthetic report"})
+    assert keep.read_text() == "KEEP"
+    assert not (out / "report.md").exists()
+
+
+def test_writer_never_overwrites_file_created_during_writing(tmp_path, monkeypatch):
+    out = tmp_path / "out"
+    original = Path.open
+
+    def create_competing_file(path, *args, **kwargs):
+        if path.name == "items.csv" and args and args[0] == "x":
+            with original(path, "w", encoding="utf-8") as stream:
+                stream.write("OTHER WRITER")
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", create_competing_file)
+    with pytest.raises(FileExistsError):
+        run_report.write_outputs(out, {"report.md": "Synthetic report", "items.csv": "new"})
+    assert (out / "items.csv").read_text() == "OTHER WRITER"
+    assert not (out / "report.md").exists()
+
+
+def test_c_error_stages_and_sensitive_bodies_are_not_reported(tmp_path):
+    cases = [
+        ("insufficient_evidence", "out_of_scope"),
+        ("insufficient_evidence", "no_chunks"),
+        ("generation_error", "format"),
+        ("generation_error", "citation"),
+        ("timeout", "generate"),
+    ]
+    records = [
+        record.model_copy(
+            update={
+                "status": Status(status),
+                "error_stage": stage,
+                "answer": "SYNTHETIC_BODY_DO_NOT_EXPORT",
+                "error_message": "SYNTHETIC_ERROR_DO_NOT_EXPORT",
+                "llm_calls": [] if status == "timeout" else record.llm_calls,
+            }
+        )
+        for record, (status, stage) in zip(RECORDS, cases, strict=True)
+    ]
+    _, out = _run(tmp_path, records=records)
+    summary = _summary(out)
+    assert summary["metrics"] == compute_metrics(ITEMS, records, GRADES)
+    assert summary["metrics"]["n_error"] == 2
+    assert summary["metrics"]["n_timeout"] == 1
+    assert summary["lists"]["false_refusal"] == ["q1", "q2"]
+    with (out / "items.csv").open(encoding="utf-8", newline="") as stream:
+        assert [row["error_stage"] for row in csv.DictReader(stream)] == [
+            stage for _, stage in cases
+        ]
+    for name in run_report.OUT_FILES:
+        text = (out / name).read_text(encoding="utf-8")
+        assert "SYNTHETIC_BODY_DO_NOT_EXPORT" not in text
+        assert "SYNTHETIC_ERROR_DO_NOT_EXPORT" not in text

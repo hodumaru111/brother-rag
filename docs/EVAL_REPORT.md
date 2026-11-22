@@ -18,24 +18,36 @@
 $env:PYTHONUTF8 = "1"
 python -m brag.evaluate.report --eval eval/dev_team.jsonl `
     --records runs/<run_id>/records.jsonl --grades runs/<run_id>/grades.jsonl `
-    --out reports/<run_id>
+    --out runs/<run_id>/report
 ```
 
 - `--run runs/<run_id>` 를 주면 `--records` 대신 그 폴더의 `records.jsonl` 을 읽는다. `--k`(기본 5)는 Hit@k 의 k.
 - `--out` 이 **없으면 기존 동작**(`make score`: 표 한 줄 출력 + `metrics.json` 저장)이 그대로다.
 - `--out` 은 **아직 없는 폴더(상위 폴더는 있어야 함) 또는 빈 폴더**만 쓴다. 파일·비어 있지 않은 폴더·없는 상위 폴더는 거부하고
-  아무것도 쓰지 않는다. 쓰는 도중 실패하면 만든 파일·폴더를 지운다. `reports/`·`runs/` 는 Git 에 올리지 않는다.
+  아무것도 쓰지 않는다. 쓰기 직전 다시 검사하고 파일은 배타적으로 생성해 기존 파일을 덮어쓰지 않는다. 실패 시 직접 만든 파일만 정리한다.
+- 예시의 `runs/`는 실제 .gitignore 제외 경로다. `reports/`는 제외되지 않으므로 안전한 기본 예시로 쓰지 않는다.
+  결과를 Git에 올리지 않으며, 다른 경로를 선택한다면 git check-ignore로 제외 여부를 확인한다.
 - 종료 코드: `0` 성공(경고가 있어도), `2` 입력·출력 경로 문제(이유를 출력하고 점수를 계산하지 않음).
+  내부 오류(쓰기 중 실패 등)는 예외로 종료 코드 `1`이다.
 
 ## 3. 출력
 
 | 파일 | 내용 |
 |---|---|
 | `report.md` | 요약. 맨 위 경고(기록 누락·미채점) → 입력 SHA-256 → 내부 핵심 지표 → 보조 지표 → 유형별 → 정답형/근거 없음 → 확인 필요 문항 → 해석 주의 |
-| `items.csv` | 문항별 한 줄: 상태·결과 구분·채점 여부·점수·찾은 gold 쪽·지연·토큰·비용·오류 단계·`flags`(`ungraded`, `false_refusal`, `unsupported_answer`, `error`, `timeout`, `missing`, `hit_miss`) |
+| `items.csv` | 문항별 한 줄: 상태·결과 구분·채점 여부·점수·찾은 gold 쪽·지연·토큰·비용·오류 단계·`flags`(`ungraded`, `false_refusal`, `unsupported_answer`, `error`, `timeout`, `missing`, `hit_miss`, `estimated_usage`, `timeout_usage_unknown`) |
 | `summary.json` | 기계 판독용. `metrics`(= `compute_metrics()` 반환값 전체), `by_category`, `by_answerable`, `auxiliary`, `lists`, `integrity`, 입력 **파일 이름·SHA-256·바이트** |
 
 CSV·JSON 에는 질문·정답·답변 본문과 개인 PC 경로를 넣지 않는다.
+**튜터(Runner) 비공개 문항 로그에는 사용하지 않는다.** 공개·팀 DEV 실행 기록 분석용이다.
+
+### 추정 토큰·비용과 타임아웃
+tokens.n_estimated_calls가 1 이상이면 Markdown의 토큰·비용 옆에 추정치 포함 경고를 표시한다.
+가짜 백엔드 등 추정값이 섞인 합계를 실측 합계로 보지 않으며, **비용 0은 무료 호출을 뜻하지 않는다.**
+타임아웃은 토큰 사용량·비용을 알 수 없어 0으로 기록될 수 있다. 이 0은 실제 사용량 0의 증거가 아니다.
+이미 남은 LLMCall은 그대로 합산하고 지표·분모·토큰·비용 수치를 보정하거나 추정해서 채우지 않는다.
+CSV에는 estimated_usage, 호출 기록 없는 타임아웃에는 timeout_usage_unknown 플래그를 남긴다.
+JSON의 기존 tokens.n_estimated_calls와 n_timeout은 그대로 유지한다. USD 표시는 소수 6자리다.
 
 ## 4. 지표 정의의 출처와 분모
 

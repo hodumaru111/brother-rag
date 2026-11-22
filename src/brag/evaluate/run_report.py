@@ -15,7 +15,6 @@ import csv
 import hashlib
 import io
 import json
-import os
 from pathlib import Path
 from typing import Any
 
@@ -165,6 +164,10 @@ def item_rows(
         if it.answerable and rec and found == 0 and outcome not in {"error", "timeout"}:
             flags.append("hit_miss")
         calls = rec.llm_calls if rec else []
+        if any(call.token_source == "estimated" for call in calls):
+            flags.append("estimated_usage")
+        if outcome == "timeout" and not calls:
+            flags.append("timeout_usage_unknown")
         grade = grade_by.get(it.qid) if needs_grade else None
         rows.append(
             {
@@ -244,6 +247,11 @@ def _ans(m: dict[str, Any]) -> str:
 
 def render_markdown(rep: dict[str, Any], run_id: str, inputs: dict[str, dict[str, Any]]) -> str:
     m, k, integ = rep["metrics"], rep["k"], rep["integrity"]
+    usage_note = (
+        " — **추정치 포함(가짜 백엔드 등): 비용 0은 무료 호출이 아님**"
+        if m["tokens"]["n_estimated_calls"] > 0
+        else ""
+    )
     lines = [f"# 평가 실행 리포트 — {run_id}", "", f"> {NOTICE}", "", f"> {HIT_SCOPE}", ""]
     if integ["status"] != "OK":
         lines += [
@@ -282,12 +290,18 @@ def render_markdown(rep: dict[str, Any], run_id: str, inputs: dict[str, dict[str
         f"| 성공률 | {_f(m['success_rate'])} |",
         f"| 오류 / 타임아웃 / 누락 | {m['n_error']} / {m['n_timeout']} / {m['n_missing']} |",
         f"| 지연 P50 / P95 / 평균 (ms, 완료 {m['latency_ms']['n_completed']}건) | {_f(m['latency_ms']['p50'])} / {_f(m['latency_ms']['p95'])} / {_f(m['latency_ms']['mean'])} |",
-        f"| 토큰 합계 (문항당) | {m['tokens']['total']} ({_f(m['tokens']['avg_per_question'])}) |",
-        f"| 비용 USD 합계 (문항당) | {_f(m['cost_usd']['total'])} ({_f(m['cost_usd']['per_question'])}) |",
+        f"| 토큰 합계 (문항당) | {m['tokens']['total']} ({_f(m['tokens']['avg_per_question'])}){usage_note} |",
+        f"| 비용 USD 합계 (문항당) | {m['cost_usd']['total']:.6f} ({m['cost_usd']['per_question']:.6f}){usage_note} |",
         f"| 완전 Hit@{k} (gold 2쪽 이상 {rep['auxiliary']['complete_hit_n_multi_gold']}문항) | {_f(rep['auxiliary'][f'complete_hit@{k}'])} |",
         f"| gold 쪽 찾은 정도 (없음/일부/전부) | {rep['auxiliary']['gold_found_distribution']} |",
         "",
     ]
+    if m["n_timeout"]:
+        lines += [
+            "> ⚠ 타임아웃에서는 토큰 사용량·비용을 알 수 없어 0으로 기록될 수 있다. "
+            "기록된 0은 실제 사용량 0의 증거가 아니다. 이미 기록된 LLMCall은 합계에 포함된다.",
+            "",
+        ]
     lines += [
         "## 3. 문항 유형별",
         "| 유형 | 문항 | Answer Accuracy | Evidence Accuracy (채점 수) | "
@@ -356,21 +370,25 @@ def check_out_dir(out: Path) -> str | None:
 
 
 def write_outputs(out: Path, files: dict[str, str]) -> None:
-    """임시 파일에 쓴 뒤 옮긴다. 실패하면 이번에 만든 파일·폴더를 지워 불완전한 결과가 남지 않게 한다."""
+    """쓰기 직전 재검사하고 새 파일만 생성한다. 실패하면 직접 만든 파일만 정리한다."""
+    if problem := check_out_dir(out):
+        raise ValueError(problem)
     created = not out.exists()
     if created:
         out.mkdir()
+    if problem := check_out_dir(out):
+        raise ValueError(problem)
     done: list[Path] = []
     try:
         for name, text in files.items():
-            tmp = out / f".{name}.tmp"
-            tmp.write_text(text, encoding="utf-8", newline="\n")
-            os.replace(tmp, out / name)
-            done.append(out / name)
+            target = out / name
+            with target.open("x", encoding="utf-8", newline="\n") as stream:
+                done.append(target)
+                stream.write(text)
     except BaseException:
-        for path in [*done, *out.glob(".*.tmp")]:
+        for path in done:
             path.unlink(missing_ok=True)
-        if created:
+        if created and not any(out.iterdir()):
             out.rmdir()
         raise
 
@@ -383,7 +401,7 @@ def _file_info(path: Path) -> dict[str, Any]:
 def generate(
     eval_path: Path, records_path: Path, grades_path: Path | None, out: Path, k: int = 5
 ) -> int:
-    """리포트를 만든다. 종료 코드: 0 성공(경고 포함), 2 입력·출력 경로 문제(아무것도 쓰지 않음)."""
+    """리포트를 만든다. 종료 코드: 0 성공(경고 포함), 2 입력·출력 경로 문제. 내부 쓰기 실패는 예외로 종료(1)."""
     problem = check_out_dir(out)
     if problem:
         print(f"입력 오류: {problem}")
