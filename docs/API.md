@@ -138,6 +138,7 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 - LLM 호출은 `call_with_retry` 를 거치고 재시도 포함 모든 호출을 `LLMCall` 로 기록한다.
 
 ## 배포·운영 규칙
+- **배포처**: Oracle Cloud VM `brag-agent` — 현황·설정 절차는 `docs/DEPLOY.md`.
 - **주소**: 사설 IP(교실 Wi-Fi `KANT_16F`, 방화벽에서 포트 인바운드 허용) 또는 `https://` 공개 주소·터널(ngrok, Cloudflare Tunnel 등). `localhost`·`127.0.0.1`·`0.0.0.0`·`file://`·VPN 안쪽 주소는 불가. 서버를 `0.0.0.0` 에 바인딩하는 것은 가능하다 (`uvicorn ... --host 0.0.0.0 --port 8001`). 22·3389·5432·3306 등 관리용 포트는 쓰지 않는다. 외부 주소는 https 필수.
 - **고정 버전만 배포**: 제출한 40자리 커밋 SHA(팀 저장소 main 에 push 된 커밋)와 실행 중인 서버 코드·인덱스가 같아야 하고, 평가가 끝날 때까지 바꾸지 않는다. 배포한 SHA·config 를 `docs/DECISIONS.md` 에 기록하고, `/health` 에 `git_sha`·`config_name` 을 함께 담아 확인한다 (선택 필드).
 - **서버 유지**: 제출 후 결과가 Portal에 "성공/실패"로 나올 때까지 서버·터널·PC 를 끄지 않는다 (절전 주의). Final 은 12:30 까지.
