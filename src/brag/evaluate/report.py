@@ -5,6 +5,10 @@
 
 grades 없이 돌리면 Hit@k·거부·지연·토큰·비용만 계산된다.
 결과는 runs/<run_id>/metrics.json 에 저장되고, 표 한 줄을 docs/EXPERIMENTS.md 에 붙여 넣는다.
+
+전체 리포트(무결성 검사·유형별 집계·문항별 CSV·Markdown, 새 폴더에만 씀)는 `--out` 을 준다:
+
+    python -m brag.evaluate.report --eval <평가셋> --records <records.jsonl>         [--grades <grades.jsonl>] --out <새 폴더>        (docs/EVAL_REPORT.md)
 """
 
 from __future__ import annotations
@@ -18,14 +22,27 @@ from brag.io import read_jsonl
 from brag.schemas import EvalItem, Grade, RunRecord
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> int | None:
     p = argparse.ArgumentParser()
-    p.add_argument("--run", required=True)
+    p.add_argument("--run", help="runs/<run_id> (records.jsonl 이 있는 폴더)")
+    p.add_argument("--records", help="records.jsonl 경로 (--out 과 함께, --run 대신)")
     p.add_argument("--eval", required=True)
     p.add_argument("--grades")
+    p.add_argument("--out", help="아직 없는(또는 빈) 폴더. 주면 전체 리포트를 만든다")
     p.add_argument("--k", type=int, default=5)
-    a = p.parse_args()
+    a = p.parse_args(argv)
 
+    if a.out:
+        if not (a.records or a.run):
+            p.error("--out 에는 --records(또는 --run)가 필요합니다")
+        from brag.evaluate.run_report import generate
+
+        records_path = Path(a.records) if a.records else Path(a.run) / "records.jsonl"
+        return generate(
+            Path(a.eval), records_path, Path(a.grades) if a.grades else None, Path(a.out), a.k
+        )
+    if not a.run:
+        p.error("--run 이 필요합니다 (전체 리포트는 --out 과 --records)")
     run_dir = Path(a.run)
     items = [EvalItem.model_validate(r) for r in read_jsonl(a.eval)]
     records = [RunRecord.model_validate(r) for r in read_jsonl(run_dir / "records.jsonl")]
@@ -49,4 +66,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
