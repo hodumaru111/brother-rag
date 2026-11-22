@@ -70,8 +70,9 @@ VM SSH 주소·접속 키와 제출 Endpoint 주소는 C가 관리한다(저장�
 - **사람이 직접 하는 일**: 클라우드 보안 목록 80/443 허용(완료), OpenAI 키 입력(`sudo nano /etc/brag/env` → `OPENAI_API_KEY=...`), Portal [Agent 설정]·[사전 테스트]·[공식 제출].
 - **설정 전환 (B 검색기 PR + #40 머지 후)**: 순서대로 진행한다.
   1. VM `/etc/brag/brag.conf` 에 `BRAG_EXTRAS=api,generate,retrieve` 를 넣고 `scripts/deploy_vm.sh origin/main` 으로 배포한다. 빠뜨리면 검색기 생성 시 `kiwipiepy`·`rank-bm25` import 오류가 난다. `retrieve` 그룹의 `sentence-transformers`(torch)·`faiss-cpu` 는 1GB VM·디스크에 부담이 크므로, B 검색기가 쓰지 않으면 가벼운 extra 로 나누는 것을 B와 정한다.
-  2. `scripts/sync_vm_data.sh` 로 청크·색인을 옮긴다. VM에서 다시 계산한 청크 SHA-256 = 로컬 값(A 인수인계 `9b779d80…`) = `index_meta.json` 의 `chunks_sha256`, `embedding_model` = `text-embedding-3-small`, `ChunkStore` 로딩을 자동으로 대조한다.
-  3. `BRAG_CONFIG` 를 rag 설정으로 바꾸고 `sudo systemctl restart brag-agent`. 시작 시 메모리(`systemctl status brag-agent` 의 Memory)와 공개 DEV 질의 지연을 기록한다.
+  2. **반입 전 확인**: 운영 공지·수업 자료 이용 규칙에서 팀 VM 내부 보관이 허용되는지 확인하고 팀(A·B·C) 승인을 받는다. VM 에는 추론에 필요한 청크·색인만 SSH 로 옮기고 **PDF 원본은 옮기지 않는다**(서버는 청크·색인과 커밋된 `data/manifest.json` 만 읽는다). 청크를 다시 만들거나 해시가 바뀌면 이전 색인을 쓰지 않고 B가 다시 색인한다.
+  3. `scripts/sync_vm_data.sh` 로 청크·색인을 옮긴다. VM에서 다시 계산한 청크 SHA-256 = 로컬 값(A 인수인계 `9b779d80…`) = `index_meta.json` 의 `chunks_sha256`, `embedding_model` = `text-embedding-3-small`, `ChunkStore` 로딩을 자동으로 대조한다. 서비스 재시작 뒤에는 설정의 `data.chunks`·`data.index_dir`(서비스가 실제로 읽는 파일)를 한 번 더 대조하고 서비스 메모리를 출력한다. 색인 파일(`vector_batch_*` 등) 누락은 B 검색기 로더가 시작 시 오류로 멈추게 하는 것으로 B와 맞춘다(목록·개수를 `index_meta.json` 에 남기면 대조 스크립트에도 추가).
+  4. `BRAG_CONFIG` 를 rag 설정으로 바꾸고 `sudo systemctl restart brag-agent`. 시작 시 메모리(`systemctl status brag-agent` 의 Memory)와 공개 DEV 질의 지연을 기록한다.
 - **제출 직전**: 원격 `main` 전체 SHA = VM `/health` 의 `git_sha` 인지, `config_name` 이 의도한 설정인지 확인한다.
 
 **공유 범위:** PR에는 명령, 커밋, 해시, 집계, 판정만 기록한다. PDF·청크·색인·키와 비공개 평가 질문·응답은 Git이나 보고서에 넣지 않는다.

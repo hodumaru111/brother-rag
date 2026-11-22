@@ -8,7 +8,10 @@
 #   configs/base.yaml 의 data.chunks / data.index_dir 와 같은 경로다.
 # - VM 의 임시 폴더(data/.incoming)에 먼저 받고, scripts/verify_vm_data.py 로 청크 해시·색인 메타
 #   (chunks_sha256, embedding_model)·ChunkStore 로딩을 대조한다. 통과할 때만 서비스 경로와 바꾸고 재시작한다.
-#   실패하면 기존 데이터는 그대로 둔다. 먼저 scripts/deploy_vm.sh 로 이 스크립트가 든 커밋을 배포해야 한다.
+#   실패하면 기존 데이터는 그대로 둔다. 재시작 후에는 설정 경로(서비스가 실제로 읽는 파일)를 한 번 더 대조하고
+#   서비스 메모리를 출력한다. 먼저 scripts/deploy_vm.sh 로 이 스크립트가 든 커밋을 배포해야 한다.
+# - PDF 원본은 옮기지 않는다 (서버는 청크·색인과 커밋된 data/manifest.json 만 읽는다).
+# - 실행 전 팀 승인과 운영 자료 이용 규칙 확인이 필요하다 (docs/DEPLOY.md §4-1).
 # - 파일은 SSH 로만 옮기고 저장소·로그에 넣지 않는다. 출력은 해시·개수·모델명뿐이다.
 set -euo pipefail
 HOST="${BRAG_VM_HOST:?BRAG_VM_HOST=ubuntu@<VM IP> 가 필요합니다}"
@@ -30,7 +33,8 @@ cd /opt/brag
 CONFIG=\$(sed -n 's/^BRAG_CONFIG=//p' /etc/brag/brag.conf | tail -1)
 [ -n \"\$CONFIG\" ] || { echo '/etc/brag/brag.conf 에 BRAG_CONFIG 가 없습니다' >&2; exit 2; }
 .venv/bin/python scripts/verify_vm_data.py --chunks data/.incoming/processed/chunks.jsonl \
-  --index-dir data/.incoming/index --config \"\$CONFIG\" --expect-sha '$SHA'
+  --index-dir data/.incoming/index --config \"\$CONFIG\" --expect-sha '$SHA' \
+  || { echo '반입 대조 실패 — 서비스 데이터는 바꾸지 않음' >&2; exit 1; }
 mkdir -p data/processed
 rm -rf data/index.prev data/processed/chunks.jsonl.prev
 [ -e data/index ] && mv data/index data/index.prev
@@ -39,7 +43,13 @@ mv data/.incoming/index data/index
 mv data/.incoming/processed/chunks.jsonl data/processed/chunks.jsonl
 rm -rf data/.incoming
 sudo systemctl restart brag-agent
-for i in 1 2 3 4 5 6 7 8 9 10; do curl -sf -m 5 http://127.0.0.1:8001/health && exit 0; sleep 3; done
-echo 'health 실패 — journalctl -u brag-agent 확인. 이전 데이터는 *.prev 에 있음' >&2; exit 1"
+ok=
+for i in 1 2 3 4 5 6 7 8 9 10; do curl -sf -m 5 http://127.0.0.1:8001/health && { ok=1; break; }; sleep 3; done
+[ -n \"\$ok\" ] || { echo 'health 실패 — journalctl -u brag-agent 확인. 이전 데이터는 *.prev 에 있음' >&2; exit 1; }
+echo
+echo '--- 서비스 시작 후: 설정 경로(data.chunks / data.index_dir)의 실제 파일 재대조'
+.venv/bin/python scripts/verify_vm_data.py --config \"\$CONFIG\" --expect-sha '$SHA' \
+  || { echo '서비스가 읽는 파일이 반입본과 다름 — 설정의 data.chunks / data.index_dir 확인' >&2; exit 1; }
+systemctl show brag-agent -p MemoryCurrent -p MemoryPeak -p ActiveEnterTimestamp"
 echo
 echo "데이터 반영 완료 (chunks sha256 $SHA). 이전 데이터는 VM 의 data/index.prev, chunks.jsonl.prev 에 있습니다."

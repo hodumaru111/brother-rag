@@ -52,7 +52,7 @@ def test_consistent_set_passes(tmp_path, capsys):
     chunks, index, sha = _setup(tmp_path)
     code, out = _run(capsys, chunks, index, sha)
     assert code == 0
-    assert "chunks = 2" in out and "OK" in out
+    assert "chunk count = 2" in out and "OK" in out
 
 
 def test_local_hash_mismatch_fails(tmp_path, capsys):
@@ -89,3 +89,16 @@ def test_invalid_chunks_fail_without_leaking_text(tmp_path, capsys):
     code, out = _run(capsys, chunks, index, sha)
     assert code == 1 and "ChunkStore 로딩 실패" in out
     assert SECRET_TEXT not in out
+
+
+def test_paths_default_to_config(tmp_path, capsys, monkeypatch):
+    """경로를 생략하면 설정의 data.chunks / data.index_dir (서비스가 읽는 파일)를 대조한다."""
+    data = tmp_path / "data"
+    (data / "processed").mkdir(parents=True)
+    chunks, index, sha = _setup(data / "processed")
+    index.rename(data / "index")
+    monkeypatch.chdir(tmp_path)
+    code = verify_vm_data.main(["--config", str(CONFIG), "--expect-sha", sha])
+    out = capsys.readouterr().out
+    assert code == 0, out
+    assert "data/processed/chunks.jsonl" in out and "data/index" in out
