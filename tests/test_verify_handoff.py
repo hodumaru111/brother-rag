@@ -95,3 +95,34 @@ def test_handoff_fails_on_crlf_and_duplicate_ids(tmp_path):
     lines = chunks_path.read_text(encoding="utf-8").splitlines()
     chunks_path.write_bytes(("\r\n".join([*lines, lines[0]]) + "\r\n").encode("utf-8"))
     assert verify_handoff.main(args) == 1
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ("empty", "청크가 0개"),
+        ("missing_page", "누락 페이지"),
+        (
+            {"document_id": "unregistered", "chunk_id": "unregistered:p0001:0001"},
+            "manifest 미등록 문서",
+        ),
+        ({"chunk_id": "laser_ko:other:p0001:0001"}, "chunk_id와 문서·시작 페이지 불일치"),
+        ({"chunk_id": "laser_ko:p0009:0001"}, "chunk_id와 문서·시작 페이지 불일치"),
+        ({"page_end": 9}, "범위 밖 페이지"),
+    ],
+)
+def test_handoff_rejects_invalid_chunk_coverage_or_identity(tmp_path, capsys, change, message):
+    args, chunks_path, eval_path = _setup(tmp_path)
+    # 청크 자체의 오류로 실패해야 한다. 정답 페이지 검사는 이 테스트에서 생략한다.
+    eval_path.unlink()
+    rows = [json.loads(line) for line in chunks_path.read_text(encoding="utf-8").splitlines()]
+    if change == "empty":
+        rows = []
+    elif change == "missing_page":
+        rows = rows[1:]
+    else:
+        rows[0].update(change)
+    chunks_path.write_bytes("".join(json.dumps(row) + "\n" for row in rows).encode("utf-8"))
+
+    assert verify_handoff.main(args) == 1
+    assert message in capsys.readouterr().out

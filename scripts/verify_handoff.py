@@ -4,7 +4,7 @@
 
 확인 항목
 - manifest 의 PDF SHA-256·파일 크기 (PDF 가 없으면 건너뜀으로 표시)
-- 청크 JSONL: Chunk 스키마, chunk_id 유일, 문서별 페이지 범위·누락, 필수 필드, CRLF 없음
+- 청크 JSONL: 빈 파일 거부, Chunk 스키마, chunk_id 유일·문서/페이지 일치, 등록 문서의 v0 페이지 범위·누락, CRLF 없음
 - 평가셋의 정답 페이지마다 청크가 존재하고, 대상 모델이 그 청크에 태깅됨
 - JSONL 의 SHA-256 출력 (B/C 에게 전달할 때 같은 파일인지 확인)
 PDF·청크는 커밋하지 않는다. 실패하면 종료 코드 1.
@@ -15,12 +15,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
 from brag.schemas import Chunk, EvalItem
 
 ROOT = Path(__file__).resolve().parents[1]
+_CHUNK_ID = re.compile(r"(?P<doc>[^:]+):p(?P<page>[0-9]{4,}):[0-9]{4,}")
 
 
 def sha256_of(path: Path) -> str:
@@ -56,15 +58,30 @@ def check_chunks(manifest: dict, chunks_path: Path) -> tuple[list[Chunk], list[s
             chunks.append(Chunk.model_validate_json(line))
         except ValueError as exc:
             errors.append(f"{number}번째 줄 스키마 오류: {str(exc).splitlines()[0]}")
+    if not chunks:
+        errors.append("청크가 0개입니다")
     ids = [c.chunk_id for c in chunks]
     if len(ids) != len(set(ids)):
         errors.append("chunk_id 중복")
+    documents = {doc["document_id"] for doc in manifest["documents"]}
+    for c in chunks:
+        if c.document_id not in documents:
+            errors.append(f"manifest 미등록 문서: {c.document_id} ({c.chunk_id})")
+        parsed = _CHUNK_ID.fullmatch(c.chunk_id)
+        if parsed is None or parsed["doc"] != c.document_id or int(parsed["page"]) != c.page_start:
+            errors.append(f"chunk_id와 문서·시작 페이지 불일치: {c.chunk_id}")
     for doc in manifest["documents"]:
         mine = [c for c in chunks if c.document_id == doc["document_id"]]
         pages = {c.page_start for c in mine}
-        out_of_range = [p for p in pages if not 1 <= p <= doc["pages"]]
+        expected_pages = set(range(1, doc["pages"] + 1))
+        out_of_range = (pages | {c.page_end for c in mine}) - expected_pages
         if out_of_range:
             errors.append(f"{doc['document_id']}: 범위 밖 페이지 {sorted(out_of_range)[:5]}")
+        missing = expected_pages - pages
+        if missing:
+            errors.append(
+                f"{doc['document_id']}: 누락 페이지 {len(missing)}개 {sorted(missing)[:5]}"
+            )
         print(f"  {doc['document_id']}: 청크 {len(mine)}개, 페이지 {len(pages)}/{doc['pages']}")
         for c in mine:
             if not c.source_url or c.applicable_models != doc["models"]:
