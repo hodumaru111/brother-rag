@@ -4,7 +4,7 @@ import pytest
 
 from brag.config import load_config
 from brag.retrieve.bm25 import BM25Retriever
-from brag.retrieve.hybrid import HybridRetriever
+from brag.retrieve.hybrid import HybridRetriever, minmax_fusion
 from brag.retrieve.vector import VectorRetriever
 from brag.schemas import Chunk, RetrievalHit, Stage
 
@@ -103,3 +103,48 @@ def test_hybrid_combines_and_ranks_same_chunk_once():
 def test_base_config_turns_off_kiwi_multi_dict():
     # 1GB VM 메모리 대응. 다시 켜려면 실험 설정에서 true 로 덮어쓴다
     assert load_config("configs/base.yaml")["retrieval"]["bm25"]["kiwi_multi_dict"] is False
+
+
+def _scored(chunk: Chunk, rank: int, score: float) -> RetrievalHit:
+    return make_hit(chunk, rank).model_copy(update={"score": score})
+
+
+def test_minmax_fusion_weights_scores_not_ranks():
+    a, b, c = make_chunk(1, "a"), make_chunk(2, "b"), make_chunk(3, "c")
+    # vector: a 가 1위지만 점수 차가 작다 / bm25: b 가 압도적 1위
+    vector = [_scored(a, 1, 0.50), _scored(b, 2, 0.49), _scored(c, 3, 0.40)]
+    bm25 = [_scored(b, 1, 20.0), _scored(c, 2, 2.0), _scored(a, 3, 1.0)]
+
+    fused = minmax_fusion([vector, bm25], [0.3, 0.7], top_k=3)
+
+    assert [h.chunk_id for h in fused] == [b.chunk_id, a.chunk_id, c.chunk_id]
+    assert [h.rank for h in fused] == [1, 2, 3]
+    assert len(minmax_fusion([vector, bm25], [0.3, 0.7], top_k=2)) == 2
+
+
+def test_minmax_fusion_handles_empty_and_equal_scores():
+    a, b = make_chunk(1, "a"), make_chunk(2, "b")
+    same = [_scored(a, 1, 1.0), _scored(b, 2, 1.0)]  # 점수가 모두 같아도 0으로 나누지 않는다
+
+    fused = minmax_fusion([same, []], [0.5, 0.5], top_k=5)
+
+    assert {h.chunk_id for h in fused} == {a.chunk_id, b.chunk_id}
+
+
+def test_hybrid_method_is_validated():
+    with pytest.raises(ValueError):
+        HybridRetriever(None, None, vector_k=1, bm25_k=1, rrf_k=60, method="unknown")
+
+
+@pytest.mark.parametrize(
+    ("path", "method"),
+    [
+        ("configs/experiments/B_hybrid.yaml", "rrf"),
+        ("configs/experiments/B_hybrid_minmax.yaml", "minmax"),
+    ],
+)
+def test_hybrid_configs_select_method(path, method):
+    hybrid = load_config(path)["retrieval"]["hybrid"]
+    assert hybrid.get("method", "rrf") == method
+    if method == "minmax":
+        assert hybrid["weights"]["vector"] + hybrid["weights"]["bm25"] == pytest.approx(1.0)
