@@ -11,7 +11,14 @@ from brag.app.server import create_app
 from brag.config import load_config
 from brag.generate.llm import FakeBackend, LLMClient
 from brag.generate.store import ChunkStore
-from brag.pipeline import RagPipeline, answer_with_timeout, final_stage
+from brag.pipeline import (
+    DummyPipeline,
+    RagPipeline,
+    answer_with_timeout,
+    build_pipeline,
+    build_retriever,
+    final_stage,
+)
 from brag.runtime import Deadline
 from brag.schemas import Chunk, RetrievalHit, Stage, Status
 
@@ -356,3 +363,102 @@ def test_unknown_stage_name_is_retrieval_error():
     res = pipe.answer(Q, Deadline(5))
     assert res.status == Status.RETRIEVAL_ERROR and res.error_stage == "retrieve"
     assert backend.calls == []
+
+
+@pytest.mark.parametrize(
+    ("config", "stages", "match"),
+    [
+        # 설정은 rerank 까지인데 결과에 rerank 가 없음 -> 조용히 hybrid 를 쓰지 않고 오류
+        ("configs/experiments/C_rerank.yaml", {"vector": [], "hybrid": []}, "최종 단계 'rerank'"),
+        # 설정은 vector 뿐인데 rerank 결과가 옴 -> 실험 조건 불일치
+        ("configs/experiments/A_vector.yaml", {"vector": [], "rerank": []}, "설정에 없는"),
+    ],
+)
+def test_stage_results_must_match_config(config, stages, match):
+    hits = {k: [_hit(C1, 1)] for k in stages}
+    pipe, _, backend = _pipe(cfg=_cfg(config), retriever=StageRetriever(hits))
+    res = pipe.answer(Q, Deadline(5))
+    assert res.status == Status.RETRIEVAL_ERROR and res.error_stage == "retrieve"
+    assert match in res.error_message and backend.calls == []
+
+
+# ───────────── 검색기 생성 연결 (retrieval.factory) ─────────────
+FACTORY_MODULE = "fake_brag_retrievers"
+
+
+@pytest.fixture
+def factory_module(monkeypatch):
+    """configs retrieval.factory 가 가리킬 가짜 B 모듈."""
+    import sys
+    import types
+
+    mod = types.ModuleType(FACTORY_MODULE)
+    mod.received = []
+
+    def build_retriever(cfg):
+        mod.received.append(cfg)
+        return FakeRetriever()
+
+    def broken(cfg):
+        raise RuntimeError("index file missing")
+
+    mod.build_retriever = build_retriever
+    mod.broken = broken
+    mod.not_a_retriever = lambda cfg: object()
+    monkeypatch.setitem(sys.modules, FACTORY_MODULE, mod)
+    return mod
+
+
+def _with_factory(spec, path="configs/experiments/A_vector.yaml"):
+    cfg = _cfg(path)
+    cfg["retrieval"] = {**cfg["retrieval"], "factory": spec}
+    return cfg
+
+
+def test_factory_null_means_no_retriever():
+    assert load_config("configs/base.yaml")["retrieval"]["factory"] is None
+    assert build_retriever(_with_factory(None)) is None
+
+
+def test_factory_builds_retriever_once_with_cfg(factory_module):
+    cfg = _with_factory(f"{FACTORY_MODULE}:build_retriever")
+    retriever = build_retriever(cfg)
+    assert isinstance(retriever, FakeRetriever) and factory_module.received == [cfg]
+
+
+@pytest.mark.parametrize(
+    ("spec", "error", "match"),
+    [
+        ("brag.retrieve.vector.build_retriever", ValueError, "모듈:함수"),  # ':' 없음
+        (f"{FACTORY_MODULE}:nope", ValueError, "찾을 수 없습니다"),
+        ("no_such_module_xyz:build", ModuleNotFoundError, "no_such_module_xyz"),
+        (f"{FACTORY_MODULE}:broken", RuntimeError, "index file missing"),
+        (f"{FACTORY_MODULE}:not_a_retriever", ValueError, "search"),
+    ],
+)
+def test_bad_factory_fails_at_startup(factory_module, spec, error, match):
+    with pytest.raises(error, match=match):
+        build_retriever(_with_factory(spec))
+
+
+def test_build_pipeline_wires_factory_retriever(factory_module, tmp_path, monkeypatch):
+    """서버·run.py 가 쓰는 build_pipeline 경로에서 B 검색기가 RagPipeline 에 연결된다."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key-not-real")  # LLM 클라이언트 생성만, 호출 없음
+    chunks = tmp_path / "chunks.jsonl"
+    chunks.write_text("\n".join(c.model_dump_json() for c in [C1, C2]) + "\n", encoding="utf-8")
+    cfg = load_config("configs/experiments/A_vector.yaml")
+    cfg["retrieval"] = {**cfg["retrieval"], "factory": f"{FACTORY_MODULE}:build_retriever"}
+    cfg["data"] = {**cfg["data"], "chunks": str(chunks)}
+    pipe = build_pipeline(cfg)
+    assert isinstance(pipe, RagPipeline) and isinstance(pipe.retriever, FakeRetriever)
+    assert len(factory_module.received) == 1
+
+
+def test_smoke_dummy_ignores_factory(factory_module):
+    """smoke(dummy)는 검색기·청크·LLM 없이 계속 실행된다 — factory 가 잘못돼도 부르지 않음."""
+    cfg = load_config("configs/experiments/smoke.yaml")
+    cfg["retrieval"] = {**cfg["retrieval"], "factory": f"{FACTORY_MODULE}:broken"}
+    pipe = build_pipeline(cfg)
+    assert isinstance(pipe, DummyPipeline) and factory_module.received == []
+    res, _ = answer_with_timeout(pipe, Q, 5)
+    assert res.status == Status.INSUFFICIENT_EVIDENCE
