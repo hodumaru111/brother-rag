@@ -1,6 +1,6 @@
 # eval/
 
-- `dev_public.jsonl` — 교수자 제공 공개 개발 질문 10개 (정답·근거 페이지는 팀이 확인해 기입)
+- `dev_public.jsonl` — 교수자 제공 공개 개발 질문 10개 (정답·근거 페이지는 팀이 확인해 기입) **현재 저장소에 없음**(입수 경로 미확인, `docs/EVAL_OPERATIONS.md` §1)
 - `dev_team.jsonl` — 팀 자체 평가셋 40~60문항. **비공개 100문항과 같은 유형 비율**로 만든다
   (spec 25% / howto 25% / disambiguation 20% / compound 20% / no_evidence 10%)
 - `dev_template.jsonl` — 형식 예시
