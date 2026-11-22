@@ -18,6 +18,19 @@
 
 규칙: 보조 기록을 공식 표에 섞지 않는다. 보고서에서는 "공식 / 보조"를 표 두 개로 나눈다.
 
+### 1.1 대회 공식 순위와 내부 지표 (PR #33 이 전한 11/22 운영 공지 기준)
+> **11/22 공지 원문은 A 가 직접 확인하지 못했고 PR #33 의 요약으로만 알고 있다.** 아래는 그 요약 기준이며, 원문과 다르면 원문을 따라 고친다 (공지가 우선, `docs/API.md`).
+
+| 구분 | 내용 | 이 문서와의 관계 |
+|---|---|---|
+| 대회 공식 순위 | Answer Accuracy → Evidence Accuracy → P95 → Abstention Accuracy → False Answer Rate | 앞 3개는 `metrics.py` 의 `answer_accuracy`·`evidence_accuracy`·`latency_ms.p95` 에 대응한다 |
+| 뒤 2개의 대응 지표 | "Abstention Accuracy"·"False Answer Rate" 가 `abstention_accuracy`·`no_evidence_refusal_rate`·`unsupported_answer_rate` 중 무엇인지 | **NOT VERIFIED.** `docs/BRIEF.md` §9 는 "근거 없음 대응률 → 근거 없이 답한 비율"로 적고 있어 용어가 둘이다. 공지 원문으로 정의를 확인한 뒤 통일한다 (확인 전에는 위 세 지표를 모두 보고하되 어느 것이 순위 지표인지 단정하지 않는다) |
+| Hit@5 | 순위에 쓰이지 않는 **내부 진단 지표**다. 검색 품질과 gold 라벨 점검, 청킹·검색 실패 원인 분리에 쓴다 (API 응답의 `retrieved_chunk_ids` 도 진단용) | 정확도 점수가 아니다 |
+| 토큰·비용 | 대회 순위에는 반영되지 않는 **참고 지표**다 (PR #33 의 공지 요약) | 단, 수업 평가표(`docs/BRIEF.md` §9 배점: 효율 15점, 토큰·비용 포함)는 별도 기준이다. **대회 순위와 수업 평가표를 섞어 해석하지 않는다** |
+| 평가셋 기반 수치 | 팀 DEV·holdout 결과는 내부 보고용이며 공식 순위 점수가 아니다 | — |
+
+공식 모델 고정(생성 `gpt-6-luna`, Embedding `text-embedding-3-small`)이 평가 **실행 조건**에 주는 영향은 `docs/EVAL_OPERATIONS.md` §7 에 적었다. 이 문서의 채점은 사람이 하는 일이라 별도 LLM 호출이 필요 없다.
+
 ## 2. Answer Accuracy 채점 (`Grade.answer_score`)
 
 `answer_score = (충족한 key_facts 수) / (전체 key_facts 수)`. key_fact 하나는 충족(1) 또는 미충족(0)이며 **fact 단위 부분점수는 없다.**
@@ -86,10 +99,12 @@ Runner 응답은 `evidence` 앞 5개만 채점되고 `pdf_page` 는 PDF 파일 �
 | 정답형 (`answerable=true`) | 답변 | 거부 = 부당 거부(오답) | `false_refusal_rate` |
 | `no_evidence` | 거부 | 답변 = 근거 없이 답함 | `unsupported_answer_rate` |
 | 범위 밖 모델만 언급 | 거부 | 대상 모델 값으로 대신 답함 | `docs/API.md` 모델 코드 처리 |
-| 모델명 없음 | 모든 대상 모델에 공통인 근거일 때만 답, 아니면 거부 + 모델 안내 | 특정 모델 값을 임의로 단정 | 현재 팀 평가셋에는 해당 문항이 없음 |
-| 대상 모델 + 범위 밖 모델 혼합 | 대상 모델 부분만 답, 범위 밖 부분은 거부 | 범위 밖 모델 값을 포함해 답함 | 현재 팀 평가셋에는 해당 문항이 없음 |
+| 모델명 없음 | 모든 대상 모델에 공통인 근거일 때만 답, 아니면 거부 + 모델 안내 (`docs/API.md`) | 특정 모델 값을 임의로 단정 | 현재 팀 평가셋에는 해당 문항이 없음. **v0 문서 단위 태깅으로는 "공통"을 보증할 수 없고** 코드 강제는 A v1 태깅 후 (PR #32 의 C 설명) |
+| 대상 모델 + 범위 밖 모델 혼합 | **잠정(팀 합의 대기)**: C 제안 (A)안 = 대상 모델 근거만 답하고 범위 밖 모델은 "자료 범위 밖"으로 안내. (B)안 = 질문 전체 거부 | 범위 밖 모델의 수치·기능을 추측하거나 대상 모델 값으로 대신 답함 (어느 안이든 위반) | 현재 팀 평가셋에 문항 없음. **정책 확정 전에는 이 유형을 채점 대상으로 쓰지 않는다** |
 
 - 내부 `retrieval_error`·`generation_error`·`timeout` 은 정상 거부가 아니다 (`metrics.py`). 응답 JSON 만 보고 오류와 정상 거부를 구분하지 말고 `RunRecord.status` 를 본다.
+- **내부 분류 (PR #32 기준)**: `error_stage=out_of_scope` 는 범위 밖 모델만 묻는 질문의 **의도된 거부**(`insufficient_evidence`)다. 정답형이 이 경로로 거부되면 부당 거부(Answer Accuracy 0)이며 원인 후보는 모델 코드 추출 오류(E9 + `also=`)다. `error_stage=store_mismatch`(검색 결과가 전부 청크 파일에 없음)는 `retrieval_error` 로 `n_error` 에 들어가고, 정답형·무근거 어느 쪽에서도 **정상 거부로 세지 않는다.** 원인은 청크·색인 버전 불일치(E1)로 기록한다.
+- **T-010(전기 요금)**: 기대 동작은 거부다. 소비 전력(W) 같은 주변 수치를 덧붙인 부분 답변은 `answered` 이므로 0점이다. 부분 답변 허용 여부는 C 와 합의 대기이며 근거는 `docs/EVAL_REVIEW_FOLLOWUP.md` §1.
 - "근거가 없다"의 판정은 평가셋 작성 시점에 키워드 검색(가격·Linux 등 0건)으로 한 것이며, 의미상 부재는 증명되지 않았다. 새 PDF 근거가 발견되면 §7 의 gold 오류 처리를 따른다.
 
 ## 5. 오류 유형 분류 (보조 기록, 점수 비반영)
@@ -106,7 +121,7 @@ Runner 응답은 `evidence` 앞 5개만 채점되고 `pdf_page` 는 PDF 파일 �
 | E5 | 검색 결과의 모델 혼동 | 상위 k 에 있으나 다른 모델의 청크가 우선·혼입 |
 | E6 | 생성 답변 오류 | 근거는 맞게 검색됐는데 답이 틀림/조건 누락/지어낸 정보 |
 | E7 | 근거 인용 오류 | 답은 맞지만 인용이 없거나 틀린 페이지·다른 모델 |
-| E8 | API·형식·시간 오류 | HTTP·JSON 형식, `error_stage`, 타임아웃 |
+| E8 | API·형식·시간 오류 | HTTP·JSON 형식, `error_stage`, 타임아웃. `retrieval_error` 의 `store_mismatch` 는 원인을 E1(청크·색인 버전 불일치)로, `not_implemented` 는 구현 미연결로 구분해 적는다 |
 | E9 | 부당 거부/무근거 답변 | §4. 원인이 위 유형 중 어디인지 `also=` 로 병기 |
 
 - 우선순위: E0 → E1 → E2/E3 → E4/E5 → E6/E7 → E8. 상류 원인이 있으면 하류 오류를 별도로 세지 않는다.
@@ -121,6 +136,8 @@ Runner 응답은 `evidence` 앞 5개만 채점되고 `pdf_page` 는 PDF 파일 �
 | 완전 Hit@5 | 상위 5개에 gold 페이지가 **모두** 있는 비율 (분모 = gold 2개 이상 문항) |
 | 부분 Hit 분포 | 필요 페이지 중 찾은 비율의 분포 |
 | 예외·각주 반영률 | 검수자가 `note` 에 남긴 각주/예외 조건 중 답변에 반영된 비율 |
+
+단계별 Hit@5(`hit@5_by_stage`) 는 B 가 단계별 후보를 `PipelineResult.retrieval` 에 따로 기록한 뒤에만 비교한다. PR #32 현재는 최종 단계 hits 한 목록만 기록되므로 **단계 간 비교를 했다고 쓰지 않는다** (B·C 의 기록 계약 확정 대기).
 
 계산은 A 가 `records.jsonl` 을 읽어 보고서용으로 만들며 `metrics.py` 에는 넣지 않는다 (넣으려면 CONTRIBUTING §7 지표 변경 절차).
 
@@ -150,4 +167,5 @@ Runner 응답은 `evidence` 앞 5개만 채점되고 `pdf_page` 는 PDF 파일 �
 ## 8. 아직 정해지지 않은 것 (팀 합의 필요)
 - §3.1 의 0.5 상한·AND 판정은 **A 제안**이다. B·C 가 동의하기 전에는 확정으로 보지 않는다 (확정 시 `docs/DECISIONS.md` 기록).
 - `Grade` 에는 보조 기록용 필드가 없어 `note` 문자열(`err=`, `alt_page:` 등)에 담는다. 집계를 자동화하려면 schema-change 가 필요하며 지금은 하지 않는다.
-- 팀 평가셋에 모델명 없음·범위 밖 모델 문항이 없어 §4 의 해당 두 줄은 아직 측정되지 않는다 (평가셋 확장 작업의 범위).
+- 팀 평가셋에 모델명 없음·범위 밖 모델 문항이 없어 §4 의 해당 줄들은 아직 측정되지 않는다 (평가셋 확장 작업의 범위). 혼합 질문 정책은 §4 와 같이 합의 전이다.
+- §1.1 의 순위 지표 용어(Abstention Accuracy·False Answer Rate)와 `metrics.py` 지표의 대응은 공지 원문 확인 전이다.

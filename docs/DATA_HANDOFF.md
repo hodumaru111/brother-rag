@@ -60,6 +60,8 @@
 - `ChunkStore`(chunk_id → Chunk)의 입력으로 같은 파일을 쓴다. 인용에 쓰는 값: `document_id`, `page_start`(= 응답 `pdf_page`), `title`, `section`, `source_url`.
 - `src/brag/app/convert.py` 의 chunk_id ↔ 응답 ID 변환이 실제 1,099개에서 왕복 일치함을 확인했다 (2026-11-22, `to_response_chunk_id` → `to_internal_chunk_id`, 실패 0).
 - `section` 은 PDF 목차(북마크)에서 오며 표지 1쪽 2개 청크의 `section_path` 는 비어 있다.
+- **C 의 `ChunkStore`(PR #32) 시작 시 검사와의 대조 (2026-11-22, #32 코드를 읽기 전용으로 추출해 실제 1,099개로 실행)**: 로드·`check_documents` 통과. 결함을 넣어 보면 `chunk_id` 의 문서·페이지 ≠ `document_id`·`page_start`, 페이지 범위 초과, 중복 `chunk_id`, 미등록 문서는 **거부**하지만 **일부 페이지 누락과 빈 청크 파일은 통과**시키고, v1 형태(모델 축소 태깅)는 통과시킨다. 페이지 커버리지 검사는 A 의 `verify_handoff.py` 몫이며 아직 없다 (§5, 이전 STEP M6).
+- 비대상 모델 전용 레이저 절(24개 항목, 8개 루트, 37쪽)의 근거 목록은 `docs/OUT_OF_SCOPE_SECTIONS.md`. 현재 청크에서는 이 쪽들도 대상 5개 모델로 태깅돼 있다 (§4 한계 ②).
 
 ### 전달·변경 규칙
 1. 전달 시: 파일 SHA-256, 청크 수, 청킹 코드 git SHA, manifest 의 PDF SHA-256 을 PR 이나 메시지에 한 줄로 남긴다 (v1 은 `docs/DECISIONS.md` 에도 기록, ROLES 인수인계 표).

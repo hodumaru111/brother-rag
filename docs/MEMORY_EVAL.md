@@ -58,6 +58,8 @@ JSONL 한 줄 = 시나리오 1개: `scenario_id`, `category`, `purpose`, `sessio
 3. 실행마다 서버를 새로 띄우거나 `MemoryStore` 를 비우고, 시나리오마다 새 세션을 쓴다 (M-08 은 세션 2개).
 4. Memory off(기준)와 on 을 각각 실행해 시나리오별 통과/실패를 표로 낸다. 기록은 `runs/<id>/` 에, 보고서에는 요약만.
 5. Runner 독립성은 `docs/MEMORY.md` §2 의 독립성 테스트로 별도 확인한다 (이 평가와 분리).
+6. 실제 LLM 을 쓰는 실행은 공식 모델 설정(`gpt-6-luna`·`text-embedding-3-small`, `docs/API.md` §공식 모델)과 유료 호출 예산 절차를 따른다. 공지 원문은 A 가 직접 확인하지 못했다 (`docs/EVAL_OPERATIONS.md` §7.1).
+7. 시나리오의 범위 밖 모델·모델명 없는 질문 기대 동작은 PR #32 의 처리(`out_of_scope` 는 의도된 거부, 모델명 없음은 프롬프트 지시 + v1 태깅 후 코드 강제)와 같은 방향이다. 대상+범위 밖 **혼합 질문** 정책은 합의 전이라 시나리오에 넣지 않았다.
 
 ## 7. C·팀 확인 필요 사항
 1. `/chat` 요청·응답 스키마, `session_id` 전달 방식, 응답에 `detected_models` 가 노출되는지 (판정 기준 §4 가 의존).
