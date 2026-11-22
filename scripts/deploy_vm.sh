@@ -6,7 +6,8 @@
 #
 # - VM 에 GitHub 인증을 두지 않도록 git bundle 로 커밋을 복사한다. VM 의 /opt/brag 에 .git 이 있어
 #   /health 의 git_sha 가 배포 커밋과 같다 → 제출 SHA 와 대조한다 (docs/API.md 고정 버전 배포).
-# - 데이터(청크·색인)와 비밀 값(OpenAI 키)은 옮기지 않는다 (docs/DEPLOY.md).
+# - 설치 extra 는 VM 의 /etc/brag/brag.conf 의 BRAG_EXTRAS (없으면 api,generate). RAG 전환 시 retrieve 추가.
+# - 데이터(청크·색인)는 scripts/sync_vm_data.sh, 비밀 값(OpenAI 키)은 사람이 VM 에서 직접 넣는다 (docs/DEPLOY.md).
 set -euo pipefail
 REF="${1:-origin/main}"
 HOST="${BRAG_VM_HOST:?BRAG_VM_HOST=ubuntu@<VM IP> 가 필요합니다}"
@@ -27,7 +28,10 @@ scp -i "$KEY" -q "$TMP/brag.bundle" "$HOST:/tmp/brag.bundle"
 cd /opt/brag
 git fetch -q /tmp/brag.bundle '$FULL_REF:refs/remotes/bundle/deploy'
 git checkout -q -B main '$SHA'
-.venv/bin/pip install -q -e '.[api,generate]'
+EXTRAS=\$(sed -n 's/^BRAG_EXTRAS=//p' /etc/brag/brag.conf | tail -1)
+EXTRAS=\${EXTRAS:-api,generate}
+case \$EXTRAS in *[!a-z,]*) echo \"BRAG_EXTRAS 형식 오류: \$EXTRAS\" >&2; exit 2 ;; esac
+.venv/bin/pip install -q -e \".[\$EXTRAS]\"
 sudo systemctl restart brag-agent
 for i in 1 2 3 4 5 6 7 8 9 10; do curl -sf -m 5 http://127.0.0.1:8001/health && exit 0; sleep 2; done
 echo 'health 실패 — journalctl -u brag-agent 확인' >&2; exit 1"

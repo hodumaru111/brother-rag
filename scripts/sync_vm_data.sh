@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# 검증된 청크·색인 조합을 Runner VM 으로 옮긴다 (역할 C). 로컬(Git Bash 등) 저장소 루트에서 실행.
+#
+#   BRAG_VM_HOST=ubuntu@<VM IP> scripts/sync_vm_data.sh
+#   BRAG_VM_KEY 로 SSH 키 경로를 바꿀 수 있다 (기본 ~/.ssh/brag_oci).
+#
+# - 입력: data/processed/chunks.jsonl (A 인수인계 파일), data/index/ (B 색인: index_meta.json + 벡터 파일).
+#   configs/base.yaml 의 data.chunks / data.index_dir 와 같은 경로다.
+# - VM 의 임시 폴더(data/.incoming)에 먼저 받고, scripts/verify_vm_data.py 로 청크 해시·색인 메타
+#   (chunks_sha256, embedding_model)·ChunkStore 로딩을 대조한다. 통과할 때만 서비스 경로와 바꾸고 재시작한다.
+#   실패하면 기존 데이터는 그대로 둔다. 먼저 scripts/deploy_vm.sh 로 이 스크립트가 든 커밋을 배포해야 한다.
+# - 파일은 SSH 로만 옮기고 저장소·로그에 넣지 않는다. 출력은 해시·개수·모델명뿐이다.
+set -euo pipefail
+HOST="${BRAG_VM_HOST:?BRAG_VM_HOST=ubuntu@<VM IP> 가 필요합니다}"
+KEY="${BRAG_VM_KEY:-$HOME/.ssh/brag_oci}"
+SSH=(ssh -i "$KEY" -o BatchMode=yes)
+CHUNKS=data/processed/chunks.jsonl
+INDEX=data/index
+
+[ -f "$CHUNKS" ] || { echo "청크 파일 없음: $CHUNKS" >&2; exit 2; }
+[ -f "$INDEX/index_meta.json" ] || { echo "색인 메타 없음: $INDEX/index_meta.json" >&2; exit 2; }
+SHA="$(sha256sum "$CHUNKS" | cut -d' ' -f1)"
+echo "로컬 chunks sha256 = $SHA"
+
+"${SSH[@]}" "$HOST" "rm -rf /opt/brag/data/.incoming && mkdir -p /opt/brag/data/.incoming"
+tar -C data -cf - processed/chunks.jsonl index | "${SSH[@]}" "$HOST" "tar -C /opt/brag/data/.incoming -xf -"
+
+"${SSH[@]}" "$HOST" "set -e
+cd /opt/brag
+CONFIG=\$(sed -n 's/^BRAG_CONFIG=//p' /etc/brag/brag.conf | tail -1)
+[ -n \"\$CONFIG\" ] || { echo '/etc/brag/brag.conf 에 BRAG_CONFIG 가 없습니다' >&2; exit 2; }
+.venv/bin/python scripts/verify_vm_data.py --chunks data/.incoming/processed/chunks.jsonl \
+  --index-dir data/.incoming/index --config \"\$CONFIG\" --expect-sha '$SHA'
+mkdir -p data/processed
+rm -rf data/index.prev data/processed/chunks.jsonl.prev
+[ -e data/index ] && mv data/index data/index.prev
+[ -e data/processed/chunks.jsonl ] && mv data/processed/chunks.jsonl data/processed/chunks.jsonl.prev
+mv data/.incoming/index data/index
+mv data/.incoming/processed/chunks.jsonl data/processed/chunks.jsonl
+rm -rf data/.incoming
+sudo systemctl restart brag-agent
+for i in 1 2 3 4 5 6 7 8 9 10; do curl -sf -m 5 http://127.0.0.1:8001/health && exit 0; sleep 3; done
+echo 'health 실패 — journalctl -u brag-agent 확인. 이전 데이터는 *.prev 에 있음' >&2; exit 1"
+echo
+echo "데이터 반영 완료 (chunks sha256 $SHA). 이전 데이터는 VM 의 data/index.prev, chunks.jsonl.prev 에 있습니다."

@@ -3,7 +3,7 @@
 #
 #   BRAG_DOMAIN=<공인IP를-로바꾼>.sslip.io bash deploy/setup_vm.sh
 #
-# 하는 일: 스왑 2GB · 패키지(python3-venv, git, caddy) · venv 설치 · systemd 서비스 · VM 방화벽 80/443 · Caddy https
+# 하는 일: 스왑 2GB · 패키지(python3-venv, git, caddy) · 설정 파일 · venv 설치 · systemd 서비스 · VM 방화벽 80/443 · Caddy https
 # 하지 않는 일(사람이 직접):
 #   - 클라우드 보안 목록(OCI Security List) 인바운드 TCP 80, 443 허용
 #   - OpenAI 키: sudo nano /etc/brag/env  →  OPENAI_API_KEY=...  (권한 600, 저장소·로그에 넣지 않음)
@@ -23,16 +23,22 @@ fi
 sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-venv python3-pip git caddy >/dev/null
 
-# 3. Python 환경 (검색기 의존성은 B 구현 확정 후 extra 에 추가)
-[ -d .venv ] || python3 -m venv .venv
-.venv/bin/pip install -q --upgrade pip
-.venv/bin/pip install -q -e ".[api,generate]"
-
-# 4. 설정·비밀 파일 (비밀 값은 비워 둔다)
+# 3. 설정·비밀 파일 (비밀 값은 비워 둔다)
+#    BRAG_EXTRAS: 설치할 pyproject extra. 실제 RAG 전환 시 api,generate,retrieve 로 바꾼다 (B 검색기 PR 이후)
 sudo mkdir -p /etc/brag
-[ -f /etc/brag/brag.conf ] || echo "BRAG_CONFIG=configs/experiments/smoke.yaml" | sudo tee /etc/brag/brag.conf >/dev/null
+[ -f /etc/brag/brag.conf ] || printf 'BRAG_CONFIG=configs/experiments/smoke.yaml
+BRAG_EXTRAS=api,generate
+' | sudo tee /etc/brag/brag.conf >/dev/null
 [ -f /etc/brag/env ] || echo "# OPENAI_API_KEY=... (사람이 직접 입력)" | sudo tee /etc/brag/env >/dev/null
 sudo chown root:root /etc/brag/env && sudo chmod 600 /etc/brag/env
+
+# 4. Python 환경 (extra 는 brag.conf 의 BRAG_EXTRAS, 없으면 api,generate)
+EXTRAS="$(sed -n 's/^BRAG_EXTRAS=//p' /etc/brag/brag.conf | tail -1)"
+EXTRAS="${EXTRAS:-api,generate}"
+case "$EXTRAS" in *[!a-z,]*) echo "BRAG_EXTRAS 형식 오류: $EXTRAS" >&2; exit 2 ;; esac
+[ -d .venv ] || python3 -m venv .venv
+.venv/bin/pip install -q --upgrade pip
+.venv/bin/pip install -q -e ".[$EXTRAS]"
 
 # 5. systemd 서비스
 sudo cp deploy/brag-agent.service /etc/systemd/system/brag-agent.service
