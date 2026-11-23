@@ -1,20 +1,20 @@
 # Runner VM 현황과 A·B 작업지시서
 
-OCI VM은 생성됐고 SSH로 접속할 수 있다. Runner API는 아직 배포 전이다. **A는 검증한 v0 청크를 B에게 넘기고, B는 같은 청크로 Vector 색인과 검색기를 C에게 넘긴다. C는 이 두 작업과 병행해 VM의 서비스·HTTPS를 준비한다.** 배포 및 제출 절차는 [API 계약](API.md), 자료 취급은 [발제문 매핑 §8](BRIEF.md), 모듈 경계는 [기술 계약](TECHNICAL_CONTRACT.md)을 따른다.
+OCI VM에 Runner API 서버가 https로 떠 있다(11/23, 현재 `smoke` 설정 — 모든 질문 거부). 실제 RAG 응답은 B 검색기·색인과 청크·OpenAI 키를 붙인 뒤다. **A는 검증한 v0 청크를 B에게 넘기고, B는 같은 청크로 Vector 색인과 검색기를 C에게 넘긴다. C는 이 두 작업과 병행해 VM의 서비스·HTTPS를 준비한다.** 배포 및 제출 절차는 [API 계약](API.md), 자료 취급은 [발제문 매핑 §8](BRIEF.md), 모듈 경계는 [기술 계약](TECHNICAL_CONTRACT.md)을 따른다.
 
-## 1. 확인한 상태 · 2026-11-22 KST
+## 1. 확인한 상태 · 2026-11-23 KST
 
 | 항목 | 상태 | 확인 근거 |
 |---|---|---|
 | OCI 인스턴스 | 도쿄 리전 `VM.Standard.E2.1.Micro`(x86_64). 이전 ARM A1 생성은 리전 용량 부족으로 실패 | C 작업 기록 |
-| SSH·기본 환경 | SSH 접속 성공. Ubuntu 24.04.5 LTS, Python 3.12.3, RAM 952MiB, 루트 디스크 45G 중 약 42G 여유, 스왑 없음 | 읽기 전용 SSH로 재확인 |
-| 서비스·HTTPS | Caddy와 `brag`/`brag-agent` systemd 유닛 없음. 확인한 포트 중 SSH 22만 리슨, 로컬 8001의 `/health` 응답 없음 | 읽기 전용 SSH로 재확인. OCI 방화벽·외부 HTTPS·Portal Preflight는 아직 검증 전 |
-| 코드·데이터 | 확인한 배포 후보 경로(`~/brother-rag`, `/opt/brag`, `/srv/brag`)에서 배포 체크아웃을 찾지 못함. 배포 SHA 및 VM 내 데이터 인수는 미확인 | VM 경로 확인 및 저장소 대조 |
-| GitHub | v0 청킹 [#24](https://github.com/hodumaru111/brother-rag/pull/24) 및 `usage` [#35](https://github.com/hodumaru111/brother-rag/pull/35)는 `main` 반영. 목차 청킹·검증기 [#29](https://github.com/hodumaru111/brother-rag/pull/29) 및 API 연결 [#32](https://github.com/hodumaru111/brother-rag/pull/32)는 검토 중. 기준 `main`은 `daaaee8` | 공개 코드 상태. `main`의 `build_index`는 뼈대이고 #32의 기본 실행 경로에도 실제 검색기 주입이 필요함 |
+| SSH·기본 환경 | SSH 접속 성공. Ubuntu 24.04.5 LTS, Python 3.12.3, RAM 952MiB, 루트 디스크 45G 중 약 42G 여유. **스왑 2GB 추가(11/23)** | 읽기 전용 SSH로 재확인 |
+| 서비스·HTTPS | **11/23 구성 완료.** systemd `brag-agent`(`127.0.0.1:8001`, 재부팅 시 자동 시작) + Caddy https(Let's Encrypt 자동 인증서). OCI 보안 목록·VM iptables 에 TCP 80/443 허용 | 외부망에서 `/health` 200, `/agent/invoke` 200(규격 형식·`usage` 포함) 확인. 주소에 `/` 를 붙여도 리다이렉트 없음. Portal Preflight 는 11/23 09:00 이후 실행 |
+| 코드·데이터 | `/opt/brag` 에 `main` `cb1a95e` 배포(`scripts/deploy_vm.sh`, git bundle 방식이라 VM 에 GitHub 인증 없음). 실행 설정 `configs/experiments/smoke.yaml`. 청크·색인·OpenAI 키는 아직 없음 | `/health` 의 `git_sha`·`config_name` 으로 확인 |
+| GitHub | `main` `cb1a95e`: 청킹(#24·#29), `ChunkStore`·`RagPipeline`(#32), 생성(#22), `usage`(#35), 인수인계 검증기(#42) 반영. 검색기 연결 `retrieval.factory` [#40](https://github.com/hodumaru111/brother-rag/pull/40)와 이 배포 구성 [#55](https://github.com/hodumaru111/brother-rag/pull/55)는 검토 중. **B 검색기 PR은 아직 없음** | 공개 코드 상태. `main`의 `build_index`는 뼈대. 실제 검색 응답 검증은 B 검색기 + #40 이후 |
 
-VM SSH 주소와 접속 권한은 C가 관리한다. A와 B의 첫 인수인계는 각자 로컬에서 완료할 수 있다.
+VM SSH 주소·접속 키와 제출 Endpoint 주소는 C가 관리한다(저장소에 적지 않는다). A와 B의 첫 인수인계는 각자 로컬에서 완료할 수 있다.
 
-위 표는 점검 당시 기록이다. 인수인계와 배포 시점에는 원격 `main`의 전체 SHA와 #29·#36의 머지 여부를 다시 확인한다. 그 시점의 생성 명령과 해시를 인수인계 기록에 남긴다.
+위 표는 점검 당시 기록이다. 인수인계와 배포 시점에는 원격 `main`의 전체 SHA와 B 검색기·#40의 머지 여부를 다시 확인한다. 그 시점의 생성 명령과 해시를 인수인계 기록에 남긴다.
 
 ## 2. A → B · 청크와 검증 결과 전달
 
@@ -56,5 +56,23 @@ VM SSH 주소와 접속 권한은 C가 관리한다. A와 B의 첫 인수인계�
 2. 앱 서비스는 systemd로 실행하고 `127.0.0.1:8001`에 바인딩한다. Caddy가 HTTPS를 받아 앱으로 전달하도록 구성한다. OCI 인바운드와 VM 방화벽에서 HTTPS 및 인증서 발급에 필요한 포트만 열고, SSH는 관리자 접속 범위로 제한한다. OpenAI 키는 서버의 보호된 서비스 환경 파일을 통해 주입한다. Runner의 평가 엔드포인트는 [API 계약](API.md)에 따라 별도 인증 없이 호출 가능해야 한다.
 3. VM 내부와 외부망 양쪽에서 `/health`를 확인하고, 공개 DEV 질문으로 `/agent/invoke`의 근거·거부 동작을 검증한다. 공개 DEV 10문항의 60초 제한, `usage`의 공식 모델명과 실측 토큰 합계, 실행 SHA·설정·색인 일치까지 확인한 뒤 Portal Preflight를 실행한다. 11/23 첫 제출 전에 A의 최소 적용 범위 검수, B·C 실제 연결, Preflight 결과를 함께 보고 제출 가능 여부를 결정한다. 미완료라면 공식 제출을 보류한다. 점수 반영 기준과 재실행 시점은 최신 운영 공지·Portal을 확인하고, 최종 제출 절차는 [API 계약](API.md)을 따른다.
 4. 제출 전에 실패하면 Portal 제출을 보류하고 실패 단계를 C가 기록한다. 이전에 검증한 배포가 있으면 코드 SHA·설정·청크·색인을 같은 조합으로 되돌려 다시 점검한다. 제출한 뒤에는 평가가 끝날 때까지 해당 조합과 엔드포인트를 유지한다.
+
+### 4-1. 구성 파일과 명령 (11/23 구성)
+| 파일 | 용도 |
+|---|---|
+| `deploy/setup_vm.sh` | VM 최초 설정(스왑·패키지·venv·systemd·iptables 80/443·Caddy). VM 의 `/opt/brag` 에서 `BRAG_DOMAIN=<주소> bash deploy/setup_vm.sh`. 여러 번 실행해도 안전 |
+| `deploy/brag-agent.service` | systemd 유닛. 실행 config 는 `/etc/brag/brag.conf` 의 `BRAG_CONFIG`, 비밀 값은 `/etc/brag/env`(권한 600) |
+| `deploy/Caddyfile` | https 역방향 프록시 템플릿 (`__BRAG_DOMAIN__` 치환) |
+| `scripts/deploy_vm.sh` | 로컬에서 `BRAG_VM_HOST=ubuntu@<VM IP> scripts/deploy_vm.sh [origin/main]` — git bundle 로 커밋을 옮기고 의존성 설치·재시작·`/health` 확인 |
+| `/etc/brag/brag.conf` (VM) | `BRAG_CONFIG`(실행 설정)와 `BRAG_EXTRAS`(설치할 pyproject extra, 기본 `api,generate`). 두 스크립트가 이 값으로 `pip install -e ".[...]"` 한다 |
+| `scripts/sync_vm_data.sh` | 로컬에서 `BRAG_VM_HOST=ubuntu@<VM IP> scripts/sync_vm_data.sh` — `data/processed/chunks.jsonl`·`data/index/` 를 VM 임시 폴더로 옮기고 `scripts/verify_vm_data.py` 로 대조한 뒤 통과할 때만 교체·재시작. 실패하면 기존 데이터 유지, 교체 전 데이터는 `*.prev` |
+
+- **사람이 직접 하는 일**: 클라우드 보안 목록 80/443 허용(완료), OpenAI 키 입력(`sudo nano /etc/brag/env` → `OPENAI_API_KEY=...`), Portal [Agent 설정]·[사전 테스트]·[공식 제출].
+- **설정 전환 (B 검색기 PR + #40 머지 후)**: 순서대로 진행한다.
+  1. VM `/etc/brag/brag.conf` 에 `BRAG_EXTRAS=api,generate,retrieve` 를 넣고 `scripts/deploy_vm.sh origin/main` 으로 배포한다. 빠뜨리면 검색기 생성 시 `kiwipiepy`·`rank-bm25` import 오류가 난다. `retrieve` 그룹의 `sentence-transformers`(torch)·`faiss-cpu` 는 1GB VM·디스크에 부담이 크므로, B 검색기가 쓰지 않으면 가벼운 extra 로 나누는 것을 B와 정한다.
+  2. **반입 전 확인**: 운영 공지·수업 자료 이용 규칙에서 팀 VM 내부 보관이 허용되는지 확인하고 팀(A·B·C) 승인을 받는다. VM 에는 추론에 필요한 청크·색인만 SSH 로 옮기고 **PDF 원본은 옮기지 않는다**(서버는 청크·색인과 커밋된 `data/manifest.json` 만 읽는다). 청크를 다시 만들거나 해시가 바뀌면 이전 색인을 쓰지 않고 B가 다시 색인한다.
+  3. `scripts/sync_vm_data.sh` 로 청크·색인을 옮긴다. VM에서 다시 계산한 청크 SHA-256 = 로컬 값(A 인수인계 `9b779d80…`) = `index_meta.json` 의 `chunks_sha256`, `embedding_model` = `text-embedding-3-small`, `ChunkStore` 로딩을 자동으로 대조한다. 서비스 재시작 뒤에는 설정의 `data.chunks`·`data.index_dir`(서비스가 실제로 읽는 파일)를 한 번 더 대조하고 서비스 메모리를 출력한다. 색인 파일(`vector_batch_*` 등) 누락은 B 검색기 로더가 시작 시 오류로 멈추게 하는 것으로 B와 맞춘다(목록·개수를 `index_meta.json` 에 남기면 대조 스크립트에도 추가).
+  4. `BRAG_CONFIG` 를 rag 설정으로 바꾸고 `sudo systemctl restart brag-agent`. 시작 시 메모리(`systemctl status brag-agent` 의 Memory)와 공개 DEV 질의 지연을 기록한다.
+- **제출 직전**: 원격 `main` 전체 SHA = VM `/health` 의 `git_sha` 인지, `config_name` 이 의도한 설정인지 확인한다.
 
 **공유 범위:** PR에는 명령, 커밋, 해시, 집계, 판정만 기록한다. PDF·청크·색인·키와 비공개 평가 질문·응답은 Git이나 보고서에 넣지 않는다.

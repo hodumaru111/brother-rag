@@ -1,3 +1,4 @@
 extends: ../base.yaml
 retrieval:
   stages: [vector]
+  factory: brag.retrieve.vector:build_retriever   # Vector 단독 (Kiwi 미로드, 메모리 작음). search() 만 있어 stages 는 [vector]

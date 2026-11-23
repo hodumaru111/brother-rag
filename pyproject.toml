@@ -21,12 +21,10 @@ dependencies = [
 dev = ["pytest==9.2.0", "ruff==0.17.3", "pre-commit==4.7.0", "httpx2==2.16.0"]
 # 역할 A: PDF 파싱 (본문·북마크 = PyMuPDF, 표 = pdfplumber)
 ingest = ["pymupdf==2.1", "pdfplumber==0.11.10"]
-# 역할 B: 검색. torch는 sentence-transformers가 함께 설치함 (CPU 전용 설치는 README 참고)
+# 역할 B: 현재 검색기는 Kiwi BM25와 OpenAI 임베딩 색인을 사용한다.
 retrieve = [
   "kiwipiepy==0.24.1",
   "rank-bm25==0.2.2",
-  "sentence-transformers==6.2.0",
-  "faiss-cpu==1.15.1",
 ]
 # 역할 C: 생성 모델 2종 비교용 SDK. 수업에서 허용된 모델에 맞게 교체 가능 (교체 시 PR)
 generate = ["anthropic==2.5.0", "openai==3.45.0"]
