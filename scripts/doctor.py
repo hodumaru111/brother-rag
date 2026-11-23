@@ -151,6 +151,25 @@ def check_env() -> None:
             ok(f".env {k}", f"설정됨 (…{v[-4:]})")
         else:
             warn(f".env {k}", "비어 있음 (생성 단계 전까지는 괜찮음)")
+    check_vm_access(keys)
+
+
+def check_vm_access(keys: dict[str, str]) -> None:
+    """(선택) Runner VM 접속 값. 배포·VM 점검을 할 팀원만 필요 (docs/DEPLOY.md §4-2). 주소는 출력하지 않는다."""
+    host = os.getenv("BRAG_VM_HOST") or keys.get("BRAG_VM_HOST", "").strip('"')
+    if not host:
+        warn(".env BRAG_VM_HOST", "비어 있음 (VM 접속이 필요할 때만 설정, docs/DEPLOY.md §4-2)")
+        return
+    if not re.fullmatch(r"[a-z_][a-z0-9_-]*@[A-Za-z0-9.-]+", host):
+        fail(".env BRAG_VM_HOST", "형식 오류 → ubuntu@<VM IP> (주석은 다음 줄에)")
+    else:
+        ok(".env BRAG_VM_HOST", "설정됨")
+    key_value = (os.getenv("BRAG_VM_KEY") or keys.get("BRAG_VM_KEY", "")).strip('"')
+    key = Path(key_value or "~/.ssh/brag_oci").expanduser()
+    if key.is_file():
+        ok(".env BRAG_VM_KEY", f"키 파일 있음 ({key.name})")
+    else:
+        fail(".env BRAG_VM_KEY", f"키 파일 없음: {key} → ssh-keygen 후 공개키를 C 에게 전달")
 
 
 def check_pdfs(fix_names: bool) -> None:
