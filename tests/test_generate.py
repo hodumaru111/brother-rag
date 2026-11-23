@@ -237,14 +237,14 @@ def test_prompt_without_model():
     assert f"질문의 모델: {NO_MODEL_LABEL}" in build_prompt("v1", "용지 걸림 해결", [], CHUNKS)
 
 
-def test_v2_preserves_table_and_footnote_with_shared_scope():
+def test_v3_preserves_table_and_footnote_with_shared_scope():
     table = "모델\t조건\t예외\nA\t\t*\n  * 별도의 조건"
     chunks = [c.model_copy(update={"text": table, "model_tag_source": "document"}) for c in CHUNKS]
-    prompt = build_prompt("v2", Q, ["MFC-L2805DW"], chunks)
+    prompt = build_prompt("v3", Q, ["MFC-L2805DW"], chunks)
     assert prompt.count(DOCUMENT_TAG_NOTE) == 1
     assert prompt.count("[모든 근거의 적용 모델]") == 1
     assert prompt.count(table) == 2 and "[2] 전원" in prompt
-    mixed = build_prompt("v2", Q, [], [chunks[0], CHUNKS[1]])
+    mixed = build_prompt("v3", Q, [], [chunks[0], CHUNKS[1]])
     assert "[모든 근거의 적용 모델]" not in mixed and mixed.count("[적용 모델]") == 2
 
 
@@ -255,7 +255,7 @@ def test_missing_sdk_usage_records_failed_call(monkeypatch):
     client = LLMClient(_cfg(**{MODEL: {"input": 1, "output": 2}}))
     completions = SimpleNamespace(create=lambda **kwargs: SimpleNamespace(usage=None))
     client.backend._client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
-    result = generate_answer(Q, CHUNKS, [], Deadline(5), client, "v2")
+    result = generate_answer(Q, CHUNKS, [], Deadline(5), client, "v3")
     assert (result.status, result.error_stage) == (Status.GENERATION_ERROR, "usage")
     assert len(result.llm_calls) == 1 and result.llm_calls[0].error
 

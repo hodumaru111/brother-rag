@@ -34,7 +34,7 @@ def normalize_text(text: str) -> str:
 
 def format_context(chunks: list[Chunk], *, preserve_layout: bool = False) -> str:
     blocks = []
-    # v2는 모든 청크의 적용 모델·태그 출처가 같을 때만 목록을 한 번 표시한다.
+    # v3는 모든 청크의 적용 모델·태그 출처가 같을 때만 목록을 한 번 표시한다.
     scopes = {(tuple(c.applicable_models), c.model_tag_source) for c in chunks}
     common_scope = preserve_layout and len(chunks) > 1 and len(scopes) == 1
     for i, c in enumerate(chunks, start=1):
@@ -53,6 +53,6 @@ def format_context(chunks: list[Chunk], *, preserve_layout: bool = False) -> str
 def build_prompt(version: str, question: str, models: list[str], chunks: list[Chunk]) -> str:
     return load_template(version).format(
         models=", ".join(models) if models else NO_MODEL_LABEL,
-        context=format_context(chunks, preserve_layout=version == "v2"),
+        context=format_context(chunks, preserve_layout=version == "v3"),
         question=question.strip(),
     )
