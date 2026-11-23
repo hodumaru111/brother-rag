@@ -1,6 +1,6 @@
 # Runner VM 현황과 A·B 작업지시서
 
-OCI VM에 Runner API 서버가 https로 떠 있다(11/23, 현재 `smoke` 설정 — 모든 질문 거부). 실제 RAG 응답은 B 검색기·색인과 청크·OpenAI 키를 붙인 뒤다. **A는 검증한 v0 청크를 B에게 넘기고, B는 같은 청크로 Vector 색인과 검색기를 C에게 넘긴다. C는 이 두 작업과 병행해 VM의 서비스·HTTPS를 준비한다.** 배포 및 제출 절차는 [API 계약](API.md), 자료 취급은 [발제문 매핑 §8](BRIEF.md), 모듈 경계는 [기술 계약](TECHNICAL_CONTRACT.md)을 따른다.
+OCI VM의 Runner API는 HTTPS로 응답하며 현재 `smoke` 설정으로 모든 질문을 거부한다. OpenAI 키는 서비스에 반영됐다. A는 검증한 v0 청크를 B에게 전달하고, B는 같은 청크로 만든 Vector 색인과 검색기를 C에게 전달한다. C는 이를 VM에 배포하고 공개 DEV 질문으로 실제 RAG 답변을 확인한다. 배포 및 제출 절차는 [API 계약](API.md), 자료 취급은 [발제문 매핑 §8](BRIEF.md), 모듈 경계는 [기술 계약](TECHNICAL_CONTRACT.md)을 따른다.
 
 ## 1. 확인한 상태 · 2026-11-23 KST
 
@@ -9,12 +9,13 @@ OCI VM에 Runner API 서버가 https로 떠 있다(11/23, 현재 `smoke` 설정 
 | OCI 인스턴스 | 도쿄 리전 `VM.Standard.E2.1.Micro`(x86_64). 이전 ARM A1 생성은 리전 용량 부족으로 실패 | C 작업 기록 |
 | SSH·기본 환경 | SSH 접속 성공. Ubuntu 24.04.5 LTS, Python 3.12.3, RAM 952MiB, 루트 디스크 45G 중 약 42G 여유. **스왑 2GB 추가(11/23)** | 읽기 전용 SSH로 재확인 |
 | 서비스·HTTPS | **11/23 구성 완료.** systemd `brag-agent`(`127.0.0.1:8001`, 재부팅 시 자동 시작) + Caddy https(Let's Encrypt 자동 인증서). OCI 보안 목록·VM iptables 에 TCP 80/443 허용 | 외부망에서 `/health` 200, `/agent/invoke` 200(규격 형식·`usage` 포함) 확인. 주소에 `/` 를 붙여도 리다이렉트 없음. Portal Preflight 는 11/23 09:00 이후 실행 |
-| 코드·데이터 | `/opt/brag` 에 `main` `cb1a95e` 배포(`scripts/deploy_vm.sh`, git bundle 방식이라 VM 에 GitHub 인증 없음). 실행 설정 `configs/experiments/smoke.yaml`. 청크·색인·OpenAI 키는 아직 없음 | `/health` 의 `git_sha`·`config_name` 으로 확인 |
-| GitHub | `main` `cb1a95e`: 청킹(#24·#29), `ChunkStore`·`RagPipeline`(#32), 생성(#22), `usage`(#35), 인수인계 검증기(#42) 반영. 검색기 연결 `retrieval.factory` [#40](https://github.com/hodumaru111/brother-rag/pull/40)와 이 배포 구성 [#55](https://github.com/hodumaru111/brother-rag/pull/55)는 검토 중. **B 검색기 PR은 아직 없음** | 공개 코드 상태. `main`의 `build_index`는 뼈대. 실제 검색 응답 검증은 B 검색기 + #40 이후 |
+| 실행 코드·데이터 | VM이 보고한 커밋은 `6f51ba8`, 설정은 `smoke`. 기본 배포 경로에 `chunks.jsonl`과 `index_meta.json`이 없음 | VM 내부 `/health`에서 HTTP 200과 `status=ok` 확인. 두 파일의 존재 여부를 별도로 점검 |
+| OpenAI 키 | `/etc/brag/env`에 설정. 소유자 `root:root`, 권한 `0600` | 재시작 후 `brag-agent`가 `active`이고 실행 프로세스에 `OPENAI_API_KEY`가 전달된 것을 확인. 실제 OpenAI 호출을 통한 인증은 미검증 |
+| GitHub | 검색기 연결 [#40](https://github.com/hodumaru111/brother-rag/pull/40), VM 배포 구성 [#55](https://github.com/hodumaru111/brother-rag/pull/55), Vector·Hybrid 검색기 [#56](https://github.com/hodumaru111/brother-rag/pull/56) 병합 완료 | 점검 당시 원격 `main`은 `0f40b2a`. 위 실행 커밋은 VM `/health` 기준 |
 
 VM SSH 주소·접속 키와 제출 Endpoint 주소는 C가 관리한다(저장소에 적지 않는다). A와 B의 첫 인수인계는 각자 로컬에서 완료할 수 있다.
 
-위 표는 점검 당시 기록이다. 인수인계와 배포 시점에는 원격 `main`의 전체 SHA와 B 검색기·#40의 머지 여부를 다시 확인한다. 그 시점의 생성 명령과 해시를 인수인계 기록에 남긴다.
+인수인계 기록에 생성 명령과 해시를 남긴다. 배포 시점에는 원격 `main`에서 선택한 커밋의 전체 SHA를 기록하고, 배포 후 `/health`의 실행 SHA·설정과 대조한다.
 
 ## 2. A → B · 청크와 검증 결과 전달
 
@@ -43,7 +44,7 @@ VM SSH 주소·접속 키와 제출 Endpoint 주소는 C가 관리한다(저장�
 
 1. A가 파일을 넘기기 전에는 합성 `Chunk`로 색인 생성·로딩과 `Retriever.search(query, models, top_k)`를 구현한다. 대상 모델 교집합으로 필터하고, `models=[]`일 때만 필터 없이 검색한다. 반환값은 순위·점수·ID·문서·페이지의 `RetrievalHit`이다. Hybrid와 Re-ranking 비교는 Vector 연결을 검증한 뒤 진행한다.
 2. A가 넘긴 청크 SHA-256과 수령 파일 해시가 일치한 뒤 팀 설정의 `text-embedding-3-small`로 색인을 생성한다. `index_meta.json`에 청크 해시, 모델명, 벡터 차원, 청크 수를 기록한다. C에는 검색기와 함께 색인 입력과 동일한 `ChunkStore` 파일, 두 파일의 해시, 설정·의존성·생성 및 로딩 명령을 전달한다. 청크 해시가 바뀌면 다시 색인한다.
-3. Linux x86_64·Python 3.12에서 시작과 검색 시 최대 메모리·지연을 측정한다. 약 1GB인 VM에는 우선 NumPy Vector 검색과 필요한 경우 BM25만으로 첫 구성을 검증한다. 현재 `retrieve` 그룹의 `sentence-transformers`·`torch`·`faiss-cpu`가 첫 배포에 필요한지 분리해 확인한다. 로컬에서 색인을 만들고 VM에는 검증된 청크·색인 조합을 전달하는 방식도 검토한다.
+3. Linux x86_64·Python 3.12에서 시작과 검색 시 최대 메모리·지연을 측정한다. 약 1GB인 VM에는 우선 NumPy Vector 검색과 필요한 경우 BM25만으로 첫 구성을 검증한다. 로컬에서 색인을 만들고 VM에는 검증된 청크·색인 조합을 전달하는 방식도 검토한다.
 4. 첫 Vector 연결을 확인한 뒤 B·C가 요청별 단계 결과 전달 계약을 맞춘다. `PipelineResult.retrieval`에 단계를 남기고, API는 최종 단계에서 근거를 구성하게 한다.
 
 **완료 증빙:** 코드 PR, 재현 명령, 청크·색인 SHA-256, 모델과 차원, 모델 필터 테스트, 공개 평가셋 확보 후 Hit@5(분모 포함)와 검색 지연을 남긴다. 색인 파일은 허용된 경로로 C에게 전달한다.
@@ -67,9 +68,9 @@ VM SSH 주소·접속 키와 제출 Endpoint 주소는 C가 관리한다(저장�
 | `/etc/brag/brag.conf` (VM) | `BRAG_CONFIG`(실행 설정)와 `BRAG_EXTRAS`(설치할 pyproject extra, 기본 `api,generate`). 두 스크립트가 이 값으로 `pip install -e ".[...]"` 한다 |
 | `scripts/sync_vm_data.sh` | 로컬에서 `BRAG_VM_HOST=ubuntu@<VM IP> scripts/sync_vm_data.sh` — `data/processed/chunks.jsonl`·`data/index/` 를 VM 임시 폴더로 옮기고 `scripts/verify_vm_data.py` 로 대조한 뒤 통과할 때만 교체·재시작. 실패하면 기존 데이터 유지, 교체 전 데이터는 `*.prev` |
 
-- **사람이 직접 하는 일**: 클라우드 보안 목록 80/443 허용(완료), OpenAI 키 입력(`sudo nano /etc/brag/env` → `OPENAI_API_KEY=...`), Portal [Agent 설정]·[사전 테스트]·[공식 제출].
-- **설정 전환 (B 검색기 PR + #40 머지 후)**: 순서대로 진행한다.
-  1. VM `/etc/brag/brag.conf` 에 `BRAG_EXTRAS=api,generate,retrieve` 를 넣고 `scripts/deploy_vm.sh origin/main` 으로 배포한다. 빠뜨리면 검색기 생성 시 `kiwipiepy`·`rank-bm25` import 오류가 난다. `retrieve` 그룹의 `sentence-transformers`(torch)·`faiss-cpu` 는 1GB VM·디스크에 부담이 크므로, B 검색기가 쓰지 않으면 가벼운 extra 로 나누는 것을 B와 정한다.
+- **운영자 설정**: 클라우드 보안 목록 80/443 허용과 VM 서비스 키 주입을 완료했다. Portal의 Agent 설정·사전 테스트·공식 제출은 별도로 진행한다.
+- **실제 RAG 설정으로 전환하는 순서**
+  1. VM `/etc/brag/brag.conf`에 `BRAG_EXTRAS=api,generate,retrieve`를 넣고 `scripts/deploy_vm.sh origin/main`으로 배포한다. `retrieve` 그룹은 `kiwipiepy`와 `rank-bm25`를 설치한다.
   2. **반입 전 확인**: 운영 공지·수업 자료 이용 규칙에서 팀 VM 내부 보관이 허용되는지 확인하고 팀(A·B·C) 승인을 받는다. VM 에는 추론에 필요한 청크·색인만 SSH 로 옮기고 **PDF 원본은 옮기지 않는다**(서버는 청크·색인과 커밋된 `data/manifest.json` 만 읽는다). 청크를 다시 만들거나 해시가 바뀌면 이전 색인을 쓰지 않고 B가 다시 색인한다.
   3. `scripts/sync_vm_data.sh` 로 청크·색인을 옮긴다. VM에서 다시 계산한 청크 SHA-256 = 로컬 값(A 인수인계 `9b779d80…`) = `index_meta.json` 의 `chunks_sha256`, `embedding_model` = `text-embedding-3-small`, `ChunkStore` 로딩을 자동으로 대조한다. 서비스 재시작 뒤에는 설정의 `data.chunks`·`data.index_dir`(서비스가 실제로 읽는 파일)를 한 번 더 대조하고 서비스 메모리를 출력한다. 색인 파일(`vector_batch_*` 등) 누락은 B 검색기 로더가 시작 시 오류로 멈추게 하는 것으로 B와 맞춘다(목록·개수를 `index_meta.json` 에 남기면 대조 스크립트에도 추가).
   4. `BRAG_CONFIG` 를 rag 설정으로 바꾸고 `sudo systemctl restart brag-agent`. 시작 시 메모리(`systemctl status brag-agent` 의 Memory)와 공개 DEV 질의 지연을 기록한다.
