@@ -215,7 +215,7 @@ def test_real_provider_requires_price(monkeypatch):
 
 
 # ───────────── 프롬프트 ─────────────
-@pytest.mark.parametrize("version", ["v1", "v2"])
+@pytest.mark.parametrize("version", ["v1", "v2", "v4"])
 def test_prompt_filled(version):
     p = build_prompt(version, Q, ["MFC-L2805DW"], CHUNKS)
     assert "<!--" not in p and "{" not in p
@@ -235,6 +235,24 @@ def test_prompt_v2_rules():
     assert "여러 항목을 함께 물을 때" in t and "설명서에서 확인되지 않습니다" in t
     # 근거가 없는 항목 안내 문구는 거부 토큰과 달라야 한다 (섞이면 generator 가 format 오류로 처리)
     assert INSUFFICIENT_TOKEN not in "설명서에서 확인되지 않습니다"
+
+
+def test_prompt_v4_keeps_v2_rules_and_adds_three():
+    """v4 = v2 규칙 그대로 + B 제안 3개(직접 쓴 근거만 인용, 수치·단위 그대로, 간결하게)."""
+    v2 = load_template("v2")
+    v4 = load_template("v4")
+    v2_rules = [ln for ln in v2.splitlines() if ln[:2] in {"1.", "2.", "4.", "5."}]
+    assert len(v2_rules) == 4 and all(r in v4 for r in v2_rules)
+    assert "3. 모든 주장 끝에 [근거 번호]를 붙인다. 답변에 직접 사용한 근거만 인용한다." in v4
+    assert "수치와 단위가 있으면 그대로 옮긴다" in v4
+    assert "묻지 않은 부가 설명을 덧붙이지 않는다" in v4
+
+
+def test_v4_experiment_config():
+    cfg = load_config("configs/experiments/B_hybrid_minmax_rerank_v4.yaml")
+    base = load_config("configs/experiments/B_hybrid_minmax_rerank.yaml")
+    assert cfg["generation"]["prompt_version"] == "v4"
+    assert cfg["retrieval"] == base["retrieval"]  # 프롬프트만 다르다 (한 번에 한 변수)
 
 
 def test_base_config_uses_prompt_v2():
