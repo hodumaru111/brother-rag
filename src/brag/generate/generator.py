@@ -12,6 +12,9 @@
   넣지 않은 근거 번호(범위 밖)를 하나라도 인용하면 generation_error
   (없는 출처를 단 주장이 섞인 답변을 내보내지 않는다) — 정상 거부로 세지 않는다.
 - LLM 호출 실패는 generation_error, 시간 한도 초과는 timeout.
+- 거부 토큰 대신 "설명서에서 확인되지 않습니다" 같은 문장만으로 답한 경우(모든 문장이 '못 찾음'
+  표현)는 아무것도 답하지 않은 것이므로 정상 거부로 바꾼다 (error_stage="not_found_answer").
+  일부 항목에라도 답한 복합 답변은 그대로 답변이다 (프롬프트 v2·v4 규칙 5).
 """
 
 from __future__ import annotations
@@ -76,6 +79,20 @@ def is_insufficient(text: str) -> bool:
     return text.strip().strip("*`\"'. \n") == INSUFFICIENT_TOKEN
 
 
+# 프롬프트 규칙 5 의 안내 문구("설명서에서 확인되지 않습니다")와 같은 뜻의 '못 찾음' 서술로 끝나는 문장.
+# 문장 끝 서술형만 본다: "용지가 확인되지 않으면 다시 넣으세요" 같은 절차 문장은 답변이다.
+_NOT_FOUND_END = re.compile(
+    r"(확인되지\s*않|확인할\s*수\s*없|찾을\s*수\s*없|근거가\s*없)(습니다|다|음)\s*[.。!]*$"
+)
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?。])\s+|\n+")
+
+
+def is_not_found_only(answer: str) -> bool:
+    """인용 표시를 뺀 답변의 모든 문장이 '못 찾음' 서술인지 (= 질문의 어느 항목에도 답하지 않음)."""
+    sentences = [s.strip(" -*•\t") for s in _SENTENCE_SPLIT.split(answer) if s.strip(" -*•\t.。")]
+    return bool(sentences) and all(_NOT_FOUND_END.search(s) for s in sentences)
+
+
 def generate_answer(
     question: str,
     chunks: list[Chunk],
@@ -108,6 +125,7 @@ def generate_answer(
             error_message="빈 응답" if not text.strip() else "거부 토큰과 다른 내용이 섞인 응답",
         )
 
+    # 범위 밖 인용은 '못 찾음' 판정보다 먼저 본다: "확인되지 않습니다 [9]" 도 generation_error (#73 B 리뷰)
     bad = invalid_citations(text, len(chunks))
     if bad:
         return GenerationResult(
@@ -116,8 +134,12 @@ def generate_answer(
             error_stage="citation",
             error_message=f"넣지 않은 근거 번호 인용: {bad[:5]} (근거 {len(chunks)}개)",
         )
-    idx = parse_citations(text, len(chunks))
     answer = strip_citation_marks(text)
+    if is_not_found_only(answer):
+        return GenerationResult(
+            status=Status.INSUFFICIENT_EVIDENCE, llm_calls=calls, error_stage="not_found_answer"
+        )
+    idx = parse_citations(text, len(chunks))
     if not idx or not answer:
         return GenerationResult(
             status=Status.GENERATION_ERROR,

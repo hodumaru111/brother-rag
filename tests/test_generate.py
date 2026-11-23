@@ -331,6 +331,47 @@ def test_mixed_or_empty_reply_is_format_error(reply):
     assert res.answer == "" and res.citations == []
 
 
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "설명서에서 확인되지 않습니다. [1]",  # 거부 토큰 대신 안내 문구로만 답함 (모의 100문항 P-095 유형)
+        "설명서에서 확인되지 않습니다.",  # 인용 없음
+        "- A: 설명서에서 확인되지 않습니다.\n- B: 설명서에서 확인되지 않습니다. [2]",
+        "해당 정보는 찾을 수 없습니다. 두 모델을 비교하는 근거가 없습니다.",
+    ],
+)
+def test_not_found_only_answer_is_refusal(reply):
+    """모든 문장이 '못 찾음' 표현이면 아무 항목에도 답하지 않은 것 → 정상 거부 (False Answer 방지)."""
+    res, _ = _gen([reply])
+    assert res.status == Status.INSUFFICIENT_EVIDENCE and res.error_stage == "not_found_answer"
+    assert res.answer == "" and res.citations == [] and res.llm_calls
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "피크는 약 920 W입니다 [1]. 대기 전력은 설명서에서 확인되지 않습니다.",  # 복합: 일부 항목 답함
+        "아니요. 이 모델은 설명서에서 확인되지 않습니다 [1].",  # "아니요" 는 답의 일부
+        "- A: 920 W [1]\n- B: 설명서에서 확인되지 않습니다.",
+        "용지가 확인되지 않으면 용지함을 다시 끼우세요 [1].",  # 조건절의 '확인되지 않' 은 답변
+        "토너를 찾을 수 없다는 메시지가 뜨면 카트리지를 다시 장착하세요 [2].",
+    ],
+)
+def test_partial_not_found_stays_answered(reply):
+    res, _ = _gen([reply])
+    assert res.status == Status.ANSWERED and res.citations
+
+
+@pytest.mark.parametrize(
+    "reply",
+    ["설명서에서 확인되지 않습니다 [9].", "- A: 확인되지 않습니다 [1]\n- B: 찾을 수 없습니다 [3]"],
+)
+def test_not_found_with_out_of_range_citation_is_error(reply):
+    """'못 찾음' 문장이어도 넣지 않은 근거 번호를 인용하면 정상 거부가 아니라 인용 오류 (#73 B 리뷰)."""
+    res, _ = _gen([reply])  # 근거 2개
+    assert res.status == Status.GENERATION_ERROR and res.error_stage == "citation"
+
+
 @pytest.mark.parametrize("reply", ["A는 920 W [1]. B는 50 W [99].", "A [1, 3]. B [2]."])
 def test_any_invalid_citation_number_is_error(reply):
     """넣지 않은 근거 번호가 하나라도 있으면 그 답변을 내보내지 않는다 (#22 리뷰 2)."""
