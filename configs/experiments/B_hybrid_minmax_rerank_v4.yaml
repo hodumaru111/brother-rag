@@ -1,0 +1,4 @@
+extends: B_hybrid_minmax_rerank.yaml
+# B_hybrid_minmax_rerank 와 프롬프트만 다르다: v2 -> v4 (B 제안 규칙 3개). 비교 결과는 PR 참고.
+generation:
+  prompt_version: v4
