@@ -1,0 +1,12 @@
+extends: ../base.yaml
+# B_hybrid_minmax 와 한 가지만 다르다: 생성에 넣는 청크 수 top_k_final 5 -> 8.
+# 생성 프롬프트 길이·인용 개수에 영향 (C 합의 전 실험용). API evidence 는 앞 5개만 채점 (MAX_EVIDENCE).
+top_k_final: 8
+retrieval:
+  stages: [vector, bm25, hybrid]
+  factory: brag.retrieve.hybrid:build_retriever
+  hybrid:
+    method: minmax
+    weights:
+      vector: 0.3
+      bm25: 0.7

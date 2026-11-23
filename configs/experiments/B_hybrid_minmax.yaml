@@ -1,0 +1,11 @@
+extends: ../base.yaml
+# B_hybrid 와 한 가지만 다르다: 결합 방식 rrf -> minmax (BM25 0.7 / Vector 0.3).
+# 근거: python -m brag.retrieve.tune (검색 전용, DEV 30 + A 신규 초안 10) — docs/EXPERIMENTS.md 참고
+retrieval:
+  stages: [vector, bm25, hybrid]
+  factory: brag.retrieve.hybrid:build_retriever
+  hybrid:
+    method: minmax
+    weights:
+      vector: 0.3
+      bm25: 0.7
