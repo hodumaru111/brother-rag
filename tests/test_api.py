@@ -228,6 +228,76 @@ def test_no_chunk_store_means_no_evidence():
     assert _evidence_for(["laser_ko:p0622:0001"], lookup=None) == []
 
 
+# ───────────── evidence 보강 (api.evidence_fill) ─────────────
+def _evidence_fill(citations, rerank_extra=(), **over) -> list:
+    res = _answered(citations=citations, rerank_extra=rerank_extra)
+    c = _client(FixedPipeline(res), evidence_fill=True, **over)
+    return [
+        (e["document_id"], e["pdf_page"])
+        for e in _check_format(c.post("/agent/invoke", json={"question": Q}))["evidence"]
+    ]
+
+
+def test_evidence_fill_off_by_default():
+    # 기본값: 인용한 것만 (기존 동작 그대로)
+    assert _evidence_for(["laser_ko:p0621:0003"]) == [
+        {
+            "document_id": "MAN-LASER-CVL2508",
+            "pdf_page": 621,
+            "title": "전원",
+            "section": None,
+            "url": None,
+        }
+    ]
+
+
+def test_evidence_fill_puts_citations_first_then_final_hits():
+    # 인용(p621)이 먼저, 이어서 최종 hits 순위대로(p622). ChunkStore 에 없는 hits(p100~)는 건너뜀
+    assert _evidence_fill(["laser_ko:p0621:0003"]) == [
+        ("MAN-LASER-CVL2508", 621),
+        ("MAN-LASER-CVL2508", 622),
+    ]
+
+
+def test_evidence_fill_keeps_model_and_store_checks():
+    # 다른 모델 청크(p300)·대응표 밖 문서(faq_x)는 최종 hits 에 있어도 채우지 않는다
+    got = _evidence_fill(
+        ["laser_ko:p0622:0001"], rerank_extra=["laser_ko:p0300:0001", "faq_x:p0001:0001"]
+    )
+    assert got == [("MAN-LASER-CVL2508", 622), ("MAN-LASER-CVL2508", 621)]
+
+
+def test_evidence_fill_dedupes_pages_and_caps_at_five():
+    # 같은 쪽(p622 의 두 청크)은 한 번만. 채워도 최대 5개
+    extra = [f"laser_ko:p{500 + i:04d}:0001" for i in range(8)]
+    store = {**STORE, **{cid: _chunk(cid) for cid in extra}}
+    got = _evidence_fill(
+        ["laser_ko:p0622:0001", "laser_ko:p0622:0002"], rerank_extra=extra, lookup=store.get
+    )
+    assert len(got) == MAX_EVIDENCE and len(set(got)) == MAX_EVIDENCE
+    assert got[:2] == [("MAN-LASER-CVL2508", 622), ("MAN-LASER-CVL2508", 621)]
+
+
+def test_evidence_fill_not_applied_to_abstain():
+    res = PipelineResult(
+        status=Status.INSUFFICIENT_EVIDENCE,
+        retrieval={Stage.RERANK: [_hit("laser_ko:p0622:0001", 1)]},
+    )
+    body = _check_format(
+        _client(FixedPipeline(res), evidence_fill=True).post("/agent/invoke", json={"question": Q})
+    )
+    assert body["abstained"] is True and body["evidence"] == []
+
+
+def test_evidence_fill_experiment_config():
+    from brag.config import load_config
+
+    cfg = load_config("configs/experiments/B_hybrid_minmax_rerank_evfill.yaml")
+    base = load_config("configs/experiments/B_hybrid_minmax_rerank.yaml")
+    assert cfg["api"]["evidence_fill"] is True and base["api"]["evidence_fill"] is False
+    assert cfg["retrieval"] == base["retrieval"] and cfg["generation"] == base["generation"]
+
+
 # ───────────── 거부·오류·타임아웃: 항상 200 + 거부 형식 ─────────────
 def test_insufficient_keeps_retrieved_ids():
     res = PipelineResult(
