@@ -105,6 +105,14 @@
 - **공개 DEV 10문항(교수자 공개본, 11/23) 검색 전용 확인**: 정답형 8문항 Hit@5 = RRF **8/8**, minmax 0.7 **7/8** (DEV-02 가 7위로 밀림, DEV-01 은 1위 → 4위). 팀 36문항과 방향이 반대라 minmax 채택은 C 의 100문항 비교(프롬프트 v2)로 정한다. 공개 DEV 에 맞춰 튜닝하지 않는다.
 - **규칙 재정렬 탐색(11/23, `B_hybrid_minmax_rerank.yaml`)**: MinMax 후보 20개에 질문의 연속 명사 표현이 청크 본문과 일치하면 정규화 점수 범위(0~1)의 1/4을 가산하고 최종 5개를 선택한다. 같은 v0 청크 해시 `9b779d80…b8953b0fe`와 캐시된 질문 임베딩으로 검색만 비교했다. 공개 DEV 정답형은 MinMax 7/8 → 재정렬 8/8(DEV-02 p622: 7위→1위), 팀 정답형 36문항은 32/36 → 32/36(증감 문항 없음). 공개 DEV 결과에서 출발한 탐색이므로 이 수치를 일반화 성능으로 주장하지 않는다. 실제 답변·인용·P95 및 독립 평가에서의 효과는 미검증이며 운영 설정은 변경하지 않았다.
 - **규칙 재정렬 보완(11/23, 같은 실험 설정)**: 후속 조치를 묻는 질문은 질문 명사 표현이 절 제목에도 있는 후보를, `단위 수`를 묻는 질문은 숫자와 단위가 함께 명시된 후보를 우대한다. 절 제목만 무조건 우대하는 시도는 T-009를 회복했으나 T-033을 잃어 버렸고 폐기했다. 보완 후 검색 전용 Hit@5는 앞선 규칙 32/36 → **34/36**(T-009 p514: 9위→5위, T-018 p626: 8위→3위; 기존 적중 손실 없음), 공개 DEV 정답형은 **8/8 유지**. 팀 DEV를 보고 선택한 규칙이므로 별도 평가·실제 답변·인용·P95 검증 전에는 운영 적용을 결정하지 않는다.
+- **재현 경로(C 리뷰 반영)**: 아래 명령의 `실서비스 B_hybrid_minmax_rerank` 행이 정답형 36문항 Hit@5 **34/36**이다. `tune`은 이 설정의 `rerank.top_n`과 동일한 Hybrid 후보 20개 → 규칙 재정렬 → 최종 5개를 실행한다. 비교용 고정 행과 구분한다.
+
+  ```powershell
+  $env:PYTHONIOENCODING='utf-8'
+  python -m brag.retrieve.tune --config configs/experiments/B_hybrid_minmax_rerank.yaml --eval eval/dev_team.jsonl eval/drafts/dev_team_add10_issue49.draft.jsonl --k 5
+  ```
+
+  입력: `eval/dev_team.jsonl` SHA-256 `ac2e9ef1ce7cc8fba3ac576bd02470d0a8fdfb8f06fb131a583aa3c439baff57`(정답형 27), 추가 초안 SHA-256 `0809675ca21774250b4aae367aa55e3933d413dd0c80d70d3d2381405542cf2a`(정답형 9), v0 청크 SHA-256 `9b779d80cc5e25d745df32773be1270665ba13f38bc04a7fcc6be23b8953b0fe`, `text-embedding-3-small` 색인. `runs/cache/query_embeddings_text-embedding-3-small.json`에 위 36문항의 **원문 질문 문자열 그대로** SHA-256 키가 모두 있어 새 임베딩 API 호출 없이 실행했다. 캐시가 없으면 도구가 동일 모델로 질문을 임베딩하고 로컬 캐시에 저장하므로 API 키·과금이 필요하다. 공개 DEV 8/8은 [교수자 공개 문서](https://github.com/GilbertMoon/ai-agent-practice/blob/main/rag-league/student/evaluation_practice.md)의 정답형 8문항을 같은 청크·색인·캐시로 수동 대조한 검색 전용 결과다. `eval/dev_public.jsonl`은 아직 저장소에 없어 현재 CLI 재현 명령에는 포함하지 않았다(A가 공개 파일을 검수·추가한 뒤 같은 `--eval` 경로로 재실행 가능).
 - minmax 동점 처리 수정(11/23): 한 검색기의 점수가 모두 같으면(후보 1건 포함) 0 이 아닌 1.0 으로 정규화. 위 표의 숫자는 수정 전후 동일.
 - `tune` 집계 수정(11/23, #58 C 리뷰): ① interleave 가 짧은 쪽에서 멈추던 문제 ② 여러 평가 파일의 qid 중복 시 결과 덮어쓰기(이제 검색 전 중단) ③ "현재" 행이 설정과 무관하게 v20+b20 고정이던 문제(이제 `실서비스` 행이 설정값과 서비스 `fuse` 로 계산, 고정 행은 "고정 비교"). 위 표는 qid 중복 없음·두 검색기 후보 20개 이상·v20+b20 설정이라 수정 전후 숫자가 같다.
 - 남은 실패: compound T-007·T-022는 gold 두 페이지 중 하나가 두 검색기 모두 20위 밖 → 결합 방식이 아닌 별도 대응 필요.

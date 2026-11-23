@@ -5,7 +5,7 @@ import pytest
 from brag.config import load_config
 from brag.retrieve.bm25 import BM25Retriever
 from brag.retrieve.hybrid import HybridRetriever, minmax_fusion
-from brag.retrieve.rerank import RuleReranker
+from brag.retrieve.rerank import RuleReranker, _contains_phrase
 from brag.retrieve.vector import VectorRetriever
 from brag.schemas import Chunk, RetrievalHit, Stage
 
@@ -158,6 +158,31 @@ def test_rule_rerank_promotes_matching_spec_phrase_without_new_hits():
     assert [hit.rank for hit in ranked] == [1, 2]
     assert ranked[0].score == pytest.approx(0.77)
     assert reranker.rerank("다른 질문", candidates, 2) == candidates
+
+
+def test_phrase_match_respects_korean_word_boundary_and_particles():
+    assert _contains_phrase("보관 온도는 0도부터", "보관 온도")
+    assert _contains_phrase("보관 온도의 범위", "보관 온도")
+    assert not _contains_phrase("보관 온도계 부품", "보관 온도")
+    assert not _contains_phrase("실내보관 온도는", "보관 온도")
+
+
+def test_rule_rerank_does_not_boost_phrase_inside_another_noun():
+    distractor = make_chunk(1, "보관 온도계 부품")
+    evidence = make_chunk(2, "보관 온도는 0도부터 허용")
+    bm25 = BM25Retriever([distractor, evidence], kiwi_multi_dict=False)
+    hybrid = HybridRetriever(None, bm25, vector_k=2, bm25_k=2, rrf_k=60)
+    reranker = RuleReranker(hybrid, [distractor, evidence], candidate_k=2, phrase_bonus=0.25)
+
+    ranked = reranker.rerank(
+        "보관 온도는?",
+        [_scored(distractor, 1, 0.70), _scored(evidence, 2, 0.52)],
+        2,
+    )
+
+    assert [hit.chunk_id for hit in ranked] == [evidence.chunk_id, distractor.chunk_id]
+    assert ranked[0].score == pytest.approx(0.77)
+    assert ranked[1].score == pytest.approx(0.70)
 
 
 def test_rule_rerank_requires_existing_chunk_and_valid_settings():

@@ -12,6 +12,36 @@ from brag.retrieve.hybrid import HybridRetriever
 from brag.retrieve.hybrid import build_retriever as build_hybrid_retriever
 from brag.schemas import Chunk, RetrievalHit, Stage
 
+_WORD = r"[가-힣A-Za-z0-9]"
+_NON_WORD = r"[^가-힣A-Za-z0-9]"
+# 청크 원문에는 조사 앞 공백이 없는 표현이 많다. 단어 경계 또는 이 조사 뒤의
+# 단어 경계만 허용해 '보관 온도는'을 살리고 '보관 온도계'는 제외한다.
+_PARTICLES = (
+    "으로",
+    "에서",
+    "에게",
+    "까지",
+    "부터",
+    "보다",
+    "은",
+    "는",
+    "이",
+    "가",
+    "을",
+    "를",
+    "의",
+    "에",
+    "로",
+    "도",
+    "만",
+)
+
+
+def _contains_phrase(text: str, phrase: str) -> bool:
+    ending = "|".join(_PARTICLES)
+    pattern = rf"(?<!{_WORD}){re.escape(phrase)}(?=(?:{ending})(?!{_WORD})|{_NON_WORD}|$)"
+    return re.search(pattern, text) is not None
+
 
 class RuleReranker:
     def __init__(
@@ -67,8 +97,13 @@ class RuleReranker:
             if chunk is None:
                 raise ValueError(f"재정렬 후보 청크를 찾을 수 없습니다: {hit.chunk_id}")
             body = " ".join(chunk.text.lower().split())
-            bonus = self.phrase_bonus if any(phrase in body for phrase in phrases) else 0.0
-            if temporal and any(phrase in (chunk.section or "").lower() for phrase in phrases):
+            bonus = (
+                self.phrase_bonus
+                if any(_contains_phrase(body, phrase) for phrase in phrases)
+                else 0.0
+            )
+            section = " ".join((chunk.section or "").lower().split())
+            if temporal and any(_contains_phrase(section, phrase) for phrase in phrases):
                 bonus += self.section_bonus
             if quantity_pattern is not None and quantity_pattern.search(body):
                 bonus += self.quantity_bonus
