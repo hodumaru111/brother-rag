@@ -1,0 +1,8 @@
+extends: B_hybrid_minmax_rerank_v4.yaml
+# 운영 구성(B_hybrid_minmax_rerank_v4)과 생성에 넣는 청크 수만 다르다: 5 -> 8.
+# 재정렬이 최종 단계라 rerank.top_n 과 top_k_final 을 둘 다 8 로 한다 (top_k_final 만 바꾸면 5개만 들어감).
+# Runner evidence 는 계속 인용 중 최대 5개. 자체 100문항 1회: 88.22 -> 91.93 (PR 참고)
+top_k_final: 8
+retrieval:
+  rerank:
+    top_n: 8
