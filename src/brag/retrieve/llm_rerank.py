@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Sequence
 
 from brag.generate.llm import LLMClient, LLMError
+from brag.models import in_scope_codes
 from brag.runtime import Deadline
 from brag.schemas import Chunk, LLMCall, RetrievalHit
 
@@ -16,6 +18,75 @@ SYSTEM_PROMPT_V1 = (
     '제공된 chunk_id를 빠짐없이 한 번씩 포함한 JSON 객체 {"chunk_ids": [...]}만 반환하세요. '
     "새 ID를 만들거나 답변을 작성하지 마세요."
 )
+_QUERY_TERM = re.compile(r"[가-힣]{2,}|[A-Za-z][A-Za-z0-9-]{1,}|\d+(?:\.\d+)?")
+_PARTICLES = (
+    "으로",
+    "에서",
+    "까지",
+    "보다",
+    "에게",
+    "은",
+    "는",
+    "이",
+    "가",
+    "을",
+    "를",
+    "와",
+    "과",
+    "의",
+    "에",
+    "도",
+    "로",
+)
+
+
+def select_snippet(question: str, body: str, max_chars: int) -> str:
+    """긴 페이지의 앞부분과 질문 관련 구간을 제한 길이 안에 담는다.
+
+    표 제목·머리글이 앞에 있고 사양 행이 뒤에 있는 경우를 고려한다. 질문 단어가
+    본문에 전혀 없으면 앞부분과 끝부분을 보낸다. 이는 재정렬용 발췌이며 답변 생성은
+    여전히 원본 Chunk 본문을 사용한다.
+    """
+    if max_chars < 1:
+        raise ValueError("max_chars 는 1 이상이어야 합니다")
+    normalized = " ".join(body.split())
+    if len(normalized) <= max_chars:
+        return normalized
+    if max_chars < 12:
+        return normalized[:max_chars]
+
+    head_size = min(max_chars // 4, 120)
+    window_size = max_chars - head_size - 3  # 중간 생략 표시 " … "
+    excluded = {model.lower() for model in in_scope_codes(question)}
+    terms: set[str] = set()
+    for match in _QUERY_TERM.finditer(question.lower()):
+        word = match.group()
+        if word in excluded:
+            continue  # 모델명은 이미 후보 메타데이터에 있으므로 본문 구간 선택에서 제외
+        terms.add(word)
+        for suffix in _PARTICLES:
+            if word.endswith(suffix) and len(word) - len(suffix) >= 2:
+                terms.add(word[: -len(suffix)])
+                break
+
+    lowered = normalized.lower()
+    best: tuple[int, int, int] | None = None  # (질문 단어 점수, 시작 위치, 끝 위치)
+    for term in terms:
+        for match in list(re.finditer(re.escape(term), lowered))[:20]:
+            start = max(0, min(match.start() - window_size // 2, len(normalized) - window_size))
+            end = start + window_size
+            passage = lowered[start:end]
+            score = sum(len(t) for t in terms if t in passage)
+            candidate = (score, start, end)
+            if best is None or candidate > best:
+                best = candidate
+
+    if best is None:
+        return normalized[:head_size] + " … " + normalized[-window_size:]
+    _, start, end = best
+    if start <= head_size + 3:
+        return normalized[:max_chars]
+    return normalized[:head_size] + " … " + normalized[start:end]
 
 
 def parse_ranked_ids(response: str, candidate_ids: Sequence[str]) -> list[str]:
@@ -110,7 +181,7 @@ class LLMReranker:
                 "title": by_id[hit.chunk_id].title,
                 "section": by_id[hit.chunk_id].section,
                 "applicable_models": by_id[hit.chunk_id].applicable_models,
-                "text": " ".join(by_id[hit.chunk_id].text.split())[: self.snippet_chars],
+                "text": select_snippet(question, by_id[hit.chunk_id].text, self.snippet_chars),
             }
             for hit in candidates
         ]

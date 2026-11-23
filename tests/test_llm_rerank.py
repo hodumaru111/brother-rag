@@ -7,7 +7,12 @@ import pytest
 
 from brag.config import load_config
 from brag.generate.llm import FakeBackend, LLMClient
-from brag.retrieve.llm_rerank import LLMReranker, RerankError, parse_ranked_ids
+from brag.retrieve.llm_rerank import (
+    LLMReranker,
+    RerankError,
+    parse_ranked_ids,
+    select_snippet,
+)
 from brag.runtime import Deadline
 from brag.schemas import Chunk, DocumentType, RetrievalHit
 
@@ -86,11 +91,61 @@ def test_rerank_records_call_and_reorders_existing_hits() -> None:
 
     assert [hit.chunk_id for hit in hits] == [second.chunk_id, first.chunk_id]
     assert [hit.rank for hit in hits] == [1, 2]
+    assert hits[0].page_start == second_hit.page_start
+    assert hits[0].document_id == second_hit.document_id
+    assert hits[0].applicable_models == second_hit.applicable_models
     assert len(calls) == len(backend.calls) == 1
     assert calls[0].purpose == "rerank"
     assert calls[0].input_tokens > 0
     prompt = backend.calls[0]
     assert first.chunk_id in prompt and second.chunk_id in prompt
+
+
+def test_snippet_keeps_late_relevant_value_and_page_header() -> None:
+    body = "사양표 제목과 열 머리글 " + "다른 기능 설명 " * 90 + "주소록 등록 최대 200개"
+    snippet = select_snippet("주소록에 등록 가능한 최대 개수", body, 160)
+    assert len(snippet) <= 160
+    assert snippet.startswith("사양표 제목과 열 머리글")
+    assert "주소록 등록 최대 200개" in snippet
+
+
+def test_snippet_without_matching_terms_keeps_tail() -> None:
+    body = "표 제목 " + "다른 내용 " * 50 + "마지막 각주"
+    snippet = select_snippet("무관한 질문", body, 100)
+    assert len(snippet) <= 100
+    assert "표 제목" in snippet and "마지막 각주" in snippet
+
+
+def test_rerank_prompt_includes_late_relevant_value() -> None:
+    first, first_hit = _candidate(1)
+    first = first.model_copy(
+        update={"text": "표 머리글 " + "다른 항목 " * 90 + "주소록 최대 200개"}
+    )
+    second, second_hit = _candidate(2)
+    llm, backend = _client([json.dumps({"chunk_ids": [first.chunk_id, second.chunk_id]})])
+    reranker = LLMReranker(candidate_k=2, top_n=2, snippet_chars=150, min_remaining_s=0)
+
+    reranker.rerank(
+        "주소록 최대 등록 개수", [first_hit, second_hit], [first, second], Deadline(10), llm
+    )
+
+    assert "주소록 최대 200개" in backend.calls[0]
+
+
+def test_rerank_cannot_select_hit_outside_candidate_k() -> None:
+    first, first_hit = _candidate(1)
+    second, second_hit = _candidate(2)
+    third, third_hit = _candidate(3)
+    llm, _ = _client([json.dumps({"chunk_ids": [third.chunk_id, first.chunk_id]})])
+
+    with pytest.raises(RerankError):
+        _reranker().rerank(
+            "question",
+            [first_hit, second_hit, third_hit],
+            [first, second, third],
+            Deadline(10),
+            llm,
+        )
 
 
 def test_invalid_response_preserves_completed_llm_call() -> None:
