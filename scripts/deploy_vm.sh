@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# main(기본 origin/main)을 Runner VM 에 배포한다 (역할 C). 로컬(Git Bash 등)에서 저장소 루트에서 실행.
+#
+#   BRAG_VM_HOST=ubuntu@<VM IP> scripts/deploy_vm.sh [ref]
+#   BRAG_VM_KEY 로 SSH 키 경로를 바꿀 수 있다 (기본 ~/.ssh/brag_oci).
+#
+# - VM 에 GitHub 인증을 두지 않도록 git bundle 로 커밋을 복사한다. VM 의 /opt/brag 에 .git 이 있어
+#   /health 의 git_sha 가 배포 커밋과 같다 → 제출 SHA 와 대조한다 (docs/API.md 고정 버전 배포).
+# - 설치 extra 는 VM 의 /etc/brag/brag.conf 의 BRAG_EXTRAS (없으면 api,generate). RAG 전환 시 retrieve 추가.
+# - 데이터(청크·색인)는 scripts/sync_vm_data.sh, 비밀 값(OpenAI 키)은 사람이 VM 에서 직접 넣는다 (docs/DEPLOY.md).
+set -euo pipefail
+REF="${1:-origin/main}"
+HOST="${BRAG_VM_HOST:?BRAG_VM_HOST=ubuntu@<VM IP> 가 필요합니다}"
+KEY="${BRAG_VM_KEY:-$HOME/.ssh/brag_oci}"
+SSH=(ssh -i "$KEY" -o BatchMode=yes)
+
+git fetch -q origin
+FULL_REF="$(git rev-parse --symbolic-full-name "$REF")"
+[ -n "$FULL_REF" ] || { echo "브랜치·원격 ref 이름을 주세요 (예: origin/main): $REF" >&2; exit 2; }
+SHA="$(git rev-parse "$REF")"
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+git bundle create -q "$TMP/brag.bundle" "$FULL_REF"
+scp -i "$KEY" -q "$TMP/brag.bundle" "$HOST:/tmp/brag.bundle"
+
+"${SSH[@]}" "$HOST" "set -e
+cd /opt/brag
+git fetch -q /tmp/brag.bundle '+$FULL_REF:refs/remotes/bundle/deploy'
+git checkout -q -B main '$SHA'
+EXTRAS=\$(sed -n 's/^BRAG_EXTRAS=//p' /etc/brag/brag.conf | tail -1)
+EXTRAS=\${EXTRAS:-api,generate}
+case \$EXTRAS in *[!a-z,]*) echo \"BRAG_EXTRAS 형식 오류: \$EXTRAS\" >&2; exit 2 ;; esac
+.venv/bin/pip install -q -e \".[\$EXTRAS]\"
+sudo systemctl restart brag-agent
+for i in 1 2 3 4 5 6 7 8 9 10; do curl -sf -m 5 http://127.0.0.1:8001/health && exit 0; sleep 2; done
+echo 'health 실패 — journalctl -u brag-agent 확인' >&2; exit 1"
+echo
+echo "배포 완료: $SHA ($REF). 제출 SHA 와 /health 의 git_sha 를 대조하세요."

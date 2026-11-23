@@ -1,7 +1,8 @@
 """A 담당: Brother PDF -> 페이지 단위 v0 Chunk JSONL.
 
 실행:
-    python -m brag.ingest.pipeline
+    python -m brag.ingest.pipeline [--config configs/base.yaml]
+    (--manifest / --raw-dir / --output 을 명시하면 설정보다 우선한다)
 
 주의:
     PDF 원본과 생성된 JSONL은 Git에 커밋하지 않는다.
@@ -16,6 +17,7 @@ import re
 from pathlib import Path
 
 import pymupdf
+import yaml
 
 from brag.schemas import Chunk
 
@@ -160,34 +162,78 @@ def create_chunks(
     return chunks, empty_pages
 
 
-def main(argv: list[str] | None = None) -> None:
+def build_parser() -> argparse.ArgumentParser:
+    """CLI 정의. Makefile(`make ingest`)이 넘기는 옵션과 같은 계약이다."""
     parser = argparse.ArgumentParser(description="Brother PDF page-level v0 chunking")
     parser.add_argument(
-        "--manifest",
+        "--config",
         type=Path,
-        default=DEFAULT_MANIFEST,
+        default=None,
+        help="설정 YAML (예: configs/base.yaml). data.manifest, data.chunks 를 읽는다",
     )
+    # 아래 세 옵션은 지정하지 않으면(None) 설정 → 기본값 순으로 정해진다. 명시하면 항상 우선한다.
+    parser.add_argument("--manifest", type=Path, default=None, help=f"기본 {DEFAULT_MANIFEST}")
     parser.add_argument(
         "--raw-dir",
         type=Path,
-        default=DEFAULT_RAW_DIR,
+        default=None,
+        help=f"PDF 원본 폴더 (설정 파일에 항목이 없어 기본 {DEFAULT_RAW_DIR})",
     )
-    parser.add_argument(
-        "--output",
-        type=Path,
-        default=DEFAULT_OUTPUT,
+    parser.add_argument("--output", type=Path, default=None, help=f"기본 {DEFAULT_OUTPUT}")
+    return parser
+
+
+def _data_setting(cfg: dict, key: str, config_path: Path) -> Path:
+    data = cfg.get("data")
+    value = data.get(key) if isinstance(data, dict) else None
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"설정 파일 {config_path} 에 data.{key} 값이 없다 (문자열 경로 필요)")
+    return Path(value)
+
+
+def resolve_paths(args: argparse.Namespace) -> tuple[Path, Path, Path]:
+    """(manifest, raw_dir, output). 우선순위: 명시한 CLI 옵션 > --config 의 data.* > 기본값.
+
+    설정 파일에는 PDF 원본 폴더 항목이 없으므로 raw_dir 은 --raw-dir 또는 기본값만 쓴다.
+    --config 를 줬는데 필요한 data.* 가 없으면 기본값으로 조용히 넘어가지 않고 오류로 멈춘다.
+    """
+    manifest, output = args.manifest, args.output
+    if args.config is not None:
+        from brag.config import load_config
+
+        try:
+            cfg = load_config(args.config)
+        except FileNotFoundError:
+            raise ValueError(f"설정 파일을 찾을 수 없다: {args.config}") from None
+        except yaml.YAMLError as exc:
+            raise ValueError(f"설정 파일을 읽을 수 없다: {args.config} ({exc})") from None
+        if manifest is None:
+            manifest = _data_setting(cfg, "manifest", args.config)
+        if output is None:
+            output = _data_setting(cfg, "chunks", args.config)
+    return (
+        manifest if manifest is not None else DEFAULT_MANIFEST,
+        args.raw_dir if args.raw_dir is not None else DEFAULT_RAW_DIR,
+        output if output is not None else DEFAULT_OUTPUT,
     )
 
+
+def main(argv: list[str] | None = None) -> None:
+    parser = build_parser()
     args = parser.parse_args(argv)
+    try:
+        manifest_path, raw_dir, output_path = resolve_paths(args)
+    except ValueError as exc:
+        parser.error(str(exc))  # 종료 코드 2, 사용법과 함께 원인을 표시
 
-    manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 
     all_chunks: list[Chunk] = []
 
     for document in manifest["documents"]:
         chunks, empty_pages = create_chunks(
             document,
-            args.raw_dir,
+            raw_dir,
         )
 
         all_chunks.extend(chunks)
@@ -211,10 +257,10 @@ def main(argv: list[str] | None = None) -> None:
         raise ValueError("Duplicate chunk IDs found")
 
     # 검증 완료 후 JSONL 저장
-    write_jsonl(all_chunks, args.output)
+    write_jsonl(all_chunks, output_path)
 
     print(f"[PASS] Total chunks: {len(all_chunks)}")
-    print(f"[PASS] Output: {args.output}")
+    print(f"[PASS] Output: {output_path}")
     print("[PASS] v0 chunking completed")
 
 

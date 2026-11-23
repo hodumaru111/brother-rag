@@ -1,0 +1,6 @@
+# VM 의 /etc/caddy/Caddyfile 템플릿. setup_vm.sh 가 __BRAG_DOMAIN__ 을 실제 주소로 바꿔 설치한다
+# (예: 공인 IP 기반 sslip.io 주소). Caddy 가 Let's Encrypt 인증서를 자동 발급하고 https 를 127.0.0.1:8001 앱으로 넘긴다.
+# Runner 에 제출하는 주소는 https://<도메인> (경로 없음). http 는 Caddy 가 https 로 넘긴다.
+__BRAG_DOMAIN__ {
+	reverse_proxy 127.0.0.1:8001
+}
