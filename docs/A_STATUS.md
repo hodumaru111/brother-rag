@@ -4,7 +4,7 @@
 > "DONE(문서)" 는 문서만 작성했다는 뜻이며 구현·실행 검증과 다르다.
 > 추적 Issue: #31 (STEP 6 문서 작업). 기존 Issue 는 닫거나 담당자를 바꾸지 않았다.
 
-## 0. 현재 상태 (2026-11-23, `main` `3968308`, GitHub 직접 확인)
+## 0. 현재 상태 (2026-11-23, PR #65 리뷰 반영 시 GitHub 재확인)
 
 > 상태는 **개발 / 로컬 검증 / PR 제출 / CI / 정식 Approve / main 병합 / Issue 완료**를 구분해 적는다. **병합과 독립 원문 검수 완료는 같은 뜻이 아니다.** 승인·병합 정보는 GitHub 리뷰 기록 기준이다.
 > 이 문서가 인용한 `edffcdc`·`9f4f950`·`3506868`(#30 브랜치), `c8f566d`(#29 에 포함된 C 의 커밋) 등은 PR 브랜치의 중간 커밋이라 squash 병합으로 `main` 에 없다. 이력 설명용으로만 읽는다.
@@ -18,11 +18,13 @@
 | #44 T-023 각주 3 수정 | 병합됨. C 가 inkjet p459·p460 을 원문 대조해 APPROVED. B 의 재검수 기록은 없음 |
 | #47 증거 대조 도구(M9, Issue #45), #48 문자 품질 진단(Issue #46) | 병합됨(C APPROVED), Issue 닫힘 |
 | #50 H1 원문 검수(Issue #43) | 병합됨(C APPROVED). **Issue #43 은 OPEN**: B·C 교차 검수와 제외·분할·검증기 정책 합의 대기(요청 코멘트 게시, 회신 없음) |
-| #52 DEV 40문항 초안(Issue #49) | **OPEN, 병합 전.** C 가 담당 5문항을 원문 대조해 APPROVED, B 의 리뷰 기록 없음. CI `check` 통과. 최종 DEV 와 구분: 이 초안은 `eval/dev_team.jsonl` 에 아직 없다 |
-| #53 단일 실행 평가 리포트(Issue #51) | **OPEN, 병합 전.** CI `check` 통과, C 의 **CHANGES_REQUESTED**(2026-11-22) 에 A 가 반영 커밋으로 답변, **C 재검토 대기**. 정식 Approve 없음 |
-| #54 실행 전후 비교 도구 | 구현·합성 테스트 56개·로컬 검증 완료(미커밋, 스테이징만). **PR 미생성.** 400줄 초과 예외 동의 요청 코멘트만 게시(B·C 회신 없음). Issue #54 OPEN |
+| #52 DEV 40문항 초안(Issue #49) | **병합됨(2026-11-23 09:50 KST)**. C의 정식 APPROVED, [B의 10문항 원문 검수 댓글](https://github.com/hodumaru111/brother-rag/pull/52#issuecomment-7088498690) 확인(댓글과 정식 APPROVED는 구분). 초안만 병합됐으며 기존 `eval/dev_team.jsonl` 30문항과 구분 |
+| #53 단일 실행 평가 리포트(Issue #51) | **병합됨(2026-11-23 09:30 KST)**. C의 기존 CHANGES_REQUESTED 이후 수정 반영·재검토를 거쳐 정식 APPROVED 후 병합 |
+| #54 실행 전후 비교 도구 | **[PR #64](https://github.com/hodumaru111/brother-rag/pull/64) 생성, OPEN·미병합**. [B 리뷰 댓글](https://github.com/hodumaru111/brother-rag/pull/64#issuecomment-7090019015)에 단일 PR 규모 예외 동의·신규 60개 테스트 및 실제 실행 기록 검증·승인 의견이 있다. 조회한 Issue #54·PR #64 기록에서 **C의 단일 PR 예외 동의는 미확인**, PR #64의 **GitHub 정식 APPROVED도 없음**. 예외 동의와 정식 리뷰 승인은 별개이며 Issue #54 OPEN |
 | #31 STEP 6 문서 Issue | **OPEN.** 대응 PR #34 는 병합됐으나 BLOCKED·미합의 항목(holdout 운영 방식, 채점 AND 규칙, Memory 합의)이 남아 있어 완료 조건 대조 전에는 닫지 않음 |
-| T-010 전기 요금 평가 기준 (2026-11-23 합의 기록) | **전체 거부 + `status=insufficient_evidence`로 합의 완료**. 연간 전기 요금의 사용 시간·전기 요율 근거가 없으므로 요금 추정이나 소비 전력만 답하는 부분 답변은 허용하지 않는다. **근거가 충분한 질문은 정상 답변**해 과도한 거부를 피한다. C의 생성 프롬프트 v2 구현 완료 여부는 별도 확인 사항이다. 근거: `EVALUATION_GUIDE` §4, `EVAL_REVIEW_FOLLOWUP` §1, `DECISIONS` 2026-11-23 |
+| T-010 전기 요금 평가 기준 (2026-11-23 합의 기록) | **전체 거부 + `status=insufficient_evidence`로 합의 완료**. 연간 전기 요금의 사용 시간·전기 요율 근거가 없으므로 요금 추정이나 소비 전력만 답하는 부분 답변은 허용하지 않는다. **근거가 충분한 질문은 정상 답변**해 과도한 거부를 피한다. 복합 질문의 근거 있는 하위 값은 답하고 없는 값은 확인되지 않음으로 밝히며, 이 경우는 부분 답변 금지 대상이 아니다(`EVALUATION_GUIDE` §2.3 key_fact 단위 평가). [C의 PR #65 합의 기록](https://github.com/hodumaru111/brother-rag/pull/65#pullrequestreview-6015938679)은 COMMENTED이며 정식 APPROVED와 구분한다. C의 생성 프롬프트 v2 구현 완료 여부는 별도 확인 사항이다. 근거: `EVALUATION_GUIDE` §4, `EVAL_REVIEW_FOLLOWUP` §1, `DECISIONS` 2026-11-23 |
+
+**상태 갱신 이력**: 직전 §0은 `main` `3968308` 감사 시점에 #52·#53 병합 전, #54 PR 미생성·규모 예외 회신 없음으로 기록했다. 위 표는 이번 GitHub 재조회 결과로 갱신했으며 당시 상태·의사결정 기록을 현재 완료 상태와 혼동하지 않는다.
 
 **T-010 이력 구분**: 아래 §2·§3.1·§5 항목 9·§8·§9에 남은 “미확정/거부 유지 제안/C 합의” 표기는 당시의 미합의 이력이다. 현재는 위 합의로 정리됐으며 문항 재작성이나 평가셋 변경을 뜻하지 않는다. 이 기준에 대한 C의 합의와 본 문서 PR의 정식 Approve, 프롬프트 v2 구현·실행 검증은 서로 별개다.
 
