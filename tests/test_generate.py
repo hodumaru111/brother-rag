@@ -215,14 +215,30 @@ def test_real_provider_requires_price(monkeypatch):
 
 
 # ───────────── 프롬프트 ─────────────
-def test_prompt_v1_filled():
-    p = build_prompt("v1", Q, ["MFC-L2805DW"], CHUNKS)
+@pytest.mark.parametrize("version", ["v1", "v2"])
+def test_prompt_filled(version):
+    p = build_prompt(version, Q, ["MFC-L2805DW"], CHUNKS)
     assert "<!--" not in p and "{" not in p
     assert "질문의 모델: MFC-L2805DW" in p
     assert "[1] 소비 전력 / 사양\n[적용 모델] MFC-L2805DW\n피크 약 920 W\n대기 약 50 W" in p
     assert "[2] 전원\n" in p
     assert p.rstrip().endswith(Q)
-    assert INSUFFICIENT_TOKEN in load_template("v1")
+    assert f'"{INSUFFICIENT_TOKEN}"' in load_template(version)
+
+
+def test_prompt_v2_rules():
+    """v2: 묻는 값이 없으면 전체 거부(대체·추정 금지), 복합 질문은 항목별, 과도한 거부 방지 (PR #65 합의)."""
+    t = load_template("v2")
+    # v1 규칙 5(무조건 부분 답변) 제거
+    assert "일부만 답할 수 있으면 답할 수 있는 부분만 답하고" not in t
+    assert "계산·추정하거나 대신 답하지 않는다" in t
+    assert "여러 항목을 함께 물을 때" in t and "설명서에서 확인되지 않습니다" in t
+    # 근거가 없는 항목 안내 문구는 거부 토큰과 달라야 한다 (섞이면 generator 가 format 오류로 처리)
+    assert INSUFFICIENT_TOKEN not in "설명서에서 확인되지 않습니다"
+
+
+def test_base_config_uses_prompt_v2():
+    assert load_config("configs/base.yaml")["generation"]["prompt_version"] == "v2"
 
 
 def test_prompt_marks_document_level_tags():
