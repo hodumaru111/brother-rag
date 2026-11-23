@@ -58,7 +58,9 @@ def build_retriever(cfg: dict) -> HybridRetriever:
 
     return HybridRetriever(
         vector=build_vector_retriever(cfg),
-        bm25=BM25Retriever(chunks),
+        bm25=BM25Retriever(
+            chunks, kiwi_multi_dict=bool(retrieval_cfg["bm25"].get("kiwi_multi_dict", True))
+        ),
         vector_k=int(retrieval_cfg["vector"]["top_k"]),
         bm25_k=int(retrieval_cfg["bm25"]["top_k"]),
         rrf_k=int(retrieval_cfg["hybrid"]["rrf_k"]),

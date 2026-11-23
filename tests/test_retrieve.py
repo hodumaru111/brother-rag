@@ -1,5 +1,8 @@
 from datetime import datetime
 
+import pytest
+
+from brag.config import load_config
 from brag.retrieve.bm25 import BM25Retriever
 from brag.retrieve.hybrid import HybridRetriever
 from brag.retrieve.vector import VectorRetriever
@@ -57,11 +60,12 @@ def test_vector_order_and_model_filter():
     assert len(retriever.search("질문", [MODEL], 1)) == 1
 
 
-def test_bm25_keyword_and_model_filter():
+@pytest.mark.parametrize("multi_dict", [True, False])
+def test_bm25_keyword_and_model_filter(multi_dict):
     toner = make_chunk(1, "토너 카트리지 교체")
     paper = make_chunk(2, "용지 걸림 해결")
     other = make_chunk(3, "드럼 청소 방법", [OTHER_MODEL])
-    retriever = BM25Retriever([toner, paper, other])
+    retriever = BM25Retriever([toner, paper, other], kiwi_multi_dict=multi_dict)
 
     hits = retriever.search("카트리지", [MODEL], 5)
 
@@ -94,3 +98,8 @@ def test_hybrid_combines_and_ranks_same_chunk_once():
         first.chunk_id,
     ]
     assert [hit.rank for hit in stages[Stage.HYBRID]] == [1, 2]
+
+
+def test_base_config_turns_off_kiwi_multi_dict():
+    # 1GB VM 메모리 대응. 다시 켜려면 실험 설정에서 true 로 덮어쓴다
+    assert load_config("configs/base.yaml")["retrieval"]["bm25"]["kiwi_multi_dict"] is False

@@ -11,12 +11,13 @@ PUNCTUATION_TAGS = {"SF", "SP", "SS", "SE", "SO", "SW", "SB"}
 
 
 class BM25Retriever:
-    def __init__(self, chunks: list[Chunk]) -> None:
+    def __init__(self, chunks: list[Chunk], *, kiwi_multi_dict: bool = True) -> None:
         if not chunks:
             raise ValueError("BM25 검색에 사용할 청크가 없습니다")
 
         self.chunks = chunks
-        self.kiwi = Kiwi()
+        # 다중어 사전을 끄면 Kiwi 메모리가 약 180MB 준다 (1GB VM 대응, configs bm25.kiwi_multi_dict)
+        self.kiwi = Kiwi(load_multi_dict=kiwi_multi_dict)
         tokenized_chunks = [self._tokenize(chunk.text) for chunk in chunks]
         self.index = BM25Okapi(tokenized_chunks)
 

@@ -25,6 +25,7 @@ retrieval:
     top_k: 20
   bm25:
     tokenizer: kiwi         # 예: kiwi 형태소
+    kiwi_multi_dict: false  # Kiwi 다중어 사전. 끄면 메모리 약 -180MB(1GB VM), DEV 36문항 Hit@1~8 동일 (fix/bm25-memory PR)
     top_k: 20
   hybrid:
     method: rrf
