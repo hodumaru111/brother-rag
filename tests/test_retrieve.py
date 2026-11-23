@@ -154,12 +154,13 @@ def test_hybrid_configs_select_method(path, method):
     ("path", "method", "top_k_final"),
     [
         ("configs/experiments/B_hybrid.yaml", "rrf", 5),
+        ("configs/experiments/B_hybrid_k8.yaml", "rrf", 8),
         ("configs/experiments/B_hybrid_minmax.yaml", "minmax", 5),
         ("configs/experiments/B_hybrid_minmax_k8.yaml", "minmax", 8),
     ],
 )
 def test_comparison_configs_differ_only_in_intended_values(path, method, top_k_final):
-    # 100문항 비교(① RRF·5 ② minmax·5 ③ minmax·8)용 세 설정: 바꾸려는 값 외에는 같아야 한다
+    # 100문항 비교(RRF·5 / RRF·8 / minmax·5 / minmax·8)용 설정: 결합 방식·top_k_final 외에는 같아야 한다
     cfg = load_config(path)
     base = load_config("configs/experiments/B_hybrid.yaml")
     assert cfg["retrieval"]["hybrid"].get("method", "rrf") == method
