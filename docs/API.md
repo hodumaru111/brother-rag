@@ -80,7 +80,7 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 | 응답 | 출처 |
 |---|---|
 | `answer` | `PipelineResult.answer`. 비어 있으면 거부 안내 문장으로 채움 |
-| `evidence` | 답변에 인용한 청크(`citations`) 중 **① 최종 단계 hits 에 있고 ② `ChunkStore` 에 실재하며 ③ 질문 모델(있으면)에 적용되는 것만** `document_id`·`pdf_page`(=`page_start`)·`title`·`section`·`url` 로 변환. chunk_id 문자열에서 페이지를 추측하지 않는다 (ChunkStore 미연결이면 `[]`). 중복(문서+페이지) 제거, 최대 5개. 버린 인용 수는 서버 로그에 남김. **`api.evidence_fill: true`**(기본 false, 실험 설정 `B_hybrid_minmax_rerank_evfill`)면 답변 시 이 인용 뒤에 최종 단계 hits 를 순위대로 같은 조건으로 채운다 |
+| `evidence` | 답변에 인용한 청크(`citations`) 중 **① 최종 단계 hits 에 있고 ② `ChunkStore` 에 실재하며 ③ 질문 모델(있으면)에 적용되는 것만** `document_id`·`pdf_page`(=`page_start`)·`title`·`section`·`url` 로 변환. chunk_id 문자열에서 페이지를 추측하지 않는다 (ChunkStore 미연결이면 `[]`). 중복(문서+페이지) 제거, 최대 5개. 버린 인용 수는 서버 로그에 남김. **`api.evidence_fill: true`**(기본 false, 실험 설정 `B_hybrid_minmax_rerank_evfill`)면 답변 시 이 인용 뒤에 최종 단계 hits 를 순위대로 같은 조건으로 채운다. **운영·공식 제출에는 적용 보류**(공식 감점 여부 확인·문항별 비교·원문 검수 후 결정, 설정 파일 주석 참고) |
 | `abstained` | 정상 거부(`insufficient_evidence`)일 때 true |
 | `usage` | 모델명은 `generation.model`과 `retrieval.vector.embedding_model` 설정값에서 읽는다. 토큰 집계는 아래 §공식 모델·Token Usage의 현재 구현을 따른다. |
 | `retrieved_chunk_ids` | **최종 검색 단계**(`FINAL_STAGE_ORDER` 기준 마지막 단계, 구성에 따라 vector / hybrid / rerank)의 hits 를 순위대로, 최대 20개. 응답용 표기는 `{응답 document_id}#p{page}#{seq}` 로 변환. Vector·BM25·Hybrid·Re-ranking 각 단계 후보는 응답에 넣지 않고 `PipelineResult.retrieval` 에 단계별로 보존(내부 실험 로그). **거부할 때도** 검색이 실행됐으면 최종 단계 hits 를 그대로 담는다(진단용, `evidence` 는 `[]`). 검색 전에 거부(범위 밖 모델만)했거나 검색 자체가 실패했으면 `[]` |

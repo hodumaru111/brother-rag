@@ -1,5 +1,10 @@
 extends: B_hybrid_minmax_rerank.yaml
 # B_hybrid_minmax_rerank 와 응답 evidence 구성만 다르다: 인용 뒤에 최종 검색 hits 를 채움 (api.evidence_fill).
-# 검색·생성은 같고 Runner 응답의 evidence 만 바뀐다. 공식 Evidence 채점 방식 확인 후 운영 반영을 정한다.
+# 검색·생성은 같고 Runner 응답의 evidence 만 바뀐다.
+# 운영(VM·공식 제출) 적용 보류 (#72 A·B 합의). 켜기 전 조건:
+#   1) 공식 채점이 틀린/무관한 evidence 혼입을 감점하는지 Portal 에서 확인 (안 되면 독립 문항셋 A 수동 채점)
+#   2) 같은 답변·검색 결과로 fill 켬/끔 문항별 비교 — DEV50 v4 3회: 새로 들어간 정답 쪽은 T-006 p622 뿐,
+#      답한 42문항 모두에 정답 아닌 쪽 추가 (PR #72 코멘트)
+#   3) 추가된 쪽이 답변 key_facts 를 실제로 뒷받침하는지 PDF 원문 검수 (검색 hit 를 정답 인용으로 간주하지 않음)
 api:
   evidence_fill: true
