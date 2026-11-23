@@ -25,6 +25,8 @@ retrieval:
     top_k: 20
   bm25:
     tokenizer: kiwi         # 예: kiwi 형태소
+    kiwi_multi_dict: false  # Kiwi 다중어 사전 끔 (#62). Windows 로컬 실측: 검색기 생성 후 -180MB, 최고치 -240MB.
+                            # B_hybrid 가 LLM 에 넘기는 최종 청크 ID·순서 40문항 동일. Linux VM 수치는 RAG 전환 후 확인. 되돌리려면 true
     top_k: 20
   hybrid:
     method: rrf
