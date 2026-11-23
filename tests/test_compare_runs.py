@@ -876,3 +876,106 @@ def test_hit5_diagnostic_excludes_execution_failures(tmp_path, side, status):
     assert all("Q1" not in line for line in diagnostic)
     report = json.loads((out / "comparison.json").read_text(encoding="utf-8"))
     assert report["items"][0]["classification"] != "IMPROVED"
+
+
+# ───────────── PR #64 C 리뷰(P2): 기한 초과 문항은 진단용 Hit@5 목록에서 제외 ─────────────
+def _diag_lines(text):
+    return [line for line in text.splitlines() if line.startswith("- 진단용 Hit@5")]
+
+
+def _run_cli(tmp_path):
+    out = tmp_path / "report"
+    assert main(_argv(tmp_path, out)) == 0
+    text = (out / "comparison.md").read_text(encoding="utf-8")
+    report = json.loads((out / "comparison.json").read_text(encoding="utf-8"))
+    return text, report
+
+
+def test_late_after_answer_not_listed_as_hit5_improvement(tmp_path):
+    # C 재현: before 검색 실패, after 정답 쪽 1위·answered 이지만 61초.
+    case(tmp_path)
+    miss(tmp_path / "before/records.jsonl")
+    edit(tmp_path / "after/records.jsonl", latency_ms=61000, status="answered")
+    text, report = _run_cli(tmp_path)
+    row = report["items"][0]
+    assert row["hit5_direction"] == "up"  # 원값은 그대로 기록
+    assert row["after_over_deadline"] is True and row["after_status"] == "answered"
+    assert row["classification"] == "WORSENED"  # 기존 판정 규칙 유지
+    diagnostic = _diag_lines(text)
+    assert len(diagnostic) == 2 and all("Q1" not in line for line in diagnostic)
+    assert "진단용 Hit@5 개선 문항: 없음" in text
+    assert "- 악화 문항: Q1" in text  # 2절 분류 목록의 악화는 유지
+
+
+@pytest.mark.parametrize(
+    ("late_side", "change"),
+    [
+        ("before", "improved"),  # before 가 늦음 + Hit@5 개선
+        ("before", "worsened"),  # before 가 늦음 + Hit@5 악화
+        ("after", "worsened"),  # after 가 늦음 + Hit@5 악화
+    ],
+)
+def test_hit5_diagnostic_excludes_late_runs_on_either_side(tmp_path, late_side, change):
+    case(tmp_path)
+    if change == "improved":
+        miss(tmp_path / "before/records.jsonl")
+    else:
+        miss(tmp_path / "after/records.jsonl")
+    edit(tmp_path / late_side / "records.jsonl", latency_ms=61000)
+    text, report = _run_cli(tmp_path)
+    row = report["items"][0]
+    assert row[f"{late_side}_over_deadline"] is True
+    assert row["hit5_direction"] == ("up" if change == "improved" else "down")
+    diagnostic = _diag_lines(text)
+    assert len(diagnostic) == 2 and all("Q1" not in line for line in diagnostic)
+
+
+def test_hit5_diagnostic_keeps_on_time_runs_including_exact_deadline(tmp_path):
+    # 정상 실행(기한 이내)은 기존대로 개선·악화 목록에 남는다. 60,000ms 는 초과가 아니다(metrics: > timeout_ms).
+    case(tmp_path)
+    two_items(tmp_path)
+    _miss_qid(tmp_path / "before/records.jsonl", "Q1")  # Q1 개선
+    _miss_qid(tmp_path / "after/records.jsonl", "Q2")  # Q2 악화
+    for side in ("before", "after"):
+        path = tmp_path / side / "records.jsonl"
+        rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+        for row in rows:
+            row["latency_ms"] = 60000
+        dump(path, rows)
+    text, report = _run_cli(tmp_path)
+    assert not any(i["before_over_deadline"] or i["after_over_deadline"] for i in report["items"])
+    assert "진단용 Hit@5 개선 문항: Q1" in text
+    assert "진단용 Hit@5 악화 문항: Q2" in text
+
+
+def test_late_item_does_not_hide_other_items_in_diagnostic(tmp_path):
+    # 늦은 문항(Q1)만 제외되고 정상 문항(Q2)은 목록에 남는다. 분류 규칙은 그대로.
+    case(tmp_path)
+    two_items(tmp_path)
+    _miss_qid(tmp_path / "before/records.jsonl", "Q1")
+    _miss_qid(tmp_path / "before/records.jsonl", "Q2")
+    path = tmp_path / "after/records.jsonl"
+    rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+    for row in rows:
+        if row["qid"] == "Q1":
+            row["latency_ms"] = 61000
+    dump(path, rows)
+    text, report = _run_cli(tmp_path)
+    by_qid = {item["qid"]: item for item in report["items"]}
+    assert by_qid["Q1"]["classification"] == "WORSENED"
+    assert "진단용 Hit@5 개선 문항: Q2" in text
+    assert "Q1" not in "".join(_diag_lines(text))
+
+
+def test_hit5_diagnostic_omitted_for_dataset_mismatch_even_with_hit5_change(tmp_path):
+    # 평가셋 SHA 불일치: 진단 목록 자체를 출력하지 않고 JSON 은 comparable=false.
+    case(tmp_path)
+    miss(tmp_path / "before/records.jsonl")
+    meta = tmp_path / "after/meta.json"
+    value = json.loads(meta.read_text(encoding="utf-8"))
+    value["eval_sha256"] = "f" * 64
+    meta.write_text(json.dumps(value), encoding="utf-8")
+    text, report = _run_cli(tmp_path)
+    assert report["dataset_comparable"] is False
+    assert report["items"][0]["classification"] == "INCOMPARABLE"
+    assert "진단용 Hit@5" not in text

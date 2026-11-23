@@ -392,13 +392,16 @@ def _markdown(result):
     if result["dataset_comparable"]:
         # 진단용: 미채점 문항의 Hit@5 변화도 보이지만 위 분류(품질 판정)에는 쓰지 않는다.
         for title, direction in (("개선", "up"), ("악화", "down")):
-            # 기록 누락·실행 실패 문항은 Hit@5 가 미확정이므로 제외한다.
+            # 기록 누락·실행 실패·기한 초과 문항은 Hit@5 가 미확정이므로 제외한다.
+            # 기한 초과(over_deadline)는 _classify() 의 실행 실패 판정(bad)과 같은 조건이다.
             ids = [
                 r["qid"]
                 for r in rows
                 if r["hit5_direction"] == direction
                 and r["before_status"] in completed
                 and r["after_status"] in completed
+                and not r["before_over_deadline"]
+                and not r["after_over_deadline"]
             ]
             lines.append(f"- 진단용 Hit@5 {title} 문항: {', '.join(ids) if ids else '없음'}")
         lines.append(
