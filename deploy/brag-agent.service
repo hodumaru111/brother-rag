@@ -1,0 +1,21 @@
+# Runner Agent API 서버 (역할 C). VM 에서 /etc/systemd/system/brag-agent.service 로 복사해 쓴다.
+# - 앱은 127.0.0.1:8001 에만 연다. 외부 https 는 Caddy 가 받아 넘긴다 (deploy/Caddyfile).
+# - 실행 config 는 /etc/brag/brag.conf 의 BRAG_CONFIG, 비밀 값(OPENAI_API_KEY)은 /etc/brag/env (권한 600).
+#   비밀 값은 저장소·이 파일에 넣지 않는다.
+[Unit]
+Description=brag Runner Agent API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/opt/brag
+EnvironmentFile=/etc/brag/brag.conf
+EnvironmentFile=-/etc/brag/env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/brag/.venv/bin/python -m brag.app.server --config ${BRAG_CONFIG} --host 127.0.0.1 --port 8001
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
