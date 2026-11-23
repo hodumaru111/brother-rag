@@ -193,6 +193,52 @@ def test_rule_rerank_reports_all_stages_and_caps_final_hits():
     assert stages[Stage.RERANK] == reranker.search("보관 온도", [MODEL], 1)
 
 
+def test_rule_rerank_prioritizes_followup_steps_in_matching_section():
+    message = make_chunk(1, "필터 교체 후 오류 메시지")
+    procedure = make_chunk(2, "필터 교체 후 뚜껑을 닫습니다").model_copy(
+        update={"section": "필터 교체"}
+    )
+    bm25 = BM25Retriever([message, procedure], kiwi_multi_dict=False)
+    hybrid = HybridRetriever(None, bm25, vector_k=2, bm25_k=2, rrf_k=60)
+    reranker = RuleReranker(
+        hybrid,
+        [message, procedure],
+        candidate_k=2,
+        phrase_bonus=0.25,
+        section_bonus=0.30,
+    )
+
+    ranked = reranker.rerank(
+        "필터 교체 후에는 무엇을 해야 하나요?",
+        [_scored(message, 1, 0.70), _scored(procedure, 2, 0.50)],
+        2,
+    )
+
+    assert ranked[0].chunk_id == procedure.chunk_id
+
+
+def test_rule_rerank_prioritizes_explicit_quantity_and_unit():
+    description = make_chunk(1, "슬롯의 위치를 선택합니다")
+    specification = make_chunk(2, "32 슬롯을 사용할 수 있습니다")
+    bm25 = BM25Retriever([description, specification], kiwi_multi_dict=False)
+    hybrid = HybridRetriever(None, bm25, vector_k=2, bm25_k=2, rrf_k=60)
+    reranker = RuleReranker(
+        hybrid,
+        [description, specification],
+        candidate_k=2,
+        phrase_bonus=0,
+        quantity_bonus=0.40,
+    )
+
+    ranked = reranker.rerank(
+        "보관함 슬롯 수는 몇 개입니까?",
+        [_scored(description, 1, 0.70), _scored(specification, 2, 0.40)],
+        2,
+    )
+
+    assert ranked[0].chunk_id == specification.chunk_id
+
+
 def test_hybrid_method_is_validated():
     with pytest.raises(ValueError):
         HybridRetriever(None, None, vector_k=1, bm25_k=1, rrf_k=60, method="unknown")

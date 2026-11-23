@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import re
+
 from brag.retrieve.hybrid import HybridRetriever
 from brag.retrieve.hybrid import build_retriever as build_hybrid_retriever
 from brag.schemas import Chunk, RetrievalHit, Stage
@@ -19,13 +21,17 @@ class RuleReranker:
         *,
         candidate_k: int,
         phrase_bonus: float,
+        section_bonus: float = 0.0,
+        quantity_bonus: float = 0.0,
     ) -> None:
-        if candidate_k < 1 or phrase_bonus < 0:
-            raise ValueError("rerank candidate_k 는 양수, phrase_bonus 는 0 이상이어야 합니다")
+        if candidate_k < 1 or min(phrase_bonus, section_bonus, quantity_bonus) < 0:
+            raise ValueError("rerank candidate_k 는 양수, 가산점은 0 이상이어야 합니다")
         self.hybrid = hybrid
         self.chunks = {chunk.chunk_id: chunk for chunk in chunks}
         self.candidate_k = candidate_k
         self.phrase_bonus = phrase_bonus
+        self.section_bonus = section_bonus
+        self.quantity_bonus = quantity_bonus
 
     def _phrases(self, query: str) -> set[str]:
         """질문의 연속된 일반·고유 명사 두 개로 이루어진 표현을 추출한다."""
@@ -42,6 +48,19 @@ class RuleReranker:
 
     def rerank(self, query: str, hits: list[RetrievalHit], top_k: int) -> list[RetrievalHit]:
         phrases = self._phrases(query)
+        # 뒤따르는 조치를 묻는 질문에는 같은 절의 절차를, 개수를 묻는 질문에는
+        # 질문에 나온 단위 옆에 수치가 명시된 근거를 우대한다.
+        temporal = any(word in query for word in ("뒤", "후", "다음"))
+        unit_match = re.search(r"([가-힣A-Za-z]+)\s+수(?:는|가|를|의|\s|\?|$)", query)
+        quantity_pattern = (
+            re.compile(
+                r"\d[\d,.]*\s*"
+                + re.escape(unit_match.group(1))
+                + r"(?:은|는|이|가|을|를|에|에서|마다|까지|\b|\s|$)"
+            )
+            if unit_match
+            else None
+        )
         scored: list[tuple[float, RetrievalHit]] = []
         for hit in hits:
             chunk = self.chunks.get(hit.chunk_id)
@@ -49,6 +68,10 @@ class RuleReranker:
                 raise ValueError(f"재정렬 후보 청크를 찾을 수 없습니다: {hit.chunk_id}")
             body = " ".join(chunk.text.lower().split())
             bonus = self.phrase_bonus if any(phrase in body for phrase in phrases) else 0.0
+            if temporal and any(phrase in (chunk.section or "").lower() for phrase in phrases):
+                bonus += self.section_bonus
+            if quantity_pattern is not None and quantity_pattern.search(body):
+                bonus += self.quantity_bonus
             scored.append((hit.score + bonus, hit))
 
         # 동점일 때는 이전 검색 순위를 유지한다.
@@ -78,4 +101,6 @@ def build_retriever(cfg: dict) -> RuleReranker:
         hybrid.bm25.chunks,
         candidate_k=int(settings["candidate_k"]),
         phrase_bonus=float(settings["phrase_bonus"]),
+        section_bonus=float(settings.get("section_bonus", 0.0)),
+        quantity_bonus=float(settings.get("quantity_bonus", 0.0)),
     )

@@ -9,3 +9,5 @@ retrieval:
     top_n: 5
     candidate_k: 20
     phrase_bonus: 0.25
+    section_bonus: 0.30
+    quantity_bonus: 0.40
