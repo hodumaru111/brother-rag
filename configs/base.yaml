@@ -52,7 +52,19 @@ optimization:
     enabled: false
   rewrite:
     enabled: false
-    method: rule           # rule | llm
+    method: rule           # rule | llm (llm: 여러 항목 질문을 검색어 max_queries 개로 나눠 각각 검색 후 번갈아 합침)
+    max_queries: 3
+    max_hits: 20           # 합친 최종 후보 상한. 20 초과면 LLM 리랭킹이 고른 근거를 앞으로 재정렬해 응답(최대 20)에 포함
+    vector_extra: 0        # 검색어마다 벡터 단계 상위 N개도 후보에 추가 (표현이 달라 BM25 가 놓치는 사양표 쪽 보완)
+    prompt: rewrite_v1
+  llm_rerank:              # 최종 hits 중 candidates 개를 LLM 이 골라 top_k_final 개를 생성에 넣음 (C, 실패 시 원래 순위)
+    enabled: false
+    candidates: 20
+    max_chars: 1500        # 후보 하나당 LLM 에 보내는 본문 글자 수
+    prompt: rerank_v1
+  verify:                  # 초안을 근거와 대조해 고친 최종 답으로 바꿈 (C, 실패 시 초안)
+    enabled: false
+    prompt: verify_v1
 
 api:                       # Runner 호출용 Agent API 서버 (docs/API.md, 역할 C)
   host: 0.0.0.0            # 바인딩 주소. 제출 주소는 실제 IP·https 주소여야 함 (0.0.0.0 제출 불가)
