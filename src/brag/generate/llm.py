@@ -89,6 +89,10 @@ class AnthropicBackend:
         )
 
 
+class MissingTokenUsageError(ValueError):
+    """생성 응답은 받았으나 SDK의 과금 토큰 수가 빠졌다."""
+
+
 class OpenAIBackend:
     def __init__(self) -> None:
         import openai
@@ -126,10 +130,12 @@ class OpenAIBackend:
             kwargs["reasoning_effort"] = reasoning_effort
         resp = self._client.chat.completions.create(**kwargs)
         usage = resp.usage
+        if usage is None or usage.prompt_tokens is None or usage.completion_tokens is None:
+            raise MissingTokenUsageError("OpenAI 응답에 실측 토큰 사용량이 없습니다")
         return Completion(
             text=resp.choices[0].message.content or "",
-            input_tokens=(usage.prompt_tokens if usage else 0) or 0,
-            output_tokens=(usage.completion_tokens if usage else 0) or 0,
+            input_tokens=usage.prompt_tokens,
+            output_tokens=usage.completion_tokens,
             model=resp.model or model,
         )
 

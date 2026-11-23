@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import json
 import time
@@ -64,7 +65,7 @@ class RagPipeline:
     3. 본문 조회: 상위 top_k_final 개. model_filter 가 켜져 있으면 질문 모델과 맞지 않는 청크는
        프롬프트에 넣지 않는다 (응답 evidence 는 설정과 무관하게 app/convert.py 에서 한 번 더 거른다)
     4. 생성: generate_answer (인용 검증·거부 포함)
-    리라이트·캐시(B)는 설정이 켜질 때 붙인다. 지금은 rewritten_query·cache_hit 을 기록하지 않는다.
+    캐시를 켜면 같은 파이프라인에서 마지막으로 성공한 질문과 정확히 일치할 때 결과를 재사용한다.
     """
 
     def __init__(
@@ -88,6 +89,8 @@ class RagPipeline:
         self.model_filter = bool(rcfg.get("model_filter", True))
         self.top_k_final = int(cfg["top_k_final"])
         self.prompt_version = str(cfg["generation"]["prompt_version"])
+        self.cache_enabled = cfg.get("optimization", {}).get("cache", {}).get("enabled", False)
+        self._last_answer: tuple[bytes, PipelineResult] | None = None
 
         # 데이터·설정 오류는 서버를 켤 때 바로 드러나게 한다 (Runner 호출 중에 발견하지 않도록)
         load_template(self.prompt_version)  # 없는 프롬프트 버전이면 여기서 FileNotFoundError
@@ -123,6 +126,22 @@ class RagPipeline:
         return retrieval
 
     def answer(self, question: str, deadline: Deadline) -> PipelineResult:
+        if not self.cache_enabled:
+            return self._answer_uncached(question, deadline)
+        # 설정·청크·색인이 고정된 인스턴스에만 보관한다. 질문 원문은 보관하지 않는다.
+        key = hashlib.sha256(question.encode("utf-8")).digest()
+        cached = self._last_answer
+        if cached is not None and cached[0] == key and not deadline.expired():
+            return cached[1].model_copy(deep=True)
+
+        result = self._answer_uncached(question, deadline)
+        result.cache_hit = False
+        if result.status == Status.ANSWERED and result.citations and not deadline.expired():
+            saved = result.model_copy(deep=True, update={"cache_hit": True, "llm_calls": []})
+            self._last_answer = (key, saved)
+        return result
+
+    def _answer_uncached(self, question: str, deadline: Deadline) -> PipelineResult:
         mentions = extract_models(question)
         models = [m.code for m in mentions if m.code]
         if mentions and not models:

@@ -1,10 +1,10 @@
-"""주최측 Runner 가 호출하는 Agent API 서버 (Team Agent API 규격 v1, docs/API.md).
+"""주최측 Runner 가 호출하는 Agent API 서버 (Team Agent API 규격 v2, docs/API.md).
 
     python -m brag.app.server --config configs/experiments/smoke.yaml
     (make serve CONFIG=...)
 
 - GET  /health        : {"status": "ok", ...} — LLM·검색을 호출하지 않는다.
-- POST /agent/invoke  : 어떤 경우에도 HTTP 200 + 규격 형식. 예외·타임아웃·잘못된 요청은 거부 형식.
+- POST /agent/invoke  : 답변·거부는 HTTP 200. 생성 SDK 응답에서 사용량이 누락되면 502.
 - 인증 없음, 리다이렉트 없음, 문서 화면(/docs) 없음. 청크 본문·파일을 내려주는 경로를 만들지 않는다.
 - 요청마다 독립 처리한다 (앞 질문의 정보를 다음 질문에 쓰지 않음). Memory 는 이 경로에서 쓰지 않는다.
 - 실행 기록: 이 경로는 RunRecord 를 만들거나 저장하지 않는다 (RunRecord 는 평가 러너 run.py 전용).
@@ -42,6 +42,7 @@ from brag.app.convert import (
 from brag.config import load_config
 from brag.pipeline import Pipeline, RagPipeline, answer_with_timeout, build_pipeline
 from brag.run import git_sha as current_git_sha
+from brag.schemas import Status
 
 log = logging.getLogger("brag.app")
 
@@ -114,13 +115,25 @@ def create_app(
             result, latency_ms = await run_in_threadpool(
                 answer_with_timeout, pipe, req.question, timeout_s
             )
+            if result.status == Status.GENERATION_ERROR and result.error_stage == "usage":
+                _log_event(
+                    event="invoke",
+                    request_id=request_id,
+                    status=str(result.status),
+                    error_stage="usage",
+                    latency_ms=round(latency_ms, 1),
+                    n_llm_calls=len(result.llm_calls),
+                    usage_complete=False,
+                )
+                return Response(status_code=502)
             resp, dropped = to_response(result, api_cfg, lookup)
-            resp.usage = build_usage(result.llm_calls, models)
+            resp.usage = build_usage(result.llm_calls, models, result.cache_hit is True)
+            citation_error = result.status == Status.ANSWERED and resp.abstained
             _log_event(
                 event="invoke",
                 request_id=request_id,
-                status=str(result.status),  # 내부 status 원래 값 (응답에는 노출 안 함)
-                error_stage=result.error_stage,
+                status=str(Status.GENERATION_ERROR if citation_error else result.status),
+                error_stage="citation" if citation_error else result.error_stage,
                 latency_ms=round(latency_ms, 1),
                 abstained=resp.abstained,
                 n_evidence=len(resp.evidence),

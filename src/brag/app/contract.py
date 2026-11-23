@@ -1,4 +1,4 @@
-"""주최측 Runner 와의 API 계약 (Team Agent API 규격 v1 + v2 의 usage, docs/API.md).
+"""주최측 Runner 와의 API 계약 (Team Agent API 규격 v2, docs/API.md).
 
 여기 숫자는 실험으로 바꾸는 매개변수가 아니라 규격이 정한 고정값이다.
 바꿔 볼 수 있는 값(서버 시간 한도, 거부 문장, 문서 ID 대응)은 configs/base.yaml 의 api 절에 있다.
@@ -44,6 +44,7 @@ class Usage(BaseModel):
     output_tokens: int = Field(ge=0)
     total_tokens: int = Field(ge=0)
     embedding_model: str = Field(min_length=1)
+    cache_hit: bool = False
 
 
 class InvokeResponse(BaseModel):

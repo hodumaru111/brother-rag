@@ -139,18 +139,19 @@ def to_response(
     doc_map: Mapping[str, str] = api_cfg["document_ids"]
     retrieved = build_retrieved_ids(result, doc_map)
     dropped = 0
+    resp = abstain_response(api_cfg)
+    resp.retrieved_chunk_ids = retrieved
     if result.status == Status.ANSWERED and result.answer.strip():
         chunks, dropped = valid_citation_chunks(result, lookup)
-        resp = InvokeResponse(
-            answer=result.answer.strip(),
-            evidence=build_evidence(chunks, doc_map),
-            abstained=False,
-            retrieved_chunk_ids=retrieved,
-        )
-    else:
-        # insufficient_evidence(정상 거부)와 retrieval/generation_error·timeout 은 응답에서 같은 모양.
-        resp = abstain_response(api_cfg)
-        resp.retrieved_chunk_ids = retrieved
+        dropped += sum(c.document_id not in doc_map for c in chunks)
+        evidence = build_evidence(chunks, doc_map)
+        if evidence:
+            resp = InvokeResponse(
+                answer=result.answer.strip(),
+                evidence=evidence,
+                abstained=False,
+                retrieved_chunk_ids=retrieved,
+            )
     return fit_size(resp), dropped
 
 
@@ -167,7 +168,7 @@ def reported_models(cfg: Mapping[str, Any]) -> tuple[str, str]:
         ) from e
 
 
-def build_usage(calls: list[LLMCall], models: tuple[str, str]) -> Usage:
+def build_usage(calls: list[LLMCall], models: tuple[str, str], cache_hit: bool = False) -> Usage:
     """실측 토큰 합계 (재시도 포함, 실패한 시도는 토큰 0). 가짜 백엔드의 추정 토큰은 넣지 않는다.
 
     LLM 을 부르지 않은 문항(검색 전 거부·검색 실패·dummy)은 0.
@@ -184,6 +185,7 @@ def build_usage(calls: list[LLMCall], models: tuple[str, str]) -> Usage:
         output_tokens=tout,
         total_tokens=tin + tout,
         embedding_model=models[1],
+        cache_hit=cache_hit and all(c.cached for c in calls),
     )
 
 

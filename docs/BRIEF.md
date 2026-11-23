@@ -29,7 +29,7 @@
 | 최종 평가 중 인터넷 검색 금지 | AGENTS.md 절대 금지 (LLM API 제외) | ✅ |
 | 질문별 수동 보정 금지 | AGENTS.md 절대 금지 (qid·문구 분기) | ✅ |
 | (공지 11/22) 공식 모델 고정: 생성 `gpt-6-luna`, Embedding `text-embedding-3-small`. 다른 생성·임베딩 모델 금지, 추가 LLM 호출도 `gpt-6-luna` (11/23 09:00 KST부터) | `docs/API.md` §공식 모델·Token Usage, `configs/base.yaml` | ✅ 설정 반영(#22·#35) / 🔧 B 색인·질의 임베딩, B·C 실제 호출 대조 |
-| (공지 11/22) `/agent/invoke` 응답에 실측 `usage`(model·tokens·embedding_model) 반환 (11/23 미반환 경고, 11/24 09:00 KST부터 Preflight 필수) | `docs/API.md` §공식 모델·Token Usage, `src/brag/app/` | ✅ 반환 구현(#35) / ⚠ 토큰 집계 예외의 v2 상세 규격 및 실제 Preflight 확인 필요 |
+| (공지 11/22) `/agent/invoke`는 생성 호출의 실측 토큰과 생성·임베딩 모델 ID를 보고한다. 임베딩 토큰은 제외한다. 11/23 미반환 경고, 11/24 09:00부터 Preflight 필수 | [Portal API v2 §10~14](https://unawarely-lubricatory-lanita.ngrok-free.dev/#/announcements/621), `docs/API.md` | ✅ 반환 구현 / 실서버 Preflight 필요 |
 | 비공개 100문항·정답표는 교수자만 관리. 저장소·보고서·시연에 넣지 않음 | `scripts/check_forbidden_files.py` 파일명 검사, CONTRIBUTING §5 | ✅ |
 
 ## 3. 데이터 (평가표 1·2, 데이터 담당)
@@ -66,7 +66,7 @@
 
 | 요구사항 | 반영 위치 | 상태 |
 |---|---|---|
-| 캐싱 또는 쿼리 리라이트 중 1개 이상 필수 | `configs/base.yaml` `optimization` | 🔧 B/C |
+| 캐싱 또는 쿼리 리라이트 중 1개 이상 필수 | `RagPipeline`, `optimization.cache.enabled`, `tests/test_pipeline.py` | 동일 질문 캐시 구현·회귀 테스트. 공개 DEV 실측 대기 |
 | 캐싱: 적중·미적중의 응답·지연·토큰·비용 분리 기록 | `LLMCall.cached`, `PipelineResult.cache_hit`, `metrics.py` `cache.hit/miss` | ✅ |
 | 리라이트: 원질문·변환 질의의 검색 결과 비교, 제품 코드·조건 보존 여부, 추가 시간·비용 기록 | `PipelineResult.rewritten_query`, `LLMCall.purpose="rewrite"` | ✅ 스키마 / 🔧 |
 | 지연 평균·P50·P95(완료 n 표시), 오류·타임아웃 별도 건수 | `metrics.py` `latency_ms`, `n_error`, `n_timeout` | ✅ |
@@ -104,8 +104,8 @@
 | 협업·재현성 | 5 | GitHub 기여, 실험 기록, 팀원 재실행, 시연 |
 
 - **Answer Accuracy가 0.40 미만이면 효율성 15점이 0점**이다. 지연·비용 최적화보다 정확도를 먼저 0.40 위로 올린다. ⚠ 리포트에 이 경고가 아직 없다.
-- **최종 순위(공식 점수, 100점)**: 11/23~11/29 일별 확정 Composite 평균 56 + 11/30 Final Composite 24 + 발표·질의응답 20. 일별·Final Composite = `100 × (0.70 × Answer Accuracy + 0.30 × Evidence Accuracy)`. Hit@5·P95·토큰·비용은 Composite 에 직접 반영되지 않는다 (11/22 19:11 공지 전문을 대화로 제공받아 확인했으며 포털 직접 조회는 미실시, `docs/EVALUATION_GUIDE.md` §1.1).
-- **운영 리더보드 정렬 기준**(최종 점수 계산식이 아님): Answer Accuracy → Evidence Accuracy → P95 Latency(낮을수록) → …. 뒤의 Abstention Accuracy(근거 없음 대응 정확도) → False Answer Rate(근거 없이 답한 비율, 낮을수록)는 이전 공지 요약(PR #33)의 내용이며 19:11 공지에도 남아 있는지는 미확인이다.
+- **최종 순위(100점)**: 일별 확정 Composite 평균 56점 + Final Composite 24점 + 발표·질의응답 20점. 일별·Final Composite = `100 × (0.70 × Answer Accuracy + 0.30 × Evidence Accuracy)`. P95·토큰·비용은 이 식에 포함되지 않는다. [Portal 평가 공지](https://unawarely-lubricatory-lanita.ngrok-free.dev/#/announcements/698)
+- **운영 리더보드 정렬 기준**: Answer Accuracy → Evidence Accuracy → P95 Latency(낮을수록) → Abstention Accuracy → False Answer Rate(낮을수록) → 공동 순위. [Portal API v2 §28](https://unawarely-lubricatory-lanita.ngrok-free.dev/#/announcements/621)에서 확인했다.
 - Hit@5는 내부 검색 진단에 쓰고, 토큰·비용은 참고 지표로 별도 보고한다.
 - 비공개 평가 문항 구성: 기능·사양 25, 사용법·설정·오류 25, 유사 제품 구분 20, 복합 조건·예외 20, 근거 없음 10 → `Category` 비율과 같다. 팀 평가셋도 이 비율을 따른다.
 
@@ -116,4 +116,4 @@
 - ✅ (2026-11-20 결정: ROLES.md A/B/C 유지, `docs/DECISIONS.md`) **3인 팀 역할 구성**: 발제문은 3인 팀을 "데이터 / 검색·생성 / 인터페이스·평가"로 겸임하라고 안내한다. `docs/ROLES.md`는 "데이터·평가 / 검색 / 생성·운영"으로 나눴다. 평가표의 역할별 체크리스트(데이터·검색·생성·인터페이스·평가재현)를 모두 누가 맡는지 보이면 되는지, 발제문 구성을 따라야 하는지 팀이 정해 `docs/DECISIONS.md`에 기록한다.
 - ✅ (2026-11-20 공지 "Team Agent API 규격 v1", #10 종료) 호출 API의 요청·응답 형식, 호출 방식, 배포 주소 요구를 `docs/API.md` 에 반영했다. 규격 새 버전이 공지되면 다시 맞춘다.
 - 튜터가 보내는 질문은 비공개 평가 문항이다. 서버 로그를 저장소·보고서에 넣거나 그 질문에 맞춰 고치지 않는다 (`docs/API.md` 배포·운영 규칙).
-- **11/22 19:11 최신 공지 우선**: 11/23~29 KST 09:00~22:00 매일 2회(11/23은 1차 FINALIZED 점수만 반영), 11/24~29는 당일 최고 확정 점수 반영. **11/30 Final KST 09:00~12:00 1회, 제출 순간 Commit SHA 고정**, 14:00 발표·질의응답. 이전 `docs/DECISIONS.md`의 'Final Freeze 11/30 09:00' 표현은 최신 공지와 불일치하며 C 문서 정정 요청 중. 팀 내부 프리즈일은 미정.
+- **제출 일정(KST)**: 11/23~29 09:00~22:00 매일 2회. 11/23은 첫 공식 제출, 11/24~29는 당일 최고 확정 점수를 반영한다. 11/30 Final은 09:00~12:00 1회이며 제출 순간 SHA가 고정된다. 14:00 발표·질의응답 시작. 팀 내부 프리즈일은 미정이다. [Portal 운영 공지](https://unawarely-lubricatory-lanita.ngrok-free.dev/#/announcements/698)
