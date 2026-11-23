@@ -148,3 +148,25 @@ def test_hybrid_configs_select_method(path, method):
     assert hybrid.get("method", "rrf") == method
     if method == "minmax":
         assert hybrid["weights"]["vector"] + hybrid["weights"]["bm25"] == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize(
+    ("path", "method", "top_k_final"),
+    [
+        ("configs/experiments/B_hybrid.yaml", "rrf", 5),
+        ("configs/experiments/B_hybrid_minmax.yaml", "minmax", 5),
+        ("configs/experiments/B_hybrid_minmax_k8.yaml", "minmax", 8),
+    ],
+)
+def test_comparison_configs_differ_only_in_intended_values(path, method, top_k_final):
+    # 100문항 비교(① RRF·5 ② minmax·5 ③ minmax·8)용 세 설정: 바꾸려는 값 외에는 같아야 한다
+    cfg = load_config(path)
+    base = load_config("configs/experiments/B_hybrid.yaml")
+    assert cfg["retrieval"]["hybrid"].get("method", "rrf") == method
+    assert cfg["top_k_final"] == top_k_final
+    assert cfg["retrieval"]["bm25"]["kiwi_multi_dict"] is False
+    for key in ("vector", "bm25"):
+        assert cfg["retrieval"][key] == base["retrieval"][key]
+    assert cfg["retrieval"]["stages"] == base["retrieval"]["stages"]
+    assert cfg["retrieval"]["factory"] == base["retrieval"]["factory"]
+    assert cfg["generation"] == base["generation"]

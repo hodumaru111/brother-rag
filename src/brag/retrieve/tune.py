@@ -109,7 +109,11 @@ def main() -> None:
 
     vector = build_vector_retriever(cfg)
     vector.embed_query = cached_embedder(rcfg["vector"]["embedding_model"], vector.embed_query)
-    bm25 = BM25Retriever(load_chunks(Path(cfg["data"]["chunks"])))
+    # 서비스(hybrid.build_retriever)와 같은 BM25 설정으로 만든다 (#62 리뷰: YAML 만 바꿔 켬/끔 비교 가능)
+    bm25 = BM25Retriever(
+        load_chunks(Path(cfg["data"]["chunks"])),
+        kiwi_multi_dict=bool(rcfg["bm25"].get("kiwi_multi_dict", True)),
+    )
 
     pool = 100  # 각 검색기 후보를 넉넉히 받아 두고 구성별로 잘라 쓴다
     runs: dict[str, tuple[list[RetrievalHit], list[RetrievalHit]]] = {}
