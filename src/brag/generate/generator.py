@@ -125,11 +125,7 @@ def generate_answer(
             error_message="빈 응답" if not text.strip() else "거부 토큰과 다른 내용이 섞인 응답",
         )
 
-    if is_not_found_only(strip_citation_marks(text)):
-        return GenerationResult(
-            status=Status.INSUFFICIENT_EVIDENCE, llm_calls=calls, error_stage="not_found_answer"
-        )
-
+    # 범위 밖 인용은 '못 찾음' 판정보다 먼저 본다: "확인되지 않습니다 [9]" 도 generation_error (#73 B 리뷰)
     bad = invalid_citations(text, len(chunks))
     if bad:
         return GenerationResult(
@@ -138,8 +134,12 @@ def generate_answer(
             error_stage="citation",
             error_message=f"넣지 않은 근거 번호 인용: {bad[:5]} (근거 {len(chunks)}개)",
         )
-    idx = parse_citations(text, len(chunks))
     answer = strip_citation_marks(text)
+    if is_not_found_only(answer):
+        return GenerationResult(
+            status=Status.INSUFFICIENT_EVIDENCE, llm_calls=calls, error_stage="not_found_answer"
+        )
+    idx = parse_citations(text, len(chunks))
     if not idx or not answer:
         return GenerationResult(
             status=Status.GENERATION_ERROR,

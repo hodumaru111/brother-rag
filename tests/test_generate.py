@@ -362,6 +362,16 @@ def test_partial_not_found_stays_answered(reply):
     assert res.status == Status.ANSWERED and res.citations
 
 
+@pytest.mark.parametrize(
+    "reply",
+    ["설명서에서 확인되지 않습니다 [9].", "- A: 확인되지 않습니다 [1]\n- B: 찾을 수 없습니다 [3]"],
+)
+def test_not_found_with_out_of_range_citation_is_error(reply):
+    """'못 찾음' 문장이어도 넣지 않은 근거 번호를 인용하면 정상 거부가 아니라 인용 오류 (#73 B 리뷰)."""
+    res, _ = _gen([reply])  # 근거 2개
+    assert res.status == Status.GENERATION_ERROR and res.error_stage == "citation"
+
+
 @pytest.mark.parametrize("reply", ["A는 920 W [1]. B는 50 W [99].", "A [1, 3]. B [2]."])
 def test_any_invalid_citation_number_is_error(reply):
     """넣지 않은 근거 번호가 하나라도 있으면 그 답변을 내보내지 않는다 (#22 리뷰 2)."""
