@@ -65,6 +65,7 @@ VM SSH 주소·접속 키와 제출 Endpoint 주소는 C가 관리한다(저장�
 | `deploy/brag-agent.service` | systemd 유닛. 실행 config 는 `/etc/brag/brag.conf` 의 `BRAG_CONFIG`, 비밀 값은 `/etc/brag/env`(권한 600) |
 | `deploy/Caddyfile` | https 역방향 프록시 템플릿 (`__BRAG_DOMAIN__` 치환) |
 | `scripts/deploy_vm.sh` | 로컬에서 `BRAG_VM_HOST=ubuntu@<VM IP> scripts/deploy_vm.sh [origin/main]` — git bundle 로 커밋을 옮기고 의존성 설치·재시작·`/health` 확인 |
+| `scripts/add_vm_key.sh` | C 가 팀원 SSH 공개키를 VM 에 등록·삭제·조회 (§4-2) |
 | `/etc/brag/brag.conf` (VM) | `BRAG_CONFIG`(실행 설정)와 `BRAG_EXTRAS`(설치할 pyproject extra, 기본 `api,generate`). 두 스크립트가 이 값으로 `pip install -e ".[...]"` 한다 |
 | `scripts/sync_vm_data.sh` | 로컬에서 `BRAG_VM_HOST=ubuntu@<VM IP> scripts/sync_vm_data.sh` — `data/processed/chunks.jsonl`·`data/index/` 를 VM 임시 폴더로 옮기고 `scripts/verify_vm_data.py` 로 대조한 뒤 통과할 때만 교체·재시작. 실패하면 기존 데이터 유지, 교체 전 데이터는 `*.prev` |
 
@@ -75,5 +76,42 @@ VM SSH 주소·접속 키와 제출 Endpoint 주소는 C가 관리한다(저장�
   3. `scripts/sync_vm_data.sh` 로 청크·색인을 옮긴다. VM에서 다시 계산한 청크 SHA-256 = 로컬 값(A 인수인계 `9b779d80…`) = `index_meta.json` 의 `chunks_sha256`, `embedding_model` = `text-embedding-3-small`, `ChunkStore` 로딩을 자동으로 대조한다. 서비스 재시작 뒤에는 설정의 `data.chunks`·`data.index_dir`(서비스가 실제로 읽는 파일)를 한 번 더 대조하고 서비스 메모리를 출력한다. 색인 파일(`vector_batch_*` 등) 누락은 B 검색기 로더가 시작 시 오류로 멈추게 하는 것으로 B와 맞춘다(목록·개수를 `index_meta.json` 에 남기면 대조 스크립트에도 추가).
   4. `BRAG_CONFIG` 를 rag 설정으로 바꾸고 `sudo systemctl restart brag-agent`. 시작 시 메모리(`systemctl status brag-agent` 의 Memory)와 공개 DEV 질의 지연을 기록한다.
 - **제출 직전**: 원격 `main` 전체 SHA = VM `/health` 의 `git_sha` 인지, `config_name` 이 의도한 설정인지 확인한다.
+
+### 4-2. 팀원 VM 접속 설정 (A·B 선택)
+VM 에서 직접 확인(메모리·지연, 로그 상태)하거나 배포 스크립트를 돌려야 하는 팀원만 설정한다. 각자 자기 키를 만들고 **공개키(`.pub`)만** C 에게 보낸다. 개인키와 VM 주소는 저장소·채팅방 공개 글·PR 에 올리지 않는다.
+
+1. **팀원: 키 만들기** (PowerShell·Git Bash 공통). 이미 `~/.ssh/brag_oci` 가 있으면 건너뛴다.
+   ```powershell
+   New-Item -ItemType Directory -Force "$HOME/.ssh"   # Git Bash 는 mkdir -p ~/.ssh
+   ssh-keygen -t ed25519 -f "$HOME/.ssh/brag_oci" -C "<이름>"
+   ```
+   만들어진 `~/.ssh/brag_oci.pub` 한 파일만 C 에게 개인 메시지로 보낸다.
+2. **C: 공개키 등록** (로컬 저장소 루트, C 의 `.env` 사용). 등록한 뒤 VM 주소를 팀원에게 개인 메시지로 알려 준다.
+   ```bash
+   bash scripts/add_vm_key.sh <받은 파일.pub> <이름>   # 예: yejin, seohyun
+   bash scripts/add_vm_key.sh --list                    # 등록 확인 (종류·이름만 출력)
+   ```
+3. **팀원: `.env` 설정**. `.env.example`의 두 줄을 `.env`에 채운다. 값만 따옴표 없이 적고 주석은 별도 줄에 쓴다. VM 스크립트는 셸 환경 변수, `.env` 순으로 접속 값을 읽는다.
+   ```
+   BRAG_VM_HOST=ubuntu@<C 가 알려 준 IP>
+   BRAG_VM_KEY=~/.ssh/brag_oci
+   ```
+4. **팀원: 확인**. `python scripts/doctor.py` 에서 `BRAG_VM_HOST`·`BRAG_VM_KEY` 가 ✅ 인지 본 뒤 접속해 본다.
+   ```powershell
+   ssh -i ~/.ssh/brag_oci ubuntu@<IP> "curl -s localhost:8001/health"
+   ```
+
+**접속 규칙**
+- `ubuntu`는 OpenAI 키와 VM 자료에 접근할 수 있는 sudo 계정이다. C가 업무에 접속이 필요한 팀원에게만 공개키를 등록한다. 개인키는 각자 PC에 보관한다.
+- 점검은 `/health`, 서비스 상태, 메모리·지연 등 필요한 정보로 한정한다. 이 범위는 팀 운영 규칙이며 계정에는 sudo 권한이 있다. 장애 대응에 로그가 필요하면 C와 확인 범위를 정하고, 비밀 정보와 비공개 평가 질문·답변은 공유하거나 튜닝에 사용하지 않는다.
+- 배포(`deploy_vm.sh`)·데이터 교체(`sync_vm_data.sh`)·설정(`/etc/brag/*`) 변경은 C와 합의한 뒤 진행한다. 평가 중에는 제출한 버전과 설정을 유지한다.
+- 평가가 끝나거나 팀원의 접근이 더 필요 없으면 C가 `bash scripts/add_vm_key.sh --remove <이름>`으로 권한을 회수하고 `--list`로 확인한다.
+
+### 4-3. 공식 자료 반입과 평가 종료 정리
+
+- 운영진 11/23 안내에 따라 모든 참가팀은 공식 평가에 외부 클라우드 VM을 사용할 수 있다. 별도 클라우드 승인 절차 없이 HTTPS Endpoint, Team Agent API v2, Preflight PASS, 공식 모델·평가 정책을 충족한다. Endpoint나 인증 설정이 바뀌면 Preflight를 다시 실행한다.
+- VM 접속 권한과 자료 반입은 따로 확인한다. A·B·C는 팀이 Brother 공식 URL에서 직접 받은 자료와 그 이용 조건을 확인하고 반입 범위와 시점을 합의한다. 대회 교육·평가에 필요한 청크와 색인만 VM에 복사하고, 접근을 승인된 팀원으로 제한한다. 공개 저장소나 다운로드 경로에 올리지 않고 대회 외 용도로 재사용하지 않는다. 운영진 안내는 대회 내 사용 범위이며 Brother 자료의 이용 조건도 적용된다.
+- 반입 시 청크 SHA-256을 §2의 A 인계본 및 B 색인 메타데이터와 대조한다. 실제 검색기가 색인을 로드한 뒤 공개 DEV 질문으로 답변·인용·`usage`를 확인한다. VM의 `smoke` 점검과 합성 자료로 확인한 OpenAI 호출은 배포 전 점검 기록으로 남긴다.
+- 평가 종료 후 C가 팀원 접근을 회수하고 VM의 청크·벡터 색인, 이전 배포본(`*.prev`), 백업·스냅샷을 정리한다. 해당 자료를 저장한 클라우드 디스크·객체 스토리지·DB도 확인해 잔존 사본을 삭제한다.
 
 **공유 범위:** PR에는 명령, 커밋, 해시, 집계, 판정만 기록한다. PDF·청크·색인·키와 비공개 평가 질문·응답은 Git이나 보고서에 넣지 않는다.
