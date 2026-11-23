@@ -131,6 +131,18 @@ def test_minmax_fusion_handles_empty_and_equal_scores():
     assert {h.chunk_id for h in fused} == {a.chunk_id, b.chunk_id}
 
 
+def test_minmax_fusion_single_hit_retriever_still_counts():
+    # BM25 가 1건만 찾은 경우: 점수 범위가 0 이라도 그 결과를 0점으로 버리지 않는다
+    a, b, c, z = (make_chunk(i, s) for i, s in enumerate("abcz", 1))
+    vector = [_scored(a, 1, 0.6), _scored(b, 2, 0.5), _scored(c, 3, 0.4)]
+    bm25 = [_scored(z, 1, 12.0)]
+
+    fused = minmax_fusion([vector, bm25], [0.3, 0.7], top_k=4)
+
+    assert fused[0].chunk_id == z.chunk_id
+    assert fused[0].score == pytest.approx(0.7)
+
+
 def test_hybrid_method_is_validated():
     with pytest.raises(ValueError):
         HybridRetriever(None, None, vector_k=1, bm25_k=1, rrf_k=60, method="unknown")

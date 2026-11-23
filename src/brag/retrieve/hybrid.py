@@ -22,7 +22,11 @@ METHODS = ("rrf", "minmax")
 def minmax_fusion(
     rankings: list[list[RetrievalHit]], weights: list[float], top_k: int
 ) -> list[RetrievalHit]:
-    """검색기별 점수를 0~1 로 정규화해 가중합한다. 한쪽 후보에 없으면 그쪽 점수는 0."""
+    """검색기별 점수를 0~1 로 정규화해 가중합한다. 한쪽 후보에 없으면 그쪽 점수는 0.
+
+    한 검색기의 점수가 모두 같으면(후보가 1건뿐인 경우 포함) 모두 1.0 으로 본다.
+    0 으로 두면 그 검색기가 찾은 결과가 아무 기여도 못 해 꼴찌로 밀린다.
+    """
     score: dict[str, float] = {}
     first: dict[str, RetrievalHit] = {}
     for hits, weight in zip(rankings, weights, strict=True):
@@ -30,9 +34,10 @@ def minmax_fusion(
             continue
         high = max(h.score for h in hits)
         low = min(h.score for h in hits)
-        span = (high - low) or 1.0
+        span = high - low
         for h in hits:
-            score[h.chunk_id] = score.get(h.chunk_id, 0.0) + weight * (h.score - low) / span
+            norm = (h.score - low) / span if span else 1.0
+            score[h.chunk_id] = score.get(h.chunk_id, 0.0) + weight * norm
             first.setdefault(h.chunk_id, h)
     ordered = sorted(score, key=lambda c: score[c], reverse=True)[:top_k]
     return [
