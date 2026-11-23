@@ -2,7 +2,7 @@
 # 검증된 청크·색인 조합을 Runner VM 으로 옮긴다 (역할 C). 로컬(Git Bash 등) 저장소 루트에서 실행.
 #
 #   BRAG_VM_HOST=ubuntu@<VM IP> scripts/sync_vm_data.sh
-#   BRAG_VM_KEY 로 SSH 키 경로를 바꿀 수 있다 (기본 ~/.ssh/brag_oci).
+#   BRAG_VM_HOST·BRAG_VM_KEY(기본 ~/.ssh/brag_oci)는 .env 에 적어 두면 생략할 수 있다 (.env.example).
 #
 # - 입력: data/processed/chunks.jsonl (A 인수인계 파일), data/index/ (B 색인: index_meta.json + 벡터 파일).
 #   configs/base.yaml 의 data.chunks / data.index_dir 와 같은 경로다.
@@ -14,8 +14,13 @@
 # - 실행 전 팀 승인과 운영 자료 이용 규칙 확인이 필요하다 (docs/DEPLOY.md §4-1).
 # - 파일은 SSH 로만 옮기고 저장소·로그에 넣지 않는다. 출력은 해시·개수·모델명뿐이다.
 set -euo pipefail
-HOST="${BRAG_VM_HOST:?BRAG_VM_HOST=ubuntu@<VM IP> 가 필요합니다}"
-KEY="${BRAG_VM_KEY:-$HOME/.ssh/brag_oci}"
+# .env 에서 VM 접속 값만 읽는다 (source 하지 않음 → API 키 등 다른 값은 셸에 올리지 않음). 셸 환경 변수가 우선
+env_get() { [ -f .env ] && sed -n "s/^$1=//p" .env | tail -1 | tr -d '\r' | sed 's/^"\(.*\)"$/\1/'; return 0; }
+HOST="${BRAG_VM_HOST:-$(env_get BRAG_VM_HOST)}"
+[ -n "$HOST" ] || { echo "BRAG_VM_HOST=ubuntu@<VM IP> 를 .env 또는 환경 변수로 지정하세요" >&2; exit 2; }
+KEY="${BRAG_VM_KEY:-$(env_get BRAG_VM_KEY)}"
+KEY="${KEY:-$HOME/.ssh/brag_oci}"
+KEY="${KEY/#\~/$HOME}"
 SSH=(ssh -i "$KEY" -o BatchMode=yes)
 CHUNKS=data/processed/chunks.jsonl
 INDEX=data/index

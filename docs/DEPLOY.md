@@ -67,6 +67,7 @@ VM SSH 주소·접속 키와 제출 Endpoint 주소는 C가 관리한다(저장�
 | `/etc/brag/brag.conf` (VM) | `BRAG_CONFIG`(실행 설정)와 `BRAG_EXTRAS`(설치할 pyproject extra, 기본 `api,generate`). 두 스크립트가 이 값으로 `pip install -e ".[...]"` 한다 |
 | `scripts/sync_vm_data.sh` | 로컬에서 `BRAG_VM_HOST=ubuntu@<VM IP> scripts/sync_vm_data.sh` — `data/processed/chunks.jsonl`·`data/index/` 를 VM 임시 폴더로 옮기고 `scripts/verify_vm_data.py` 로 대조한 뒤 통과할 때만 교체·재시작. 실패하면 기존 데이터 유지, 교체 전 데이터는 `*.prev` |
 
+- **VM 접속 값**: `.env` 에 `BRAG_VM_HOST=ubuntu@<VM IP>`·`BRAG_VM_KEY` 를 적어 두면 두 스크립트를 `scripts/deploy_vm.sh` 처럼 바로 실행할 수 있다(`.env.example` 참고, 셸 환경 변수가 우선). IP 는 `.env` 에만 둔다.
 - **사람이 직접 하는 일**: 클라우드 보안 목록 80/443 허용(완료), OpenAI 키 입력(`sudo nano /etc/brag/env` → `OPENAI_API_KEY=...`), Portal [Agent 설정]·[사전 테스트]·[공식 제출].
 - **설정 전환 (B 검색기 PR + #40 머지 후)**: 순서대로 진행한다.
   1. VM `/etc/brag/brag.conf` 에 `BRAG_EXTRAS=api,generate,retrieve` 를 넣고 `scripts/deploy_vm.sh origin/main` 으로 배포한다. 빠뜨리면 검색기 생성 시 `kiwipiepy`·`rank-bm25` import 오류가 난다. `retrieve` 그룹의 `sentence-transformers`(torch)·`faiss-cpu` 는 1GB VM·디스크에 부담이 크므로, B 검색기가 쓰지 않으면 가벼운 extra 로 나누는 것을 B와 정한다.

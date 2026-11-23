@@ -2,7 +2,7 @@
 # main(기본 origin/main)을 Runner VM 에 배포한다 (역할 C). 로컬(Git Bash 등)에서 저장소 루트에서 실행.
 #
 #   BRAG_VM_HOST=ubuntu@<VM IP> scripts/deploy_vm.sh [ref]
-#   BRAG_VM_KEY 로 SSH 키 경로를 바꿀 수 있다 (기본 ~/.ssh/brag_oci).
+#   BRAG_VM_HOST·BRAG_VM_KEY(기본 ~/.ssh/brag_oci)는 .env 에 적어 두면 생략할 수 있다 (.env.example).
 #
 # - VM 에 GitHub 인증을 두지 않도록 git bundle 로 커밋을 복사한다. VM 의 /opt/brag 에 .git 이 있어
 #   /health 의 git_sha 가 배포 커밋과 같다 → 제출 SHA 와 대조한다 (docs/API.md 고정 버전 배포).
@@ -10,8 +10,13 @@
 # - 데이터(청크·색인)는 scripts/sync_vm_data.sh, 비밀 값(OpenAI 키)은 사람이 VM 에서 직접 넣는다 (docs/DEPLOY.md).
 set -euo pipefail
 REF="${1:-origin/main}"
-HOST="${BRAG_VM_HOST:?BRAG_VM_HOST=ubuntu@<VM IP> 가 필요합니다}"
-KEY="${BRAG_VM_KEY:-$HOME/.ssh/brag_oci}"
+# .env 에서 VM 접속 값만 읽는다 (source 하지 않음 → API 키 등 다른 값은 셸에 올리지 않음). 셸 환경 변수가 우선
+env_get() { [ -f .env ] && sed -n "s/^$1=//p" .env | tail -1 | tr -d '\r' | sed 's/^"\(.*\)"$/\1/'; return 0; }
+HOST="${BRAG_VM_HOST:-$(env_get BRAG_VM_HOST)}"
+[ -n "$HOST" ] || { echo "BRAG_VM_HOST=ubuntu@<VM IP> 를 .env 또는 환경 변수로 지정하세요" >&2; exit 2; }
+KEY="${BRAG_VM_KEY:-$(env_get BRAG_VM_KEY)}"
+KEY="${KEY:-$HOME/.ssh/brag_oci}"
+KEY="${KEY/#\~/$HOME}"
 SSH=(ssh -i "$KEY" -o BatchMode=yes)
 
 git fetch -q origin
