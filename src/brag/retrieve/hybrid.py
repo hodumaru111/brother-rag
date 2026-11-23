@@ -92,22 +92,29 @@ class HybridRetriever:
         return self.search_stages(query, models, top_k)[Stage.HYBRID]
 
 
+def hybrid_settings(retrieval_cfg: dict) -> dict:
+    """HybridRetriever 인자를 설정에서 읽는다. 서비스(build_retriever)와 tune 이 같이 쓴다."""
+    hybrid_cfg = retrieval_cfg["hybrid"]
+    weights = hybrid_cfg.get("weights") or {}
+    return {
+        "vector_k": int(retrieval_cfg["vector"]["top_k"]),
+        "bm25_k": int(retrieval_cfg["bm25"]["top_k"]),
+        "rrf_k": int(hybrid_cfg["rrf_k"]),
+        "method": str(hybrid_cfg.get("method", "rrf")),
+        "weights": (float(weights.get("vector", 0.5)), float(weights.get("bm25", 0.5))),
+    }
+
+
 def build_retriever(cfg: dict) -> HybridRetriever:
     """C의 파이프라인이 호출할 검색기 생성 함수."""
 
     retrieval_cfg = cfg["retrieval"]
-    hybrid_cfg = retrieval_cfg["hybrid"]
     chunks = load_chunks(Path(cfg["data"]["chunks"]))
-    weights = hybrid_cfg.get("weights") or {}
 
     return HybridRetriever(
         vector=build_vector_retriever(cfg),
         bm25=BM25Retriever(
             chunks, kiwi_multi_dict=bool(retrieval_cfg["bm25"].get("kiwi_multi_dict", True))
         ),
-        vector_k=int(retrieval_cfg["vector"]["top_k"]),
-        bm25_k=int(retrieval_cfg["bm25"]["top_k"]),
-        rrf_k=int(hybrid_cfg["rrf_k"]),
-        method=str(hybrid_cfg.get("method", "rrf")),
-        weights=(float(weights.get("vector", 0.5)), float(weights.get("bm25", 0.5))),
+        **hybrid_settings(retrieval_cfg),
     )

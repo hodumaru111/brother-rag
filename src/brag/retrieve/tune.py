@@ -15,6 +15,7 @@ import argparse
 import hashlib
 import json
 from collections.abc import Callable
+from itertools import zip_longest
 from pathlib import Path
 
 from brag.config import load_config
@@ -24,7 +25,7 @@ from brag.models import in_scope_codes
 from brag.retrieve.base import rrf
 from brag.retrieve.bm25 import BM25Retriever
 from brag.retrieve.build_index import load_chunks
-from brag.retrieve.hybrid import minmax_fusion
+from brag.retrieve.hybrid import HybridRetriever, hybrid_settings, minmax_fusion
 from brag.retrieve.vector import build_retriever as build_vector_retriever
 from brag.schemas import EvalItem, RetrievalHit
 
@@ -62,15 +63,64 @@ def weighted_rrf(
 def interleave(
     first: list[RetrievalHit], second: list[RetrievalHit], top_k: int
 ) -> list[RetrievalHit]:
-    """두 결과를 한 개씩 번갈아 넣는다 (first 먼저). chunk_id 중복은 건너뛴다."""
+    """두 결과를 한 개씩 번갈아 넣는다 (first 먼저). chunk_id 중복은 건너뛴다.
+
+    한쪽이 먼저 끝나면 다른 쪽의 남은 후보를 이어서 넣는다 (#58 리뷰).
+    """
     out: list[RetrievalHit] = []
     seen: set[str] = set()
-    for pair in zip(first, second, strict=False):
+    for pair in zip_longest(first, second):
         for h in pair:
-            if h.chunk_id not in seen and len(out) < top_k:
+            if h is not None and h.chunk_id not in seen and len(out) < top_k:
                 seen.add(h.chunk_id)
                 out.append(h.model_copy(update={"rank": len(out) + 1}))
     return out
+
+
+def load_items(paths: list[Path]) -> list[EvalItem]:
+    """평가 파일들을 읽는다. 같은 qid 가 두 번 나오면 검색·임베딩 전에 멈춘다 (#58 리뷰).
+
+    qid 로 결과를 모으므로, 중복을 두면 뒤 문항이 앞 문항 결과를 덮어써 집계가 틀린다.
+    """
+    items: list[EvalItem] = []
+    where: dict[str, Path] = {}
+    dups: list[str] = []
+    for path in paths:
+        for row in read_jsonl(path):
+            it = EvalItem.model_validate(row)
+            if it.qid in where:
+                dups.append(f"{it.qid} ({where[it.qid]} / {path})")
+            else:
+                where[it.qid] = path
+            items.append(it)
+    if dups:
+        raise SystemExit("같은 qid 가 여러 번 있어 중단합니다: " + ", ".join(dups))
+    return items
+
+
+Variant = Callable[[list[RetrievalHit], list[RetrievalHit]], list[RetrievalHit]]
+
+
+def service_variant(rcfg: dict) -> tuple[str, Variant, int]:
+    """설정 파일이 실제 서비스에서 내는 최종 후보와 같은 계산 (#58 리뷰).
+
+    파이프라인은 마지막 단계의 top_k 로 검색기를 부르고, HybridRetriever 는 설정의
+    vector/bm25 top_k 로 후보를 받아 같은 fuse 로 합친다. 반환: (표 이름, 함수, 필요한 후보 수).
+    """
+    stage = rcfg["stages"][-1]
+    top = int(rcfg[stage]["top_k"])
+    if stage == "vector":
+        return f"vector top {top}", lambda v, b: v[:top], top
+    if stage == "bm25":
+        return f"bm25 top {top}", lambda v, b: b[:top], top
+    if stage != "hybrid":
+        raise SystemExit(f"tune 은 vector·bm25·hybrid 단계만 지원합니다: {stage}")
+    s = hybrid_settings(rcfg)
+    fusion = HybridRetriever(None, None, **s)
+    detail = f"k={s['rrf_k']}" if s["method"] == "rrf" else f"bm25 {s['weights'][1]}"
+    name = f"{s['method']} v{s['vector_k']}+b{s['bm25_k']}, {detail}, top {top}"
+    need = max(s["vector_k"], s["bm25_k"])
+    return name, lambda v, b: fusion.fuse(v[: s["vector_k"]], b[: s["bm25_k"]], top), need
 
 
 def cached_embedder(
@@ -104,8 +154,9 @@ def main() -> None:
     cfg = load_config(a.config)
     rcfg = cfg["retrieval"]
     model_filter = bool(rcfg.get("model_filter", True))
-    items = [EvalItem.model_validate(r) for path in a.eval for r in read_jsonl(path)]
+    items = load_items(a.eval)
     answerable = [it for it in items if it.answerable]
+    service_name, service_fn, service_need = service_variant(rcfg)
 
     vector = build_vector_retriever(cfg)
     vector.embed_query = cached_embedder(rcfg["vector"]["embedding_model"], vector.embed_query)
@@ -115,7 +166,8 @@ def main() -> None:
         kiwi_multi_dict=bool(rcfg["bm25"].get("kiwi_multi_dict", True)),
     )
 
-    pool = 100  # 각 검색기 후보를 넉넉히 받아 두고 구성별로 잘라 쓴다
+    # 각 검색기 후보를 넉넉히 받아 두고 구성별로 잘라 쓴다 (설정 top_k 가 더 크면 그만큼)
+    pool = max(100, service_need)
     runs: dict[str, tuple[list[RetrievalHit], list[RetrievalHit]]] = {}
     for it in answerable:
         models = in_scope_codes(it.question) if model_filter else []
@@ -125,10 +177,14 @@ def main() -> None:
         )
 
     rrf_k = int(rcfg["hybrid"]["rrf_k"])
-    variants: dict[str, Callable[[list[RetrievalHit], list[RetrievalHit]], list[RetrievalHit]]] = {
+    variants: dict[str, Variant] = {
+        # 설정값과 서비스 결합 코드 그대로 (아래 고정 비교 행과 구분)
+        f"실서비스 {a.config.stem} ({service_name})": service_fn,
         "vector": lambda v, b: v,
         "bm25": lambda v, b: b,
-        f"rrf (현재: v20+b20, k={rrf_k})": lambda v, b: rrf([v[:20], b[:20]], k=rrf_k, top_k=20),
+        f"rrf v20+b20, k={rrf_k} (고정 비교)": lambda v, b: rrf(
+            [v[:20], b[:20]], k=rrf_k, top_k=20
+        ),
     }
     for n in (10, 50):
         variants[f"rrf v{n}+b{n}, k={rrf_k}"] = lambda v, b, n=n: rrf(
