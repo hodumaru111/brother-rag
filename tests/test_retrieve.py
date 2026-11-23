@@ -5,6 +5,7 @@ import pytest
 from brag.config import load_config
 from brag.retrieve.bm25 import BM25Retriever
 from brag.retrieve.hybrid import HybridRetriever, minmax_fusion
+from brag.retrieve.rerank import RuleReranker, _contains_phrase
 from brag.retrieve.vector import VectorRetriever
 from brag.schemas import Chunk, RetrievalHit, Stage
 
@@ -141,6 +142,126 @@ def test_minmax_fusion_single_hit_retriever_still_counts():
 
     assert fused[0].chunk_id == z.chunk_id
     assert fused[0].score == pytest.approx(0.7)
+
+
+def test_rule_rerank_promotes_matching_spec_phrase_without_new_hits():
+    distractor = make_chunk(1, "작동 온도와 일반적인 보관 안내")
+    evidence = make_chunk(2, "보관 온도 범위와 측정 조건")
+    bm25 = BM25Retriever([distractor, evidence], kiwi_multi_dict=False)
+    hybrid = HybridRetriever(None, bm25, vector_k=2, bm25_k=2, rrf_k=60)
+    reranker = RuleReranker(hybrid, [distractor, evidence], candidate_k=2, phrase_bonus=0.25)
+    candidates = [_scored(distractor, 1, 0.70), _scored(evidence, 2, 0.52)]
+
+    ranked = reranker.rerank("제품의 보관 온도는?", candidates, 2)
+
+    assert [hit.chunk_id for hit in ranked] == [evidence.chunk_id, distractor.chunk_id]
+    assert [hit.rank for hit in ranked] == [1, 2]
+    assert ranked[0].score == pytest.approx(0.77)
+    assert reranker.rerank("다른 질문", candidates, 2) == candidates
+
+
+def test_phrase_match_respects_korean_word_boundary_and_particles():
+    assert _contains_phrase("보관 온도는 0도부터", "보관 온도")
+    assert _contains_phrase("보관 온도의 범위", "보관 온도")
+    assert not _contains_phrase("보관 온도계 부품", "보관 온도")
+    assert not _contains_phrase("실내보관 온도는", "보관 온도")
+
+
+def test_rule_rerank_does_not_boost_phrase_inside_another_noun():
+    distractor = make_chunk(1, "보관 온도계 부품")
+    evidence = make_chunk(2, "보관 온도는 0도부터 허용")
+    bm25 = BM25Retriever([distractor, evidence], kiwi_multi_dict=False)
+    hybrid = HybridRetriever(None, bm25, vector_k=2, bm25_k=2, rrf_k=60)
+    reranker = RuleReranker(hybrid, [distractor, evidence], candidate_k=2, phrase_bonus=0.25)
+
+    ranked = reranker.rerank(
+        "보관 온도는?",
+        [_scored(distractor, 1, 0.70), _scored(evidence, 2, 0.52)],
+        2,
+    )
+
+    assert [hit.chunk_id for hit in ranked] == [evidence.chunk_id, distractor.chunk_id]
+    assert ranked[0].score == pytest.approx(0.77)
+    assert ranked[1].score == pytest.approx(0.70)
+
+
+def test_rule_rerank_requires_existing_chunk_and_valid_settings():
+    chunk = make_chunk(1, "보관 온도")
+    bm25 = BM25Retriever([chunk], kiwi_multi_dict=False)
+    hybrid = HybridRetriever(None, bm25, vector_k=1, bm25_k=1, rrf_k=60)
+    with pytest.raises(ValueError, match="candidate_k"):
+        RuleReranker(hybrid, [chunk], candidate_k=0, phrase_bonus=0.2)
+
+    reranker = RuleReranker(hybrid, [chunk], candidate_k=1, phrase_bonus=0.2)
+    missing = make_hit(make_chunk(2, "없는 청크"), 1)
+    with pytest.raises(ValueError, match="후보 청크"):
+        reranker.rerank("보관 온도", [missing], 1)
+
+
+def test_rule_rerank_reports_all_stages_and_caps_final_hits():
+    first = make_chunk(1, "작동 온도")
+    second = make_chunk(2, "보관 온도")
+    bm25 = BM25Retriever([first, second], kiwi_multi_dict=False)
+
+    class FakeVector:
+        def search(self, query, models, top_k):
+            return [make_hit(first, 1), make_hit(second, 2)][:top_k]
+
+    hybrid = HybridRetriever(FakeVector(), bm25, vector_k=2, bm25_k=2, rrf_k=60)
+    reranker = RuleReranker(hybrid, [first, second], candidate_k=2, phrase_bonus=0.25)
+
+    stages = reranker.search_stages("보관 온도", [MODEL], 1)
+
+    assert set(stages) == {Stage.VECTOR, Stage.BM25, Stage.HYBRID, Stage.RERANK}
+    assert len(stages[Stage.HYBRID]) == 2
+    assert len(stages[Stage.RERANK]) == 1
+    assert stages[Stage.RERANK] == reranker.search("보관 온도", [MODEL], 1)
+
+
+def test_rule_rerank_prioritizes_followup_steps_in_matching_section():
+    message = make_chunk(1, "필터 교체 후 오류 메시지")
+    procedure = make_chunk(2, "필터 교체 후 뚜껑을 닫습니다").model_copy(
+        update={"section": "필터 교체"}
+    )
+    bm25 = BM25Retriever([message, procedure], kiwi_multi_dict=False)
+    hybrid = HybridRetriever(None, bm25, vector_k=2, bm25_k=2, rrf_k=60)
+    reranker = RuleReranker(
+        hybrid,
+        [message, procedure],
+        candidate_k=2,
+        phrase_bonus=0.25,
+        section_bonus=0.30,
+    )
+
+    ranked = reranker.rerank(
+        "필터 교체 후에는 무엇을 해야 하나요?",
+        [_scored(message, 1, 0.70), _scored(procedure, 2, 0.50)],
+        2,
+    )
+
+    assert ranked[0].chunk_id == procedure.chunk_id
+
+
+def test_rule_rerank_prioritizes_explicit_quantity_and_unit():
+    description = make_chunk(1, "슬롯의 위치를 선택합니다")
+    specification = make_chunk(2, "32 슬롯을 사용할 수 있습니다")
+    bm25 = BM25Retriever([description, specification], kiwi_multi_dict=False)
+    hybrid = HybridRetriever(None, bm25, vector_k=2, bm25_k=2, rrf_k=60)
+    reranker = RuleReranker(
+        hybrid,
+        [description, specification],
+        candidate_k=2,
+        phrase_bonus=0,
+        quantity_bonus=0.40,
+    )
+
+    ranked = reranker.rerank(
+        "보관함 슬롯 수는 몇 개입니까?",
+        [_scored(description, 1, 0.70), _scored(specification, 2, 0.40)],
+        2,
+    )
+
+    assert ranked[0].chunk_id == specification.chunk_id
 
 
 def test_hybrid_method_is_validated():
