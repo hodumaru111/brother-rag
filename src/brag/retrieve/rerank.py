@@ -1,0 +1,81 @@
+"""Hybrid 후보에서 질문의 명시적 사양 표현을 우선하는 규칙 기반 재정렬.
+
+기존 검색 결과의 점수를 유지하며, 질문의 연속된 명사 표현이 청크 본문에
+그대로 나타나면 설정된 가산점만 더한다. 추가 모델이나 API 호출은 없다.
+"""
+
+from __future__ import annotations
+
+from brag.retrieve.hybrid import HybridRetriever
+from brag.retrieve.hybrid import build_retriever as build_hybrid_retriever
+from brag.schemas import Chunk, RetrievalHit, Stage
+
+
+class RuleReranker:
+    def __init__(
+        self,
+        hybrid: HybridRetriever,
+        chunks: list[Chunk],
+        *,
+        candidate_k: int,
+        phrase_bonus: float,
+    ) -> None:
+        if candidate_k < 1 or phrase_bonus < 0:
+            raise ValueError("rerank candidate_k 는 양수, phrase_bonus 는 0 이상이어야 합니다")
+        self.hybrid = hybrid
+        self.chunks = {chunk.chunk_id: chunk for chunk in chunks}
+        self.candidate_k = candidate_k
+        self.phrase_bonus = phrase_bonus
+
+    def _phrases(self, query: str) -> set[str]:
+        """질문의 연속된 일반·고유 명사 두 개로 이루어진 표현을 추출한다."""
+        phrases: set[str] = set()
+        previous: str | None = None
+        for token in self.hybrid.bm25.kiwi.tokenize(query):
+            if token.tag in {"NNG", "NNP"}:
+                if previous is not None:
+                    phrases.add(f"{previous} {token.form}".lower())
+                previous = token.form
+            else:
+                previous = None
+        return phrases
+
+    def rerank(self, query: str, hits: list[RetrievalHit], top_k: int) -> list[RetrievalHit]:
+        phrases = self._phrases(query)
+        scored: list[tuple[float, RetrievalHit]] = []
+        for hit in hits:
+            chunk = self.chunks.get(hit.chunk_id)
+            if chunk is None:
+                raise ValueError(f"재정렬 후보 청크를 찾을 수 없습니다: {hit.chunk_id}")
+            body = " ".join(chunk.text.lower().split())
+            bonus = self.phrase_bonus if any(phrase in body for phrase in phrases) else 0.0
+            scored.append((hit.score + bonus, hit))
+
+        # 동점일 때는 이전 검색 순위를 유지한다.
+        scored.sort(key=lambda pair: (-pair[0], pair[1].rank))
+        return [
+            hit.model_copy(update={"rank": rank, "score": score})
+            for rank, (score, hit) in enumerate(scored[:top_k], start=1)
+        ]
+
+    def search_stages(
+        self, query: str, models: list[str], top_k: int
+    ) -> dict[Stage, list[RetrievalHit]]:
+        stages = self.hybrid.search_stages(query, models, max(top_k, self.candidate_k))
+        stages[Stage.RERANK] = self.rerank(query, stages[Stage.HYBRID], top_k)
+        return stages
+
+    def search(self, query: str, models: list[str], top_k: int) -> list[RetrievalHit]:
+        return self.search_stages(query, models, top_k)[Stage.RERANK]
+
+
+def build_retriever(cfg: dict) -> RuleReranker:
+    """서버가 factory 경로로 불러오는 검색기 생성 함수."""
+    hybrid = build_hybrid_retriever(cfg)
+    settings = cfg["retrieval"]["rerank"]
+    return RuleReranker(
+        hybrid,
+        hybrid.bm25.chunks,
+        candidate_k=int(settings["candidate_k"]),
+        phrase_bonus=float(settings["phrase_bonus"]),
+    )

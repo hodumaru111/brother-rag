@@ -1,0 +1,11 @@
+extends: B_hybrid_minmax.yaml
+
+# 규칙 기반 재정렬 시험. 운영 설정은 비교 결과를 확인한 뒤 정한다.
+retrieval:
+  stages: [vector, bm25, hybrid, rerank]
+  factory: brag.retrieve.rerank:build_retriever
+  rerank:
+    method: rule
+    top_n: 5
+    candidate_k: 20
+    phrase_bonus: 0.25

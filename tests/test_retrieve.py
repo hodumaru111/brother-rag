@@ -5,6 +5,7 @@ import pytest
 from brag.config import load_config
 from brag.retrieve.bm25 import BM25Retriever
 from brag.retrieve.hybrid import HybridRetriever, minmax_fusion
+from brag.retrieve.rerank import RuleReranker
 from brag.retrieve.vector import VectorRetriever
 from brag.schemas import Chunk, RetrievalHit, Stage
 
@@ -141,6 +142,55 @@ def test_minmax_fusion_single_hit_retriever_still_counts():
 
     assert fused[0].chunk_id == z.chunk_id
     assert fused[0].score == pytest.approx(0.7)
+
+
+def test_rule_rerank_promotes_matching_spec_phrase_without_new_hits():
+    distractor = make_chunk(1, "작동 온도와 일반적인 보관 안내")
+    evidence = make_chunk(2, "보관 온도 범위와 측정 조건")
+    bm25 = BM25Retriever([distractor, evidence], kiwi_multi_dict=False)
+    hybrid = HybridRetriever(None, bm25, vector_k=2, bm25_k=2, rrf_k=60)
+    reranker = RuleReranker(hybrid, [distractor, evidence], candidate_k=2, phrase_bonus=0.25)
+    candidates = [_scored(distractor, 1, 0.70), _scored(evidence, 2, 0.52)]
+
+    ranked = reranker.rerank("제품의 보관 온도는?", candidates, 2)
+
+    assert [hit.chunk_id for hit in ranked] == [evidence.chunk_id, distractor.chunk_id]
+    assert [hit.rank for hit in ranked] == [1, 2]
+    assert ranked[0].score == pytest.approx(0.77)
+    assert reranker.rerank("다른 질문", candidates, 2) == candidates
+
+
+def test_rule_rerank_requires_existing_chunk_and_valid_settings():
+    chunk = make_chunk(1, "보관 온도")
+    bm25 = BM25Retriever([chunk], kiwi_multi_dict=False)
+    hybrid = HybridRetriever(None, bm25, vector_k=1, bm25_k=1, rrf_k=60)
+    with pytest.raises(ValueError, match="candidate_k"):
+        RuleReranker(hybrid, [chunk], candidate_k=0, phrase_bonus=0.2)
+
+    reranker = RuleReranker(hybrid, [chunk], candidate_k=1, phrase_bonus=0.2)
+    missing = make_hit(make_chunk(2, "없는 청크"), 1)
+    with pytest.raises(ValueError, match="후보 청크"):
+        reranker.rerank("보관 온도", [missing], 1)
+
+
+def test_rule_rerank_reports_all_stages_and_caps_final_hits():
+    first = make_chunk(1, "작동 온도")
+    second = make_chunk(2, "보관 온도")
+    bm25 = BM25Retriever([first, second], kiwi_multi_dict=False)
+
+    class FakeVector:
+        def search(self, query, models, top_k):
+            return [make_hit(first, 1), make_hit(second, 2)][:top_k]
+
+    hybrid = HybridRetriever(FakeVector(), bm25, vector_k=2, bm25_k=2, rrf_k=60)
+    reranker = RuleReranker(hybrid, [first, second], candidate_k=2, phrase_bonus=0.25)
+
+    stages = reranker.search_stages("보관 온도", [MODEL], 1)
+
+    assert set(stages) == {Stage.VECTOR, Stage.BM25, Stage.HYBRID, Stage.RERANK}
+    assert len(stages[Stage.HYBRID]) == 2
+    assert len(stages[Stage.RERANK]) == 1
+    assert stages[Stage.RERANK] == reranker.search("보관 온도", [MODEL], 1)
 
 
 def test_hybrid_method_is_validated():
