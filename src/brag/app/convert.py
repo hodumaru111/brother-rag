@@ -5,6 +5,9 @@
 - 청크 본문은 응답에 넣지 않는다. 위치(문서·PDF 페이지)와 제목·절·URL 만 쓴다.
 - 근거(evidence)는 최종 검색 hits·ChunkStore·질문 모델로 검증된 인용만 쓴다 (valid_citation_chunks).
   ChunkStore 가 없는 파이프라인(DummyPipeline)에서는 근거가 항상 [] 이다.
+- api.evidence_fill 이 켜져 있으면(기본 꺼짐) 답변 시 인용 뒤에 최종 검색 hits 를 순위대로 채운다
+  (같은 검증 조건, 최대 5개). Runner 는 evidence 앞 5개를 채점하므로 정답 쪽이 검색됐지만 인용되지
+  않은 경우를 줄이려는 설정이다. 거부 응답의 evidence 는 항상 [] 이다.
 """
 
 from __future__ import annotations
@@ -91,6 +94,30 @@ def valid_citation_chunks(
     return kept, dropped
 
 
+def fill_from_final_hits(
+    result: PipelineResult, lookup: ChunkLookup | None, cited: list[Chunk]
+) -> list[Chunk]:
+    """api.evidence_fill: 검증된 인용 뒤에 최종 검색 hits 를 순위대로 덧붙인다 (인용이 먼저).
+
+    덧붙이는 청크도 인용과 같은 조건(최종 hits·ChunkStore 실재·질문 모델 적용)을 지킨다.
+    개수 제한(MAX_EVIDENCE)과 (문서, 페이지) 중복 제거는 build_evidence 가 한다.
+    """
+    if lookup is None:
+        return cited
+    models = set(result.detected_models)
+    out = list(cited)
+    seen = {c.chunk_id for c in cited}
+    for hit in final_stage_hits(result):
+        if hit.chunk_id in seen:
+            continue
+        chunk = lookup(hit.chunk_id)
+        if chunk is None or (models and not models & set(chunk.applicable_models)):
+            continue
+        seen.add(hit.chunk_id)
+        out.append(chunk)
+    return out
+
+
 def build_evidence(chunks: list[Chunk], doc_map: Mapping[str, str]) -> list[Evidence]:
     """검증된 청크 -> 근거 위치. 문서 ID 대응이 없으면 버리고, (문서, 페이지) 중복은 하나만."""
     out: list[Evidence] = []
@@ -141,6 +168,8 @@ def to_response(
     dropped = 0
     if result.status == Status.ANSWERED and result.answer.strip():
         chunks, dropped = valid_citation_chunks(result, lookup)
+        if api_cfg.get("evidence_fill", False):
+            chunks = fill_from_final_hits(result, lookup, chunks)
         resp = InvokeResponse(
             answer=result.answer.strip(),
             evidence=build_evidence(chunks, doc_map),

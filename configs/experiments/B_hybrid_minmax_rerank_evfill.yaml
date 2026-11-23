@@ -1,0 +1,5 @@
+extends: B_hybrid_minmax_rerank.yaml
+# B_hybrid_minmax_rerank 와 응답 evidence 구성만 다르다: 인용 뒤에 최종 검색 hits 를 채움 (api.evidence_fill).
+# 검색·생성은 같고 Runner 응답의 evidence 만 바뀐다. 공식 Evidence 채점 방식 확인 후 운영 반영을 정한다.
+api:
+  evidence_fill: true
