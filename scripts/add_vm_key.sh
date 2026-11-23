@@ -47,6 +47,7 @@ echo \"brag-team-$NAME 삭제: \$((before - after))개\""
     "${SSH[@]}" "set -e; umask 077; mkdir -p ~/.ssh; touch $AUTH
 if grep -qF '$BODY' $AUTH; then echo '이미 등록된 키입니다'; exit 0; fi
 sed -i '/ brag-team-$NAME\$/d' $AUTH
+if [ -n \"\$(tail -c 1 $AUTH)\" ]; then printf '\\n' >> $AUTH; fi
 echo '$TYPE $BODY brag-team-$NAME' >> $AUTH
 echo 'brag-team-$NAME 등록 완료'"
     ;;

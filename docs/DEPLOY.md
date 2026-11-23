@@ -12,7 +12,7 @@ OCI VM에 Runner API 서버가 https로 떠 있다(11/23, 현재 `smoke` 설정 
 | 코드·데이터 | `/opt/brag` 에 `main` `cb1a95e` 배포(`scripts/deploy_vm.sh`, git bundle 방식이라 VM 에 GitHub 인증 없음). 실행 설정 `configs/experiments/smoke.yaml`. 청크·색인·OpenAI 키는 아직 없음 | `/health` 의 `git_sha`·`config_name` 으로 확인 |
 | GitHub | `main` `cb1a95e`: 청킹(#24·#29), `ChunkStore`·`RagPipeline`(#32), 생성(#22), `usage`(#35), 인수인계 검증기(#42) 반영. 검색기 연결 `retrieval.factory` [#40](https://github.com/hodumaru111/brother-rag/pull/40)와 이 배포 구성 [#55](https://github.com/hodumaru111/brother-rag/pull/55)는 검토 중. **B 검색기 PR은 아직 없음** | 공개 코드 상태. `main`의 `build_index`는 뼈대. 실제 검색 응답 검증은 B 검색기 + #40 이후 |
 
-VM SSH 주소·접속 키와 제출 Endpoint 주소는 C가 관리한다(저장소에 적지 않는다). 팀원 접속은 각자 키를 만들어 C 가 등록한다(§4-2). A와 B의 첫 인수인계는 각자 로컬에서 완료할 수 있다.
+VM SSH 주소·접속 키와 제출 Endpoint 주소는 C가 관리한다(저장소에 적지 않는다). A와 B의 첫 인수인계는 각자 로컬에서 완료할 수 있다.
 
 위 표는 점검 당시 기록이다. 인수인계와 배포 시점에는 원격 `main`의 전체 SHA와 B 검색기·#40의 머지 여부를 다시 확인한다. 그 시점의 생성 명령과 해시를 인수인계 기록에 남긴다.
 
@@ -68,7 +68,6 @@ VM SSH 주소·접속 키와 제출 Endpoint 주소는 C가 관리한다(저장�
 | `/etc/brag/brag.conf` (VM) | `BRAG_CONFIG`(실행 설정)와 `BRAG_EXTRAS`(설치할 pyproject extra, 기본 `api,generate`). 두 스크립트가 이 값으로 `pip install -e ".[...]"` 한다 |
 | `scripts/sync_vm_data.sh` | 로컬에서 `BRAG_VM_HOST=ubuntu@<VM IP> scripts/sync_vm_data.sh` — `data/processed/chunks.jsonl`·`data/index/` 를 VM 임시 폴더로 옮기고 `scripts/verify_vm_data.py` 로 대조한 뒤 통과할 때만 교체·재시작. 실패하면 기존 데이터 유지, 교체 전 데이터는 `*.prev` |
 
-- **VM 접속 값**: `.env` 에 `BRAG_VM_HOST=ubuntu@<VM IP>`·`BRAG_VM_KEY` 를 적어 두면 두 스크립트를 `scripts/deploy_vm.sh` 처럼 바로 실행할 수 있다(`.env.example` 참고, 셸 환경 변수가 우선). IP 는 `.env` 에만 둔다. 팀원 접속은 §4-2.
 - **사람이 직접 하는 일**: 클라우드 보안 목록 80/443 허용(완료), OpenAI 키 입력(`sudo nano /etc/brag/env` → `OPENAI_API_KEY=...`), Portal [Agent 설정]·[사전 테스트]·[공식 제출].
 - **설정 전환 (B 검색기 PR + #40 머지 후)**: 순서대로 진행한다.
   1. VM `/etc/brag/brag.conf` 에 `BRAG_EXTRAS=api,generate,retrieve` 를 넣고 `scripts/deploy_vm.sh origin/main` 으로 배포한다. 빠뜨리면 검색기 생성 시 `kiwipiepy`·`rank-bm25` import 오류가 난다. `retrieve` 그룹의 `sentence-transformers`(torch)·`faiss-cpu` 는 1GB VM·디스크에 부담이 크므로, B 검색기가 쓰지 않으면 가벼운 extra 로 나누는 것을 B와 정한다.
@@ -91,7 +90,7 @@ VM 에서 직접 확인(메모리·지연, 로그 상태)하거나 배포 스크
    bash scripts/add_vm_key.sh <받은 파일.pub> <이름>   # 예: yejin, seohyun
    bash scripts/add_vm_key.sh --list                    # 등록 확인 (종류·이름만 출력)
    ```
-3. **팀원: `.env` 설정**. `.env.example` 의 두 줄을 `.env` 에 채운다(값 뒤에 주석을 붙이지 않는다).
+3. **팀원: `.env` 설정**. `.env.example`의 두 줄을 `.env`에 채운다. 값만 따옴표 없이 적고 주석은 별도 줄에 쓴다. VM 스크립트는 셸 환경 변수, `.env` 순으로 접속 값을 읽는다.
    ```
    BRAG_VM_HOST=ubuntu@<C 가 알려 준 IP>
    BRAG_VM_KEY=~/.ssh/brag_oci
@@ -102,9 +101,16 @@ VM 에서 직접 확인(메모리·지연, 로그 상태)하거나 배포 스크
    ```
 
 **접속 규칙**
-- `ubuntu` 계정은 sudo 권한이 있어 `/etc/brag/env`(OpenAI 키)까지 읽을 수 있다. 팀원 3명에게만 등록하고, 키 파일은 각자 PC 에만 둔다.
-- 배포(`deploy_vm.sh`)·데이터 교체(`sync_vm_data.sh`)·설정(`/etc/brag/*`) 변경은 제출 SHA·조합을 고정해야 하므로 **C 와 합의한 뒤에만** 한다. 확인 목적의 읽기(`systemctl status`, `journalctl`, `/health`)는 자유롭게 해도 된다.
-- 서버 로그에는 튜터(Runner) 비공개 질문이 남을 수 있다. 로그를 복사해 저장소·보고서에 넣거나 그 질문을 보고 코드·설정을 고치지 않는다 (`docs/API.md`).
-- 평가가 끝나거나 접근이 더 필요 없으면 C 가 `bash scripts/add_vm_key.sh --remove <이름>` 으로 회수한다.
+- `ubuntu`는 OpenAI 키와 VM 자료에 접근할 수 있는 sudo 계정이다. C가 업무에 접속이 필요한 팀원에게만 공개키를 등록한다. 개인키는 각자 PC에 보관한다.
+- 점검은 `/health`, 서비스 상태, 메모리·지연 등 필요한 정보로 한정한다. 이 범위는 팀 운영 규칙이며 계정에는 sudo 권한이 있다. 장애 대응에 로그가 필요하면 C와 확인 범위를 정하고, 비밀 정보와 비공개 평가 질문·답변은 공유하거나 튜닝에 사용하지 않는다.
+- 배포(`deploy_vm.sh`)·데이터 교체(`sync_vm_data.sh`)·설정(`/etc/brag/*`) 변경은 C와 합의한 뒤 진행한다. 평가 중에는 제출한 버전과 설정을 유지한다.
+- 평가가 끝나거나 팀원의 접근이 더 필요 없으면 C가 `bash scripts/add_vm_key.sh --remove <이름>`으로 권한을 회수하고 `--list`로 확인한다.
+
+### 4-3. 공식 자료 반입과 평가 종료 정리
+
+- 운영진 11/23 안내에 따라 모든 참가팀은 공식 평가에 외부 클라우드 VM을 사용할 수 있다. 별도 클라우드 승인 절차 없이 HTTPS Endpoint, Team Agent API v2, Preflight PASS, 공식 모델·평가 정책을 충족한다. Endpoint나 인증 설정이 바뀌면 Preflight를 다시 실행한다.
+- VM 접속 권한과 자료 반입은 따로 확인한다. A·B·C는 팀이 Brother 공식 URL에서 직접 받은 자료와 그 이용 조건을 확인하고 반입 범위와 시점을 합의한다. 대회 교육·평가에 필요한 청크와 색인만 VM에 복사하고, 접근을 승인된 팀원으로 제한한다. 공개 저장소나 다운로드 경로에 올리지 않고 대회 외 용도로 재사용하지 않는다. 운영진 안내는 대회 내 사용 범위이며 Brother 자료의 이용 조건도 적용된다.
+- 반입 시 청크 SHA-256을 §2의 A 인계본 및 B 색인 메타데이터와 대조한다. 실제 검색기가 색인을 로드한 뒤 공개 DEV 질문으로 답변·인용·`usage`를 확인한다. VM의 `smoke` 점검과 합성 자료로 확인한 OpenAI 호출은 배포 전 점검 기록으로 남긴다.
+- 평가 종료 후 C가 팀원 접근을 회수하고 VM의 청크·벡터 색인, 이전 배포본(`*.prev`), 백업·스냅샷을 정리한다. 해당 자료를 저장한 클라우드 디스크·객체 스토리지·DB도 확인해 잔존 사본을 삭제한다.
 
 **공유 범위:** PR에는 명령, 커밋, 해시, 집계, 판정만 기록한다. PDF·청크·색인·키와 비공개 평가 질문·응답은 Git이나 보고서에 넣지 않는다.
