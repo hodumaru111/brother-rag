@@ -698,3 +698,181 @@ def test_markdown_blocked_banner_when_identity_unknown(tmp_path):
     )
     text = (out / "comparison.md").read_text(encoding="utf-8")
     assert "점수 변화 비교를 차단했다" in text and "차단됨" in text
+
+
+# ───────────── PR #64 B 리뷰 반영: 경로 충돌 메시지·Hit@5 진단 목록·종료 코드 ─────────────
+def _argv(root, out):
+    return [
+        "--eval",
+        str(root / "inputs/eval.jsonl"),
+        "--before",
+        str(root / "before"),
+        "--after",
+        str(root / "after"),
+        "--out",
+        str(out),
+    ]
+
+
+def test_output_parent_missing_message_is_distinct(tmp_path):
+    case(tmp_path)
+    r, inputs = compare(tmp_path / "inputs/eval.jsonl", tmp_path / "before", tmp_path / "after")
+    out = tmp_path / "no_such_parent" / "report"
+    with pytest.raises(ValueError, match="parent directory does not exist") as exc:
+        write_reports(r, inputs, out, [])
+    assert "overlaps" not in str(exc.value)
+    assert "no_such_parent" in str(exc.value) and not out.exists()
+
+
+def test_output_overlap_message_names_conflicting_path(tmp_path, capsys):
+    case(tmp_path)
+    before_files = {p: p.read_bytes() for p in (tmp_path / "before").iterdir()}
+    with pytest.raises(SystemExit) as exc:
+        main(_argv(tmp_path, tmp_path / "before" / "nested"))
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert "overlaps protected input path" in err
+    assert str((tmp_path / "before").resolve()) in err
+    assert "parent directory does not exist" not in err
+    assert not (tmp_path / "before" / "nested").exists()
+    assert {p: p.read_bytes() for p in (tmp_path / "before").iterdir()} == before_files
+
+
+def _miss_qid(path, qid):
+    """miss() 와 같은 검색 실패를 지정한 문항에만 적용한다."""
+    rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+    scratch = path.parent / "_scratch.jsonl"
+    dump(scratch, [rows[0]])
+    miss(scratch)
+    missed = json.loads(scratch.read_text(encoding="utf-8"))["retrieval"]
+    scratch.unlink()
+    for row in rows:
+        if row["qid"] == qid:
+            row["retrieval"] = missed
+    dump(path, rows)
+
+
+def test_markdown_lists_hit5_improved_and_worsened_qids(tmp_path):
+    case(tmp_path)
+    two_items(tmp_path)
+    _miss_qid(tmp_path / "before/records.jsonl", "Q1")  # Q1: 개선(실패→적중)
+    _miss_qid(tmp_path / "after/records.jsonl", "Q2")  # Q2: 악화(적중→실패)
+    out = tmp_path / "report"
+    assert main(_argv(tmp_path, out)) == 0
+    text = (out / "comparison.md").read_text(encoding="utf-8")
+    assert "진단용 Hit@5 개선 문항: Q1" in text
+    assert "진단용 Hit@5 악화 문항: Q2" in text
+    for forbidden in ("Synthetic evaluation", "Synthetic response", "Synthetic fact"):
+        assert forbidden not in text
+
+
+def test_markdown_hit5_diagnostic_none_when_no_change(tmp_path):
+    case(tmp_path)
+    out = tmp_path / "report"
+    assert main(_argv(tmp_path, out)) == 0
+    text = (out / "comparison.md").read_text(encoding="utf-8")
+    assert "진단용 Hit@5 개선 문항: 없음" in text and "진단용 Hit@5 악화 문항: 없음" in text
+
+
+def test_hit5_diagnostic_does_not_make_ungraded_item_improved(tmp_path):
+    case(tmp_path)
+    miss(tmp_path / "before/records.jsonl")
+    (tmp_path / "after/grades.jsonl").unlink()  # after 미채점
+    out = tmp_path / "report"
+    assert main(_argv(tmp_path, out)) == 0
+    text = (out / "comparison.md").read_text(encoding="utf-8")
+    r = json.loads((out / "comparison.json").read_text(encoding="utf-8"))
+    assert r["items"][0]["classification"] == "INCOMPARABLE"
+    assert "진단용 Hit@5 개선 문항: Q1" in text  # 진단 목록에는 보이지만
+    assert "개선 1 /" not in text and "악화 문항: 없음" in text  # 분류 개선으로 세지 않는다
+
+
+def test_hit5_diagnostic_omitted_when_dataset_not_verified(tmp_path):
+    case(tmp_path)
+    miss(tmp_path / "before/records.jsonl")
+    (tmp_path / "before/meta.json").unlink()  # 평가셋 동일성 확인 불가
+    out = tmp_path / "report"
+    assert main(_argv(tmp_path, out)) == 0
+    assert "진단용 Hit@5" not in (out / "comparison.md").read_text(encoding="utf-8")
+
+
+def test_hit5_diagnostic_excludes_undetermined_hit5(tmp_path):
+    case(tmp_path)
+    two_items(tmp_path)
+    drop_q1(tmp_path / "after")  # Q1 기록 누락 → Hit@5 미확정
+    out = tmp_path / "report"
+    assert main(_argv(tmp_path, out)) == 0
+    text = (out / "comparison.md").read_text(encoding="utf-8")
+    r = json.loads((out / "comparison.json").read_text(encoding="utf-8"))
+    q1 = r["items"][0]
+    assert q1["qid"] == "Q1" and q1["after_status"] == "missing"
+    lines = [x for x in text.splitlines() if x.startswith("- 진단용 Hit@5")]
+    assert len(lines) == 2 and all("Q1" not in x for x in lines)
+
+
+@pytest.mark.parametrize("kind", ["mismatch", "unknown"])
+def test_dataset_not_comparable_exits_zero_with_flag_false(tmp_path, kind):
+    case(tmp_path)
+    if kind == "mismatch":
+        meta = tmp_path / "after/meta.json"
+        value = json.loads(meta.read_text())
+        value["eval_sha256"] = "f" * 64
+        meta.write_text(json.dumps(value))
+    else:
+        (tmp_path / "before/meta.json").unlink()
+    out = tmp_path / "report"
+    assert main(_argv(tmp_path, out)) == 0  # 종료 코드 0 은 '비교 가능'을 뜻하지 않는다.
+    assert json.loads((out / "comparison.json").read_text("utf-8"))["dataset_comparable"] is False
+
+
+@pytest.mark.parametrize("target", ["after", "inputs", "snapshots"])
+def test_output_overlap_identifies_each_protected_input(tmp_path, capsys, target):
+    evaluation = case(tmp_path)
+    argv = _argv(tmp_path, tmp_path / target / "report")
+    if target == "snapshots":
+        folder = tmp_path / target
+        folder.mkdir()
+        snapshot = folder / "historical.jsonl"
+        snapshot.write_bytes(evaluation.read_bytes())
+        argv += ["--before-eval", str(snapshot)]
+    paths = [p for p in tmp_path.rglob("*") if p.is_file()]
+    original = {p: p.read_bytes() for p in paths}
+    with pytest.raises(SystemExit) as exc:
+        main(argv)
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert "output overlaps protected input path" in err
+    assert str((tmp_path / target).resolve()) in err
+    assert not (tmp_path / target / "report").exists()
+    assert all(p.read_bytes() == content for p, content in original.items())
+
+
+def test_existing_output_collision_names_path_and_preserves_files(tmp_path, capsys):
+    case(tmp_path)
+    out = tmp_path / "existing-report"
+    out.mkdir()
+    previous = out / "comparison.md"
+    previous.write_text("Previous synthetic report", encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        main(_argv(tmp_path, out))
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert "output must be a new directory" in err and str(out) in err
+    assert previous.read_text(encoding="utf-8") == "Previous synthetic report"
+    assert list(out.iterdir()) == [previous]
+
+
+@pytest.mark.parametrize("side", ["before", "after"])
+@pytest.mark.parametrize("status", ["retrieval_error", "generation_error", "timeout"])
+def test_hit5_diagnostic_excludes_execution_failures(tmp_path, side, status):
+    case(tmp_path)
+    miss(tmp_path / "before/records.jsonl")
+    edit(tmp_path / side / "records.jsonl", status=status)
+    out = tmp_path / "report"
+    assert main(_argv(tmp_path, out)) == 0
+    text = (out / "comparison.md").read_text(encoding="utf-8")
+    diagnostic = [line for line in text.splitlines() if line.startswith("- 진단용 Hit@5")]
+    assert len(diagnostic) == 2
+    assert all("Q1" not in line for line in diagnostic)
+    report = json.loads((out / "comparison.json").read_text(encoding="utf-8"))
+    assert report["items"][0]["classification"] != "IMPROVED"

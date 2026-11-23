@@ -388,6 +388,23 @@ def _markdown(result):
     for title, label in (("악화", "WORSENED"), ("개선", "IMPROVED")):
         ids = _qids(rows, label)
         lines.append(f"- {title} 문항: {', '.join(ids) if ids else '없음'}")
+    completed = {str(st) for st in COMPLETED}
+    if result["dataset_comparable"]:
+        # 진단용: 미채점 문항의 Hit@5 변화도 보이지만 위 분류(품질 판정)에는 쓰지 않는다.
+        for title, direction in (("개선", "up"), ("악화", "down")):
+            # 기록 누락·실행 실패 문항은 Hit@5 가 미확정이므로 제외한다.
+            ids = [
+                r["qid"]
+                for r in rows
+                if r["hit5_direction"] == direction
+                and r["before_status"] in completed
+                and r["after_status"] in completed
+            ]
+            lines.append(f"- 진단용 Hit@5 {title} 문항: {', '.join(ids) if ids else '없음'}")
+        lines.append(
+            "  (Hit@5 변화만 본 진단 목록이며 품질 개선·악화 판정이 아니다. "
+            "Hit@5 값이 미확정인 문항은 제외했다.)"
+        )
     if result["incomparable_reasons"]:
         lines += ["", "비교 불가 사유:"]
         lines += [f"- {reason}: {n}문항" for reason, n in result["incomparable_reasons"].items()]
@@ -486,11 +503,17 @@ def write_reports(result, inputs, out, protected):
     """Only a new directory outside input directories; no overwrites."""
     out = Path(out)
     if out.is_symlink() or out.exists():
-        raise ValueError("output must be a new directory")
+        raise ValueError(f"output must be a new directory: {out}")
     out = out.resolve()
     protected = [*protected, *[path.parent for path in inputs]]
-    if not out.parent.is_dir() or any(out.is_relative_to(Path(p).resolve()) for p in protected):
-        raise ValueError("output parent missing or output overlaps input directory")
+    if not out.parent.is_dir():
+        raise ValueError(f"output parent directory does not exist: {out.parent}")
+    for guarded in protected:
+        if out.is_relative_to(Path(guarded).resolve()):
+            raise ValueError(
+                f"output overlaps protected input path: {Path(guarded).resolve()} "
+                f"(requested output: {out})"
+            )
     if any(_sha(path) != sha for path, sha in inputs.items()):
         raise ValueError("input changed during comparison")
     # Serialize before creating output, then remove only files this call created on write failure.
