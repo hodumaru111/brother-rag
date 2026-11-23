@@ -1,3 +1,4 @@
 extends: ../base.yaml
 retrieval:
   stages: [vector, bm25, hybrid]
+  factory: brag.retrieve.hybrid:build_retriever   # search_stages 가 vector·bm25·hybrid 를 모두 돌려주므로 stages 와 짝을 맞춘다
