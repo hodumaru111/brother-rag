@@ -49,8 +49,13 @@ mv data/.incoming/processed/chunks.jsonl data/processed/chunks.jsonl
 rm -rf data/.incoming
 sudo systemctl restart brag-agent
 ok=
-for i in 1 2 3 4 5 6 7 8 9 10; do curl -sf -m 5 http://127.0.0.1:8001/health && { ok=1; break; }; sleep 3; done
-[ -n \"\$ok\" ] || { echo 'health 실패 — journalctl -u brag-agent 확인. 이전 데이터는 *.prev 에 있음' >&2; exit 1; }
+# 검색기(Kiwi·색인) 로딩 뒤에 포트가 열린다. 1GB VM 실측 약 37초라 최대 약 90초 기다린다 (deploy_vm.sh 와 같음).
+for i in \$(seq 1 45); do
+  curl -sf -m 5 http://127.0.0.1:8001/health && { ok=1; echo; echo \"health 확인: 재시작 후 약 \$((i * 2))초\"; break; }
+  systemctl is-failed -q brag-agent && break
+  sleep 2
+done
+[ -n \"\$ok\" ] || { echo 'health 실패 (최대 약 90초 대기) — journalctl -u brag-agent 확인. 이전 데이터는 *.prev 에 있음' >&2; exit 1; }
 echo
 echo '--- 서비스 시작 후: 설정 경로(data.chunks / data.index_dir)의 실제 파일 재대조'
 .venv/bin/python scripts/verify_vm_data.py --config \"\$CONFIG\" --expect-sha '$SHA' \

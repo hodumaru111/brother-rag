@@ -38,7 +38,13 @@ EXTRAS=\${EXTRAS:-api,generate}
 case \$EXTRAS in *[!a-z,]*) echo \"BRAG_EXTRAS 형식 오류: \$EXTRAS\" >&2; exit 2 ;; esac
 .venv/bin/pip install -q -e \".[\$EXTRAS]\"
 sudo systemctl restart brag-agent
-for i in 1 2 3 4 5 6 7 8 9 10; do curl -sf -m 5 http://127.0.0.1:8001/health && exit 0; sleep 2; done
-echo 'health 실패 — journalctl -u brag-agent 확인' >&2; exit 1"
+# 검색기(Kiwi·색인) 로딩 뒤에 포트가 열린다. 1GB VM 실측 약 37초라 최대 약 90초 기다린다.
+# 서비스가 죽으면(failed) 기다리지 않고 바로 실패로 끝낸다.
+for i in \$(seq 1 45); do
+  curl -sf -m 5 http://127.0.0.1:8001/health && { echo; echo \"health 확인: 재시작 후 약 \$((i * 2))초\"; exit 0; }
+  systemctl is-failed -q brag-agent && break
+  sleep 2
+done
+echo 'health 실패 (최대 약 90초 대기) — journalctl -u brag-agent 확인' >&2; exit 1"
 echo
 echo "배포 완료: $SHA ($REF). 제출 SHA 와 /health 의 git_sha 를 대조하세요."
