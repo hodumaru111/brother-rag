@@ -49,13 +49,15 @@ mv data/.incoming/processed/chunks.jsonl data/processed/chunks.jsonl
 rm -rf data/.incoming
 sudo systemctl restart brag-agent
 ok=
-# 검색기(Kiwi·색인) 로딩 뒤에 포트가 열린다. 1GB VM 실측 약 37초라 최대 약 90초 기다린다 (deploy_vm.sh 와 같음).
-for i in \$(seq 1 45); do
+# 검색기(Kiwi·색인) 로딩 뒤에 포트가 열린다. 메모리 압박 시 110초 이상 걸린 적이 있어 최대 약 180초 기다린다 (deploy_vm.sh 와 같음).
+n0=\$(systemctl show -p NRestarts --value brag-agent)
+for i in \$(seq 1 90); do
   curl -sf -m 5 http://127.0.0.1:8001/health && { ok=1; echo; echo \"health 확인: 재시작 후 약 \$((i * 2))초\"; break; }
   systemctl is-failed -q brag-agent && break
+  [ \"\$(systemctl show -p NRestarts --value brag-agent)\" != \"\$n0\" ] && { echo '서비스가 재시작 루프에 빠짐 (NRestarts 증가) — journalctl -u brag-agent 확인. 이전 데이터는 *.prev 에 있음' >&2; exit 1; }
   sleep 2
 done
-[ -n \"\$ok\" ] || { echo 'health 실패 (최대 약 90초 대기) — journalctl -u brag-agent 확인. 이전 데이터는 *.prev 에 있음' >&2; exit 1; }
+[ -n \"\$ok\" ] || { echo 'health 실패 (최대 약 180초 대기) — journalctl -u brag-agent 확인. 이전 데이터는 *.prev 에 있음' >&2; exit 1; }
 echo
 echo '--- 서비스 시작 후: 설정 경로(data.chunks / data.index_dir)의 실제 파일 재대조'
 .venv/bin/python scripts/verify_vm_data.py --config \"\$CONFIG\" --expect-sha '$SHA' \
