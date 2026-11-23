@@ -126,7 +126,7 @@ Runner 응답은 `evidence` 앞 5개만 채점되고 `pdf_page` 는 PDF 파일 �
 
 - 내부 `retrieval_error`·`generation_error`·`timeout` 은 정상 거부가 아니다 (`metrics.py`). 응답 JSON 만 보고 오류와 정상 거부를 구분하지 말고 `RunRecord.status` 를 본다.
 - **내부 분류 (PR #32 기준)**: `error_stage=out_of_scope` 는 범위 밖 모델만 묻는 질문의 **의도된 거부**(`insufficient_evidence`)다. 정답형이 이 경로로 거부되면 부당 거부(Answer Accuracy 0)이며 원인 후보는 모델 코드 추출 오류(E9 + `also=`)다. `error_stage=store_mismatch`(검색 결과가 전부 청크 파일에 없음)는 `retrieval_error` 로 `n_error` 에 들어가고, 정답형·무근거 어느 쪽에서도 **정상 거부로 세지 않는다.** 원인은 청크·색인 버전 불일치(E1)로 기록한다.
-- **T-010(전기 요금)**: 기대 동작은 거부다. 소비 전력(W) 같은 주변 수치를 덧붙인 부분 답변은 `answered` 이므로 0점이다. 부분 답변 허용 여부는 C 와 합의 대기이며 근거는 `docs/EVAL_REVIEW_FOLLOWUP.md` §1.
+- **T-010(전기 요금) — 팀 합의 확정 (2026-11-23 기록)**: C(최성호)가 **전체 거부 + `status=insufficient_evidence`** 를 승인했다. 설명서에 소비 전력(W)은 있지만 연간 전기 요금을 계산하는 데 필요한 **사용 시간과 전기 요율이 없다.** 따라서 요금을 추정하거나 소비 전력만 덧붙이는 **부분 답변은 허용하지 않으며**, 그런 응답은 `answered` 이므로 0점이다(`metrics.py` 규칙, 변경 없음). 일반 원칙: **질문이 요구하는 값 자체의 근거가 없을 때만 거부한다.** 답할 수 있는 근거가 있으면 정상 답변해야 하고 과도한 거부(`false_refusal`)는 피한다. C 는 생성 프롬프트 v2 에 관련 규칙을 반영할 예정이며 **구현 완료 여부는 이 문서에서 확인하지 않았다**(2026-11-23 `main` 의 `src/brag/generate/prompts/` 는 `v1.md` 뿐이고 `configs/base.yaml` 은 `prompt_version: v1`). 근거 기록은 `docs/EVAL_REVIEW_FOLLOWUP.md` §1, 결정 기록은 `docs/DECISIONS.md`. (작성 당시 2026-11-22 에는 "부분 답변 허용 여부는 C 와 합의 대기"로 적었다.)
 - "근거가 없다"의 판정은 평가셋 작성 시점에 키워드 검색(가격·Linux 등 0건)으로 한 것이며, 의미상 부재는 증명되지 않았다. 새 PDF 근거가 발견되면 §7 의 gold 오류 처리를 따른다.
 
 ## 5. 오류 유형 분류 (보조 기록, 점수 비반영)
