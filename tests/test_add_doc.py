@@ -137,3 +137,106 @@ def test_pr_body_lists_review_items():
     body = add_doc.pr_body(entry, "NEW", 2, "a" * 64, "색인", ["HL-L2480DW"], ["p2: x"], [])
     assert "HL-L2480DW" in body and "p2: x" in body and "make release-data" in body
     assert "추출 품질" in body and "- 없음" in body
+
+
+# ───────────── 모델 태깅: 표지에서 확인된 대상 모델만 (Codex 리뷰 #2) ─────────────
+def test_resolve_models_uses_cover_targets_only():
+    _, targets, _ = add_doc.cover_models(LASER_COVER)
+    assert add_doc.resolve_models("laser_manual", targets, None) == targets
+
+
+def test_resolve_models_blocks_sibling_only_document():
+    """--type 만 주고 표지에 그 계열 대상 모델이 없으면(형제 모델 전용 문서) 계열 5개로 넓히지 않고 멈춘다."""
+    _, targets, _ = add_doc.cover_models("HL-L2480DW / MFC-L2920DW 빠른 설정 가이드")
+    assert targets == []
+    with pytest.raises(ValueError, match="대상 모델이 없습니다"):
+        add_doc.resolve_models("laser_manual", targets, None)
+
+
+def test_resolve_models_explicit_must_be_same_series():
+    assert add_doc.resolve_models("laser_manual", [], ["MFC-L2805DW", "HL-L2464DW"]) == [
+        "HL-L2464DW",
+        "MFC-L2805DW",
+    ]
+    with pytest.raises(ValueError, match="계열"):
+        add_doc.resolve_models("laser_manual", [], ["DCP-T830DW"])
+    with pytest.raises(ValueError, match="계열"):
+        add_doc.resolve_models("laser_manual", [], ["HL-L2480DW"])  # 범위 밖
+
+
+# ───────────── 색인 설치·롤백 (Codex 리뷰 #1) ─────────────
+def _mkindex(path: Path, tag: str) -> None:
+    path.mkdir(parents=True)
+    (path / "index_meta.json").write_text(tag, encoding="utf-8")
+
+
+def _tag(path: Path) -> str:
+    return (path / "index_meta.json").read_text(encoding="utf-8")
+
+
+def test_index_install_commit_moves_old_to_prev(tmp_path):
+    index = tmp_path / "index"
+    _mkindex(index, "old")
+    _mkindex(tmp_path / "index.prev", "older")
+    inst = add_doc.IndexInstall(index, "t1")
+    _mkindex(inst.new_dir, "new")
+    inst.install()
+    assert (
+        _tag(index) == "new" and _tag(tmp_path / "index.prev") == "older"
+    )  # 확정 전에는 .prev 유지
+    inst.commit()
+    assert _tag(index) == "new" and _tag(tmp_path / "index.prev") == "old"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["index", "index.prev"]
+
+
+def test_index_install_rollback_after_install_restores_old(tmp_path):
+    index = tmp_path / "index"
+    _mkindex(index, "old")
+    inst = add_doc.IndexInstall(index, "t2")
+    _mkindex(inst.new_dir, "new")
+    inst.install()
+    inst.rollback()  # 설치 뒤 검증 실패
+    assert _tag(index) == "old" and sorted(p.name for p in tmp_path.iterdir()) == ["index"]
+
+
+def test_index_install_rollback_when_new_rename_fails(tmp_path):
+    """기존 색인을 옮긴 뒤 새 색인 설치가 실패해도 기존 색인이 돌아온다."""
+    index = tmp_path / "index"
+    _mkindex(index, "old")
+    inst = add_doc.IndexInstall(
+        index, "t3"
+    )  # new_dir 을 만들지 않아 install 의 두 번째 rename 이 실패
+    with pytest.raises(OSError):
+        inst.install()
+    assert inst.moved_old and not inst.installed
+    inst.rollback()
+    assert _tag(index) == "old" and sorted(p.name for p in tmp_path.iterdir()) == ["index"]
+
+
+def test_index_install_never_touches_other_runs_temp_dirs(tmp_path):
+    index = tmp_path / "index"
+    _mkindex(index, "old")
+    _mkindex(tmp_path / "index.new-other", "someone else")  # 이전 실행이 남긴 폴더
+    inst = add_doc.IndexInstall(index, "t4")
+    _mkindex(inst.new_dir, "new")
+    inst.rollback()  # 빌드 후 설치 전에 실패
+    assert _tag(tmp_path / "index.new-other") == "someone else" and _tag(index) == "old"
+
+
+def test_index_install_when_no_index_existed(tmp_path):
+    index = tmp_path / "index"
+    inst = add_doc.IndexInstall(index, "t5")
+    _mkindex(inst.new_dir, "new")
+    inst.install()
+    inst.rollback()
+    assert not index.exists() and list(tmp_path.iterdir()) == []
+
+
+def test_restore_file_removes_only_new_file(tmp_path):
+    f = tmp_path / "chunks.jsonl"
+    f.write_bytes(b"new")
+    add_doc.restore_file(f, None)  # 원래 없던 파일
+    assert not f.exists()
+    f.write_bytes(b"new")
+    add_doc.restore_file(f, b"old")
+    assert f.read_bytes() == b"old"

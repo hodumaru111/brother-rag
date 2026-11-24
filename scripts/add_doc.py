@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -218,6 +219,76 @@ def pr_body(
 """
 
 
+def resolve_models(doc_type: str, targets: list[str], explicit: list[str] | None) -> list[str]:
+    """문서 태그 = 표지에서 확인된 그 계열 대상 모델. 없으면 멈춘다 (계열 전체로 넓히지 않음, #50 정책).
+
+    explicit(--models)는 A 가 원문으로 확인한 모델을 직접 줄 때만 쓴다. 대상 모델이고 같은 계열이어야 한다.
+    """
+    if explicit:
+        bad = [m for m in explicit if TARGET_MODELS.get(m) != doc_type]
+        if bad:
+            raise ValueError(
+                f"--models 에 대상 모델이 아니거나 계열({doc_type})이 다른 모델: {bad}"
+            )
+        return [m for m in series_models(doc_type) if m in explicit]
+    models = [m for m in series_models(doc_type) if m in targets]
+    if not models:
+        raise ValueError(
+            f"표지에 {doc_type} 계열의 대상 모델이 없습니다 (범위 밖 형제 모델 전용 문서일 수 있음). "
+            "A 가 적용 모델을 확인했다면 --models 로 지정하세요"
+        )
+    return models
+
+
+class IndexInstall:
+    """이번 실행 전용 임시 폴더에 새 색인을 만들고, 검증이 끝나면 설치한다. 실패하면 원래 색인으로 되돌린다.
+
+    - new_dir 은 이번 실행의 고유 이름이라 이전 실행의 산출물을 건드리지 않는다
+    - 기존 색인을 옮겼는지(moved_old)와 새 색인을 설치했는지(installed)를 따로 기록해 되돌린다
+    - 이전 data/index.prev 는 이번 설치가 확정(commit)될 때만 바꾼다
+    """
+
+    def __init__(self, index_dir: Path, stamp: str) -> None:
+        self.index_dir = index_dir
+        self.new_dir = index_dir.with_name(f"index.new-{stamp}")
+        self.old_tmp = index_dir.with_name(f"index.old-{stamp}")
+        self.prev_dir = index_dir.with_name("index.prev")
+        self.moved_old = False
+        self.installed = False
+
+    def install(self) -> None:
+        if self.index_dir.exists():
+            self.index_dir.rename(self.old_tmp)
+            self.moved_old = True
+        self.new_dir.rename(self.index_dir)
+        self.installed = True
+
+    def commit(self) -> None:
+        if self.moved_old:
+            if self.prev_dir.exists():
+                shutil.rmtree(self.prev_dir)
+            self.old_tmp.rename(self.prev_dir)
+            self.moved_old = False
+
+    def rollback(self) -> None:
+        if self.installed:
+            shutil.rmtree(self.index_dir, ignore_errors=True)
+            self.installed = False
+        if self.new_dir.exists():
+            shutil.rmtree(self.new_dir, ignore_errors=True)
+        if self.moved_old:
+            self.old_tmp.rename(self.index_dir)
+            self.moved_old = False
+
+
+def restore_file(path: Path, old: bytes | None) -> None:
+    """실행 전 내용으로 되돌린다. 원래 없던 파일이면 이번에 생긴 파일만 지운다."""
+    if old is None:
+        path.unlink(missing_ok=True)
+    else:
+        path.write_bytes(old)
+
+
 # ───────────────────────── 실행 ─────────────────────────
 def run(cmd: list[str]) -> None:
     print("$", " ".join(cmd), flush=True)
@@ -236,6 +307,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--response-id", help="응답 document_id (기본: 파일명에서 .pdf 뺀 값)")
     p.add_argument(
         "--type", choices=["inkjet_manual", "laser_manual"], help="기본: 표지 대상 모델 계열"
+    )
+    p.add_argument(
+        "--models", help="A 가 확인한 적용 모델 (쉼표 구분). 표지에 대상 모델이 없을 때만"
     )
     p.add_argument("--title")
     p.add_argument("--version")
@@ -262,9 +336,11 @@ def main(argv: list[str] | None = None) -> int:
 
     cover, targets, cover_out = cover_models(pages[0])
     doc_type = a.type or infer_type(targets)
-    models = [m for m in series_models(doc_type) if m in targets] or series_models(doc_type)
-    if not [m for m in targets if TARGET_MODELS[m] == doc_type]:
-        print("경고: 표지에 대상 모델이 없어 계열 전체 5개로 태깅합니다 (A 검수 필요)")
+    explicit = [m.strip() for m in a.models.split(",") if m.strip()] if a.models else None
+    try:
+        models = resolve_models(doc_type, targets, explicit)
+    except ValueError as e:
+        raise SystemExit(str(e)) from None
     doc_id, response_id = default_ids(pdf.name)
     doc_id, response_id = a.doc_id or doc_id, a.response_id or response_id
     entry = {
@@ -305,14 +381,14 @@ def main(argv: list[str] | None = None) -> int:
         print("[dry-run] 추출 의심:", suspects or "없음")
         return 0
 
-    # 실패하면 되돌릴 상태
+    # 실패하면 되돌릴 상태 (이번 실행 전용 이름을 써서 이전 실행 산출물을 건드리지 않는다)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S") + f"-{os.getpid()}"
+    chunks_reuse = CHUNKS.with_name(f"chunks.reuse-{stamp}.jsonl")
     chunks_prev = CHUNKS.with_name("chunks.prev.jsonl")
-    index_new = INDEX_DIR.with_name("index.new")
-    index_prev = INDEX_DIR.with_name("index.prev")
+    index = IndexInstall(INDEX_DIR, stamp)
     raw_target = RAW_DIR / pdf.name
     copied = False
-    old_chunks = CHUNKS.read_bytes() if CHUNKS.is_file() else b""
-    swapped = False
+    old_chunks = CHUNKS.read_bytes() if CHUNKS.is_file() else None
     try:
         if raw_target.resolve() != pdf:
             if raw_target.exists() and sha256_file(raw_target) != actual:
@@ -324,22 +400,18 @@ def main(argv: list[str] | None = None) -> int:
             json.dumps(new_manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
         BASE_CONFIG.write_bytes(new_config.encode("utf-8"))
-        if old_chunks:
-            chunks_prev.write_bytes(old_chunks)
+        if old_chunks is not None:
+            chunks_reuse.write_bytes(old_chunks)
 
         run([sys.executable, "-m", "brag.ingest.pipeline", "--config", "configs/base.yaml"])
         new_chunks = CHUNKS.read_bytes()
-        check_prefix(old_chunks, new_chunks)
-        n_new = new_chunks.count(b"\n") - old_chunks.count(b"\n")
+        check_prefix(old_chunks or b"", new_chunks)
+        n_new = new_chunks.count(b"\n") - (old_chunks or b"").count(b"\n")
         chunks_sha = hashlib.sha256(new_chunks).hexdigest()
 
         if a.skip_index:
             index_note = "만들지 않음 (`--skip-index`). B 가 `make index` 또는 증분 색인으로 생성"
         else:
-            if index_new.exists():
-                raise SystemExit(
-                    f"이전 실행의 {index_new} 가 남아 있습니다. 확인 후 지우고 다시 실행하세요"
-                )
             cmd = [
                 sys.executable,
                 "-m",
@@ -347,18 +419,13 @@ def main(argv: list[str] | None = None) -> int:
                 "--config",
                 "configs/base.yaml",
                 "--index-dir",
-                str(index_new),
+                str(index.new_dir),
             ]
-            if (INDEX_DIR / "index_meta.json").is_file() and old_chunks:
-                cmd += ["--reuse-index", str(INDEX_DIR), "--reuse-chunks", str(chunks_prev)]
+            if (INDEX_DIR / "index_meta.json").is_file() and old_chunks is not None:
+                cmd += ["--reuse-index", str(INDEX_DIR), "--reuse-chunks", str(chunks_reuse)]
             run(cmd)
-            meta = json.loads((index_new / "index_meta.json").read_text(encoding="utf-8"))
-            if index_prev.exists():
-                shutil.rmtree(index_prev)
-            if INDEX_DIR.exists():
-                INDEX_DIR.rename(index_prev)
-            index_new.rename(INDEX_DIR)
-            swapped = True
+            meta = json.loads((index.new_dir / "index_meta.json").read_text(encoding="utf-8"))
+            index.install()
             index_note = (
                 f"{meta['chunk_count']}개, `{meta['embedding_model']}`, 재사용 {meta.get('reused', '?')} / "
                 f"새 임베딩 {meta.get('embedded', '?')} (이전 색인은 data/index.prev)"
@@ -376,17 +443,17 @@ def main(argv: list[str] | None = None) -> int:
                     chunks_sha,
                 ]
             )
+        # 모두 통과: 이전 색인·청크를 .prev 로 확정
+        index.commit()
+        if old_chunks is not None:
+            chunks_reuse.replace(chunks_prev)
     except BaseException:
         print("\n실패: manifest·설정·청크·색인을 실행 전 상태로 되돌립니다", file=sys.stderr)
         MANIFEST.write_text(manifest_text, encoding="utf-8")
         BASE_CONFIG.write_bytes(config_text.encode("utf-8"))
-        if old_chunks:
-            CHUNKS.write_bytes(old_chunks)
-        if swapped:
-            shutil.rmtree(INDEX_DIR, ignore_errors=True)
-            index_prev.rename(INDEX_DIR)
-        elif index_new.exists():
-            shutil.rmtree(index_new, ignore_errors=True)
+        restore_file(CHUNKS, old_chunks)
+        chunks_reuse.unlink(missing_ok=True)
+        index.rollback()
         if copied:
             raw_target.unlink(missing_ok=True)
         raise
