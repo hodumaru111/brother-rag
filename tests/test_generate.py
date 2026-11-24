@@ -216,7 +216,7 @@ def test_real_provider_requires_price(monkeypatch):
 
 
 # ───────────── 프롬프트 ─────────────
-@pytest.mark.parametrize("version", ["v1", "v2", "v4", "v5", "v6"])
+@pytest.mark.parametrize("version", ["v1", "v2", "v4", "v5", "v6", "v7"])
 def test_prompt_filled(version):
     p = build_prompt(version, Q, ["MFC-L2805DW"], CHUNKS)
     assert "<!--" not in p and "{" not in p
@@ -470,3 +470,37 @@ def test_qsg_document_titles_match_v6_wording():
     ]
     assert any(t.startswith("빠른 설정 가이드") for t in titles)
     assert any(t.startswith("온라인 사용자 설명서") for t in titles)
+
+
+def test_prompt_v7_keeps_v6_rules_and_adds_no_evidence_rule():
+    """v7 = v6 규칙 1~10 그대로 + 규칙 11('설명서로 알 수 있나요' 인데 정보가 없으면 거부 토큰만). #85."""
+    v6 = load_template("v6")
+    v7 = load_template("v7")
+    v6_rules = [ln for ln in v6.splitlines() if ln.split(". ")[0] in {str(i) for i in range(1, 11)}]
+    assert len(v6_rules) == 10 and all(r in v7 for r in v6_rules)
+    assert "11. 질문 전체가" in v7 and "규칙 5를 따른다" in v7
+    assert "11. " in v7 and '정확히 "INSUFFICIENT_EVIDENCE" 한 줄만' in v7
+    assert '규칙 8의 "해당 기능 없음"은 이 경우가 아니다' in v7  # 근거 있는 '기능 없음' 답과 구분
+
+
+def test_verify_v4_keeps_v3_rules():
+    v3 = load_template("verify_v3")
+    v4 = load_template("verify_v4")
+    v3_rules = [ln for ln in v3.splitlines() if ln.split(". ")[0] in {str(i) for i in range(1, 10)}]
+    assert len(v3_rules) == 9 and all(r in v4 for r in v3_rules)
+    assert "10. " in v4 and "INSUFFICIENT_EVIDENCE" in v4
+    filled = v4.format(question="Q", models="M", context="C", draft="D")
+    assert "{" not in filled and filled.rstrip().endswith("D")
+
+
+def test_v7_experiment_config_changes_only_prompts():
+    v6 = load_config("configs/experiments/B_hybrid_minmax_rerank_v6_k8_llm.yaml")
+    v7 = load_config("configs/experiments/B_hybrid_minmax_rerank_v7_k8_llm.yaml")
+    assert (
+        v7["generation"]["prompt_version"] == "v7"
+        and v7["optimization"]["verify"]["prompt"] == "verify_v4"
+    )
+    assert v7["retrieval"] == v6["retrieval"]
+    assert {k: v for k, v in v7["optimization"].items() if k != "verify"} == {
+        k: v for k, v in v6["optimization"].items() if k != "verify"
+    }
