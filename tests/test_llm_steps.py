@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from test_pipeline import C1, C2, C3, IN_SCOPE, Q, _cfg, _hit, _pipe
 
@@ -70,35 +72,6 @@ def test_keeps_scope(query, ok):
     assert llm_steps.keeps_scope(query, Q) is ok
 
 
-# ───────────── LLM 리랭킹 ─────────────
-def test_select_follows_llm_order_and_fills_rest():
-    client, backend = _client(["3, 1"])
-    chunks, calls, ok = llm_steps.select(
-        Q, [IN_SCOPE], [C1, C2, C3], client, Deadline(5), prompt="rerank_v1", keep=3, max_chars=5
-    )
-    assert ok and chunks == [C3, C1, C2] and [c.purpose for c in calls] == ["rerank"]
-    # max_chars 로 후보 본문을 자름
-    assert "소비 전" in backend.calls[0] and "소비 전력 본문" not in backend.calls[0]
-
-
-def test_select_failure_keeps_original_order():
-    client, _ = _client([RuntimeError("x"), RuntimeError("y")])
-    chunks, calls, ok = llm_steps.select(
-        Q, [IN_SCOPE], [C1, C2, C3], client, Deadline(5), prompt="rerank_v1", keep=2, max_chars=50
-    )
-    assert not ok and chunks == [C1, C2] and calls
-
-
-@pytest.mark.parametrize("reply", ["3, 1, 9", "3, 1, 3", "근거 3, 1", "3\n1", "", "0, 1", "[3, 1]"])
-def test_select_invalid_output_falls_back_and_keeps_calls(reply):
-    """후보 밖 번호·중복·형식 오류면 재정렬로 쓰지 않고 원래 순위로 돌아가며 호출은 기록 (#75 B 리뷰 1)."""
-    client, _ = _client([reply])
-    chunks, calls, ok = llm_steps.select(
-        Q, [IN_SCOPE], [C1, C2, C3], client, Deadline(5), prompt="rerank_v1", keep=2, max_chars=50
-    )
-    assert not ok and chunks == [C1, C2] and [c.purpose for c in calls] == ["rerank"]
-
-
 # ───────────── 답변 검증 ─────────────
 def test_verify_replaces_draft_and_result_is_validated():
     client, backend = _client(["초안 920 W [1].", "피크 약 920 W입니다 [2]."])
@@ -160,6 +133,11 @@ class QueryRetriever:
         return self.by_query.get(query, [])
 
 
+def _ranked(*chunks) -> str:
+    """B 의 LLMReranker 출력 형식: 후보 chunk_id 전체를 새 순서로 담은 JSON."""
+    return json.dumps({"chunk_ids": [c.chunk_id for c in chunks]})
+
+
 def _llm_cfg(**opt):
     cfg = _cfg()
     cfg["optimization"] = {
@@ -188,14 +166,76 @@ def test_rewrite_merges_subquery_hits_and_records_calls():
 
 
 def test_llm_rerank_picks_context_and_records_call():
-    cfg = _llm_cfg(llm_rerank={"enabled": True, "candidates": 20, "max_chars": 1500})
+    cfg = _llm_cfg(
+        llm_rerank={"enabled": True, "candidates": 20, "max_chars": 1500, "min_remaining_s": 0}
+    )
     cfg["top_k_final"] = 1
     retr = QueryRetriever({Q: [_hit(C1, 1), _hit(C2, 2), _hit(C3, 3)]})
-    pipe, _, backend = _pipe(("2", "전원 [1]."), cfg=cfg, retriever=retr)
+    pipe, _, backend = _pipe((_ranked(C2, C1, C3), "전원 [1]."), cfg=cfg, retriever=retr)
     res = pipe.answer(Q, Deadline(5))
-    assert res.citations == [C2.chunk_id]  # LLM 이 고른 C2 만 생성에 들어감
+    assert res.citations == [C2.chunk_id]  # LLM 1위 C2 만 생성에 들어감
     assert "[1] 전원" in backend.calls[1]
     assert [c.purpose for c in res.llm_calls] == ["rerank", "generate"]
+    assert (
+        C3.chunk_id in backend.calls[0]
+    )  # B 의 LLMReranker 프롬프트: 후보 chunk_id 를 JSON 으로 보냄
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "2",  # JSON 아님
+        json.dumps({"chunk_ids": [C2.chunk_id]}),  # 후보 일부만
+        json.dumps({"chunk_ids": [C2.chunk_id, C2.chunk_id, C1.chunk_id]}),  # 중복
+        json.dumps({"chunk_ids": [C2.chunk_id, C1.chunk_id, "laser_ko:p0001:0001"]}),  # 없는 ID
+    ],
+)
+def test_llm_rerank_invalid_output_keeps_order_and_calls(reply):
+    """형식이 틀리면 원래 순위로 생성하고, 리랭크 호출은 usage 합산을 위해 남긴다."""
+    cfg = _llm_cfg(
+        llm_rerank={"enabled": True, "candidates": 20, "max_chars": 1500, "min_remaining_s": 0}
+    )
+    cfg["top_k_final"] = 1
+    retr = QueryRetriever({Q: [_hit(C1, 1), _hit(C2, 2), _hit(C3, 3)]})
+    pipe, _, _ = _pipe((reply, "답 [1]."), cfg=cfg, retriever=retr)
+    trace: dict = {}
+    res = pipe.answer(Q, Deadline(5), trace)
+    assert res.citations == [C1.chunk_id] and trace["llm_rerank_ok"] is False
+    assert [c.purpose for c in res.llm_calls] == ["rerank", "generate"]
+
+
+def test_llm_rerank_call_failure_keeps_order_and_failed_attempts():
+    cfg = _llm_cfg(
+        llm_rerank={"enabled": True, "candidates": 20, "max_chars": 1500, "min_remaining_s": 0}
+    )
+    cfg["top_k_final"] = 1
+    retr = QueryRetriever({Q: [_hit(C1, 1), _hit(C2, 2)]})
+    pipe, _, _ = _pipe((RuntimeError("x"), "답 [1]."), cfg=cfg, retriever=retr)
+    res = pipe.answer(Q, Deadline(5))
+    assert res.citations == [C1.chunk_id]
+    rerank = [c for c in res.llm_calls if c.purpose == "rerank"]
+    assert rerank and all(c.error for c in rerank)
+
+
+def test_llm_rerank_skipped_when_little_time_left():
+    """남은 시간이 min_remaining_s 이하면 리랭크를 부르지 않고 원래 순위로 생성한다."""
+    lr = {"enabled": True, "candidates": 20, "max_chars": 1500, "min_remaining_s": 100}
+    cfg = _llm_cfg(llm_rerank=lr)
+    cfg["top_k_final"] = 1
+    retr = QueryRetriever({Q: [_hit(C1, 1), _hit(C2, 2)]})
+    pipe, _, backend = _pipe(("답 [1].",), cfg=cfg, retriever=retr)
+    res = pipe.answer(Q, Deadline(5))
+    assert res.citations == [C1.chunk_id] and len(backend.calls) == 1
+
+
+def test_llm_rerank_bad_settings_fail_at_startup():
+    """후보 수가 top_k_final 보다 작으면 B 의 LLMReranker 가 시작할 때 거부한다."""
+    cfg = _llm_cfg(
+        llm_rerank={"enabled": True, "candidates": 1, "max_chars": 1500, "min_remaining_s": 0}
+    )
+    cfg["top_k_final"] = 2
+    with pytest.raises(ValueError, match="candidate_k"):
+        _pipe(cfg=cfg)
 
 
 def test_rewrite_calls_kept_when_retrieval_fails():
@@ -233,7 +273,7 @@ def test_llm_experiment_config_enables_all_steps():
     assert pipe.verify_prompt == "verify_v1"
 
 
-@pytest.mark.parametrize("step", ["rewrite", "llm_rerank", "verify"])
+@pytest.mark.parametrize("step", ["rewrite", "verify"])
 def test_missing_step_prompt_fails_at_startup(step):
     opt = (
         {"rewrite": {"enabled": True, "method": "llm"}}
@@ -283,10 +323,12 @@ def test_vector_extra_without_subqueries_still_adds_vector_hits():
 
 
 def test_llm_pick_moves_to_front_of_final_hits():
-    cfg = _stage_cfg(llm_rerank={"enabled": True, "candidates": 20, "max_chars": 1500})
+    cfg = _stage_cfg(
+        llm_rerank={"enabled": True, "candidates": 20, "max_chars": 1500, "min_remaining_s": 0}
+    )
     cfg["top_k_final"] = 1
     retr = VectorStageRetriever({Q: ([_hit(C1, 1), _hit(C2, 2), _hit(C3, 3)], [])})
-    pipe, _, _ = _pipe(("3", "용지 걸림 [1]."), cfg=cfg, retriever=retr)
+    pipe, _, _ = _pipe((_ranked(C3, C1, C2), "용지 걸림 [1]."), cfg=cfg, retriever=retr)
     res = pipe.answer(Q, Deadline(5))
     assert [h.chunk_id for h in res.retrieval[Stage.RERANK]] == [
         C3.chunk_id,
@@ -299,11 +341,13 @@ def test_llm_pick_moves_to_front_of_final_hits():
 
 def test_trace_records_candidates_selection_and_context():
     rw = {"enabled": True, "method": "llm", "max_queries": 3, "max_hits": 20, "vector_extra": 0}
-    lr = {"enabled": True, "candidates": 20, "max_chars": 1500}
+    lr = {"enabled": True, "candidates": 20, "max_chars": 1500, "min_remaining_s": 0}
     cfg = _stage_cfg(rewrite=rw, llm_rerank=lr)
     cfg["top_k_final"] = 1
     retr = VectorStageRetriever({Q: ([_hit(C1, 1), _hit(C2, 2)], []), "용지": ([_hit(C3, 1)], [])})
-    pipe, _, _ = _pipe(("용지\nHL-L2464DW 용지", "3", "용지 걸림 [1]."), cfg=cfg, retriever=retr)
+    pipe, _, _ = _pipe(
+        ("용지\nHL-L2464DW 용지", _ranked(C2, C1, C3), "용지 걸림 [1]."), cfg=cfg, retriever=retr
+    )
     trace: dict = {}
     pipe.answer(Q, Deadline(5), trace)
     assert trace == {
@@ -316,11 +360,11 @@ def test_trace_records_candidates_selection_and_context():
 
 def test_expired_deadline_skips_steps_and_is_timeout():
     """전체 시간 한도가 끝났으면 리랭킹 실패를 원래 순위로 덮지 않고 timeout 으로 기록 (#75 B 리뷰 1)."""
-    lr = {"enabled": True, "candidates": 20, "max_chars": 1500}
+    lr = {"enabled": True, "candidates": 20, "max_chars": 1500, "min_remaining_s": 0}
     cfg = _stage_cfg(llm_rerank=lr)
     cfg["top_k_final"] = 1
     retr = VectorStageRetriever({Q: ([_hit(C1, 1), _hit(C2, 2)], [])})
-    pipe, _, backend = _pipe(("1", "답 [1]."), cfg=cfg, retriever=retr)
+    pipe, _, backend = _pipe((_ranked(C1, C2), "답 [1]."), cfg=cfg, retriever=retr)
     res = pipe.answer(Q, Deadline(0))
     assert res.status == Status.TIMEOUT and backend.calls == []
 

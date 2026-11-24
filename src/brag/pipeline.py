@@ -21,6 +21,7 @@ from brag.generate.prompt import load_template
 from brag.generate.store import ChunkStore
 from brag.models import extract_models, in_scope_codes
 from brag.retrieve.base import Retriever
+from brag.retrieve.llm_rerank import LLMReranker, RerankError
 from brag.runtime import Deadline
 from brag.schemas import (
     FINAL_STAGE_ORDER,
@@ -115,11 +116,21 @@ class RagPipeline:
         self.rewrite = rw if rw.get("enabled") and rw.get("method") == "llm" else None
         lr = opt.get("llm_rerank") or {}
         self.llm_rerank = lr if lr.get("enabled") else None
+        # LLM 리랭킹은 B 의 LLMReranker(#74)를 쓴다. 후보 수·발췌 길이·최소 남은 시간이 맞지 않으면 시작할 때 실패
+        self.reranker = (
+            LLMReranker(
+                candidate_k=int(lr.get("candidates", 20)),
+                top_n=self.top_k_final,
+                snippet_chars=int(lr.get("max_chars", 1500)),
+                min_remaining_s=float(lr.get("min_remaining_s", 15)),
+            )
+            if self.llm_rerank
+            else None
+        )
         vf = opt.get("verify") or {}
         self.verify_prompt = str(vf.get("prompt", "verify_v1")) if vf.get("enabled") else None
         for step, name in (
             (self.rewrite, "rewrite_v1"),
-            (self.llm_rerank, "rerank_v1"),
             (self.verify_prompt and {"prompt": self.verify_prompt}, "verify_v1"),
         ):
             if step:
@@ -180,6 +191,24 @@ class RagPipeline:
                     merged.append(hits[i].model_copy(update={"rank": len(merged) + 1}))
         retrieval[self.stage] = merged
         return retrieval
+
+    def _llm_rerank(
+        self, question: str, hits: list[RetrievalHit], chunks: list[Chunk], deadline: Deadline
+    ) -> tuple[list[Chunk], list[LLMCall], bool]:
+        """모델 필터를 거친 후보(chunks, 검색 순서)를 B 의 LLMReranker 로 재정렬한다.
+
+        (재정렬한 청크 최대 top_k_final 개, 모든 LLM 시도 기록, 성공 여부). 호출 실패·형식 오류·
+        시간 부족이면 RerankError 의 호출 기록을 남기고 원래 순서를 쓴다 (질문 단위 오류를 만들지 않음).
+        """
+        assert self.reranker is not None
+        by_hit = {h.chunk_id: h for h in hits}
+        candidates = [by_hit[c.chunk_id] for c in chunks]
+        try:
+            ranked, calls = self.reranker.rerank(question, candidates, chunks, deadline, self.llm)
+        except RerankError as e:
+            return chunks, e.calls, False
+        by_chunk = {c.chunk_id: c for c in chunks}
+        return [by_chunk[h.chunk_id] for h in ranked], calls, True
 
     def answer(
         self, question: str, deadline: Deadline, trace: dict[str, Any] | None = None
@@ -264,19 +293,10 @@ class RagPipeline:
             if len(chunks) == limit:
                 break
         tr["candidates"] = [c.chunk_id for c in chunks]  # 모델 필터 뒤 후보 (합친 최종 hits 순서)
-        if self.llm_rerank and len(chunks) > self.top_k_final and not deadline.expired():
-            chunks, calls, ok = llm_steps.select(
-                question,
-                models,
-                chunks,
-                self.llm,
-                deadline,
-                prompt=str(self.llm_rerank.get("prompt", "rerank_v1")),
-                keep=self.top_k_final,
-                max_chars=int(self.llm_rerank.get("max_chars", 1500)),
-            )
+        if self.reranker and len(chunks) > self.top_k_final and not deadline.expired():
+            chunks, calls, ok = self._llm_rerank(question, hits, chunks, deadline)
             pre_calls += calls
-            tr["llm_rerank_ok"] = ok  # False 면 출력 형식 오류·실패로 원래 순위를 썼다
+            tr["llm_rerank_ok"] = ok  # False 면 출력 형식 오류·실패·시간 부족으로 원래 순위를 썼다
             # LLM 이 고른 근거를 최종 hits 맨 앞으로: 응답 retrieved_chunk_ids(최대 20)에 근거가 항상 들어가고,
             # evidence 보강(api.evidence_fill)도 LLM 이 고른 순서를 따른다
             picked = [c.chunk_id for c in chunks[: self.top_k_final]]
