@@ -2,38 +2,46 @@
 
 실제 Evidence 점수 개선이나 모델의 근거 선택 결과는 이 테스트만으로 증명되지 않는다.
 """
+
 from brag.config import load_config
-from brag.generate.prompt import load_template, build_prompt
-from test_pipeline import Q, IN_SCOPE, C1
+from brag.generate.prompt import build_prompt, format_context, load_template
+from test_pipeline import C1, IN_SCOPE, Q
 
 
 def test_spec_generate_keeps_v5_rules_and_adds_evidence_preference():
     baseline = load_template("v5")
     candidate = load_template("v5_spec")
-    original_rules = [line for line in baseline.splitlines() if line[:2] in {f"{i}." for i in range(1, 10)}]
+    original_rules = [
+        line for line in baseline.splitlines() if line[:2] in {f"{i}." for i in range(1, 10)}
+    ]
     assert len(original_rules) == 9
     assert all(rule in candidate for rule in original_rules)
     assert "10. 질문이 수치·용량" in candidate
     assert "실제 값을 뒷받침하지 않는" in candidate
     assert "조작·사용 절차" in candidate
     assert "복합 질문" in candidate
+    assert "1. 아래 [근거]에 있는 내용만 사용한다." in candidate
 
 
 def test_spec_verify_keeps_v2_rules_and_adds_no_hallucinated_citations():
     baseline = load_template("verify_v2")
     candidate = load_template("verify_v2_spec")
-    original_rules = [line for line in baseline.splitlines() if line[:2] in {f"{i}." for i in range(1, 9)}]
+    original_rules = [
+        line for line in baseline.splitlines() if line[:2] in {f"{i}." for i in range(1, 9)}
+    ]
     assert len(original_rules) == 8
     assert all(rule in candidate for rule in original_rules)
     assert "9. 사양 수치·용량" in candidate
     assert "인용을 만들어 내지 않는다" in candidate
+    assert "아래 [초안]을 [근거]와 대조해 최종 답변을 쓴다." in candidate
     filled = candidate.format(question="Q", models="M", context="C", draft="D")
     assert "{" not in filled and filled.rstrip().endswith("D")
 
 
 def test_spec_prompt_fills_without_changing_context():
     rendered = build_prompt("v5_spec", Q, [IN_SCOPE], [C1])
-    assert "{" not in rendered and "피크 약 920 W" in rendered
+    assert "{" not in rendered
+    assert format_context([C1]) in rendered
     assert rendered.rstrip().endswith(Q)
 
 
