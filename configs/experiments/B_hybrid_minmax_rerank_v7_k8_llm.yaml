@@ -1,0 +1,9 @@
+extends: B_hybrid_minmax_rerank_v6_k8_llm.yaml
+# v6(문서별 후보 보장 + 가이드·설명서 함께 인용)에 근거 없음 거부 강화만 더한 실험 (#85)
+# 프롬프트 v7 / verify_v4: "설명서로 알 수 있나요" 류인데 정보가 근거에 없으면 '아니요 …' 대신 거부 토큰
+# 코드 안전망(답변 형식만 보고 거부)은 정답형 오판이 있어 넣지 않음 (기존 기록 1,651개 재생: 바로잡음 1, 오판 4)
+generation:
+  prompt_version: v7
+optimization:
+  verify:
+    prompt: verify_v4
