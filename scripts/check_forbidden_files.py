@@ -29,6 +29,7 @@ FORBIDDEN_EXT = {
 FORBIDDEN_PATTERNS = [
     (r"(^|/)\.env$", "API 키 파일(.env)"),
     (r"^data/(raw|processed|index)/(?!\.gitkeep$|README\.md$)", "원문·정제·색인 데이터"),
+    (r"^data/(index\.[^/]+|\.vector-build-[^/]*)/", "색인 이전·임시 사본 (make add-doc·증분 색인)"),
     (r"(^|/)chunks[^/]*\.jsonl$", "청크 파일(원문 텍스트 포함)"),
     (r"(private|hidden|비공개)", "비공개 평가 자료로 보이는 파일명"),
     (r"(^|/)secrets\.toml$", "Streamlit secrets"),

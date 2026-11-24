@@ -3,7 +3,7 @@ PY ?= python
 CONFIG ?= configs/experiments/C_rerank.yaml
 EVAL ?= eval/dev_team.jsonl
 
-.PHONY: setup doctor check lint test forbidden validate smoke ingest index run score serve app
+.PHONY: setup doctor check lint test forbidden validate smoke ingest index add-doc release-data run score serve app
 
 setup:      ## 최초 1회: venv + 고정 버전 설치 + 훅 + .env + 점검
 	bash scripts/setup_env.sh
@@ -25,6 +25,10 @@ ingest:     ## [A] PDF → chunks.jsonl
 	$(PY) scripts/validate_jsonl.py --type chunk data/processed/chunks.jsonl
 index:      ## [B] chunks → 색인
 	$(PY) -m brag.retrieve.build_index --config configs/base.yaml
+add-doc:    ## 새 공식 PDF 추가: make add-doc PDF=... SHA=... PAGES=... URL=... [ARGS=--dry-run]
+	$(PY) scripts/add_doc.py --pdf $(PDF) --sha $(SHA) --pages $(PAGES) --url $(URL) $(ARGS)
+release-data: ## [C] 머지 후 VM 반영 (코드 → 청크·색인 → 확인): make release-data [REF=origin/main]
+	PYTHON=$(PY) bash scripts/release_data.sh $(or $(REF),origin/main)
 run:        ## 평가 실행: make run CONFIG=... EVAL=...
 	$(PY) -m brag.run --config $(CONFIG) --eval $(EVAL)
 score:      ## make score RUN=runs/<id> [GRADES=...]
