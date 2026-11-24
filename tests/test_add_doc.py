@@ -316,3 +316,74 @@ def test_forbidden_check_blocks_derived_index_copies():
     errors = cff.check(bad)
     assert all(any(e.startswith(p) for e in errors) for p in bad)
     assert not cff.check(["data/index/README.md", "scripts/add_doc.py"])
+
+
+# ───────────── #93 A 리뷰 반영 ─────────────
+def test_decide_type_blocks_mixed_series_even_with_type():
+    """표지에 두 계열이 있으면 --type 을 줘도 멈춘다 (스키마로 표현 불가, #50 범위 제한)."""
+    _, targets, _ = add_doc.cover_models("DCP-T830DW / MFC-L2805DW 공통 안내")
+    for requested in (None, "inkjet_manual", "laser_manual"):
+        with pytest.raises(ValueError, match="두 계열"):
+            add_doc.decide_type(targets, requested)
+
+
+def test_decide_type_rejects_type_conflicting_with_cover():
+    _, targets, _ = add_doc.cover_models(LASER_COVER)
+    assert add_doc.decide_type(targets, None) == "laser_manual"
+    assert add_doc.decide_type(targets, "laser_manual") == "laser_manual"
+    with pytest.raises(ValueError, match="다릅니다"):
+        add_doc.decide_type(targets, "inkjet_manual")
+
+
+def test_finalize_without_index_change_keeps_previous_pair(tmp_path):
+    """--skip-index 경로: 색인이 바뀌지 않았으므로 .prev 청크·색인 쌍을 그대로 둔다 (서로 다른 세대 방지)."""
+    index = tmp_path / "index"
+    _mkindex(index, "active")
+    _mkindex(tmp_path / "index.prev", "older")
+    (tmp_path / "chunks.prev.jsonl").write_bytes(b"older chunks")
+    inst = add_doc.IndexInstall(index, "t8")  # 새 색인을 만들지도 설치하지도 않음
+    reuse = tmp_path / "chunks.reuse-t8.jsonl"
+    reuse.write_bytes(b"old chunks")
+    add_doc.finalize(inst, reuse, tmp_path / "chunks.prev.jsonl", had_chunks=False)
+    assert (tmp_path / "chunks.prev.jsonl").read_bytes() == b"older chunks"
+    assert _tag(tmp_path / "index.prev") == "older" and _tag(index) == "active"
+
+
+def test_finalize_cleanup_failure_is_not_fatal(tmp_path, monkeypatch, capsys):
+    """확정 뒤 보관본 정리가 실패해도 예외를 올리지 않는다 (올리면 호출자가 확정된 색인을 지운다)."""
+    index, inst, reuse = _prepare_finalize(tmp_path, "t9")
+
+    def boom(path, *a, **k):
+        raise OSError("정리 실패 흉내")
+
+    monkeypatch.setattr(add_doc.shutil, "rmtree", boom)
+    add_doc.finalize(inst, reuse, tmp_path / "chunks.prev.jsonl", had_chunks=True)
+    assert _tag(index) == "new" and _tag(tmp_path / "index.prev") == "old" and not inst.moved_old
+    assert "보관본 정리 실패" in capsys.readouterr().err
+
+
+def test_pr_body_marks_flags_as_candidates_and_shows_model_exception():
+    entry = {
+        "file_name": "NEW.pdf",
+        "document_id": "new_doc",
+        "pages": 2,
+        "document_type": "laser_manual",
+        "sha256": "f" * 64,
+        "models": ["HL-L2464DW", "MFC-L2805DW"],
+        "title": "t",
+        "version": "v",
+        "source_url": "u",
+    }
+    exc = {
+        "models": ["HL-L2464DW", "MFC-L2805DW"],
+        "cover_targets": ["MFC-L2805DW"],
+        "added": ["HL-L2464DW"],
+        "dropped": [],
+        "evidence": "p3: 적용 모델 표",
+    }
+    body = add_doc.pr_body(
+        entry, "NEW", 2, "a" * 64, "색인", [], [], [], model_exception=exc, index_meta_sha="b" * 64
+    )
+    assert "후보 플래그" in body and "대체하지 않는다" in body
+    assert "표지보다 넓힘: HL-L2464DW" in body and "p3: 적용 모델 표" in body
+    assert "b" * 64 in body

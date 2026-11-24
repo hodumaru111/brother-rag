@@ -84,6 +84,19 @@ def infer_type(targets: list[str]) -> str:
     return kinds.pop()
 
 
+def decide_type(targets: list[str], requested: str | None) -> str:
+    """문서 계열. 표지에 두 계열이 있으면 --type 과 무관하게 멈추고, --type 이 표지 계열과 다르면 멈춘다 (#93 A 리뷰)."""
+    kinds = {TARGET_MODELS[m] for m in targets}
+    if len(kinds) > 1:
+        raise ValueError(
+            f"표지에 두 계열의 대상 모델이 있습니다: {sorted(kinds)} "
+            "(한 문서가 두 계열을 다루면 DocumentType 스키마 변경 절차가 필요합니다. --type 으로 우회하지 않습니다)"
+        )
+    if requested and kinds and requested not in kinds:
+        raise ValueError(f"--type {requested} 이 표지 대상 모델 계열 {sorted(kinds)} 과 다릅니다")
+    return requested or infer_type(targets)
+
+
 def series_models(doc_type: str) -> list[str]:
     """그 계열의 대상 모델 전부 (TARGET_MODELS 순서)."""
     return [m for m, t in TARGET_MODELS.items() if t == doc_type]
@@ -182,6 +195,19 @@ def check_prefix(old: bytes, new: bytes) -> None:
         )
 
 
+def _exception_block(exc: dict | None) -> str:
+    if not exc:
+        return ""
+    return (
+        "\n**모델 지정 예외 (--models)** — 표지 범위와 다른 부분을 따로 검수\n"
+        f"- 지정 모델: {', '.join(exc['models'])}\n"
+        f"- 표지 대상 모델: {', '.join(exc['cover_targets']) or '없음'}\n"
+        f"- 표지보다 넓힘: {', '.join(exc['added']) or '없음'} / "
+        f"표지보다 좁힘: {', '.join(exc['dropped']) or '없음'}\n"
+        f"- A 원문 확인 근거: {exc['evidence']}\n"
+    )
+
+
 def pr_body(
     entry: dict,
     response_id: str,
@@ -191,6 +217,8 @@ def pr_body(
     cover_out: list[str],
     notes: list[str],
     suspects: list[str],
+    model_exception: dict | None = None,
+    index_meta_sha: str | None = None,
 ) -> str:
     def bullets(items: list[str], empty: str) -> str:
         return "\n".join(f"- {x}" for x in items) if items else f"- {empty}"
@@ -205,8 +233,12 @@ def pr_body(
 ## 데이터 (커밋하지 않음)
 - 청크: 새 청크 {n_new}개 추가, 기존 청크 바이트 불변, chunks sha256 `{chunks_sha}`
 - 색인: {index_note}
+- 색인 메타 sha256: `{index_meta_sha or "없음"}` (승인 후 배포 재현 대조용)
 
 ## A 검수 요청
+> 아래는 자동 추출한 **후보 플래그**다. 원문의 절별 모델 조건·그림·각주·기호 검수를 대체하지 않는다.
+> 문서에 모델 언급이 없거나 추출에서 빠진 쪽도 원문으로 확인한다.
+{_exception_block(model_exception)}
 **모델 태그** (문서 단위, 대상 {len(entry["models"])}개: {", ".join(entry["models"])})
 - 표지의 범위 밖 모델 (cover_models 에만 기록): {", ".join(cover_out) or "없음"}
 
@@ -317,11 +349,16 @@ def finalize(index: IndexInstall, chunks_reuse: Path, chunks_prev: Path, had_chu
             dst.rename(src)
         raise
     index.moved_old = False  # 확정: 이전 색인은 이제 .prev 에 있다
+    # 확정 이후의 보관본 정리는 비치명적 후처리: 실패해도 예외를 올리지 않는다 (올리면 호출자가 확정된 색인을
+    # 지우는데, 되돌릴 이전 색인은 이미 .prev 로 옮겨져 복구가 어긋난다, #93 A 리뷰)
     for bak in (bak_chunks, bak_index):
-        if bak.is_dir():
-            shutil.rmtree(bak)
-        elif bak.exists():
-            bak.unlink()
+        try:
+            if bak.is_dir():
+                shutil.rmtree(bak)
+            elif bak.exists():
+                bak.unlink()
+        except OSError as e:
+            print(f"경고: 보관본 정리 실패 (수동으로 지워도 됨): {bak} ({e})", file=sys.stderr)
 
 
 def restore_file(path: Path, old: bytes | None) -> None:
@@ -354,6 +391,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--models", help="A 가 확인한 적용 모델 (쉼표 구분). 표지에 대상 모델이 없을 때만"
     )
+    p.add_argument(
+        "--models-evidence", help="--models 의 A 원문 확인 근거 (쪽·사유). manifest note·PR 에 기록"
+    )
+    p.add_argument(
+        "--collected-at",
+        help="승인된 manifest 의 collected_at 을 그대로 쓸 때 (재등록 시 청크 SHA 재현용). 기본: 파일 수정 시각",
+    )
     p.add_argument("--title")
     p.add_argument("--version")
     p.add_argument("--printed-offset", type=int, default=0)
@@ -378,12 +422,28 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(f"쪽수가 공지와 다릅니다: 실제 {len(pages)}, 공지 {a.pages}")
 
     cover, targets, cover_out = cover_models(pages[0])
-    doc_type = a.type or infer_type(targets)
     explicit = [m.strip() for m in a.models.split(",") if m.strip()] if a.models else None
+    if explicit and not (a.models_evidence or "").strip():
+        raise SystemExit(
+            "--models 는 A 의 원문 확인 근거가 필요합니다: --models-evidence 'p<쪽>: <사유>'"
+        )
     try:
+        doc_type = decide_type(targets, a.type)
         models = resolve_models(doc_type, targets, explicit)
     except ValueError as e:
         raise SystemExit(str(e)) from None
+    # --models 가 표지 대상 범위와 다르면(확장·충돌) PR 에 명시해 A 가 따로 검수한다
+    model_exception = (
+        {
+            "models": models,
+            "cover_targets": targets,
+            "added": [m for m in models if m not in targets],
+            "dropped": [m for m in targets if m not in models],
+            "evidence": a.models_evidence.strip(),
+        }
+        if explicit
+        else None
+    )
     doc_id, response_id = default_ids(pdf.name)
     doc_id, response_id = a.doc_id or doc_id, a.response_id or response_id
     entry = {
@@ -402,12 +462,21 @@ def main(argv: list[str] | None = None) -> int:
         "file_name": pdf.name,
         "sha256": actual,
         "size_bytes": pdf.stat().st_size,
-        "collected_at": datetime.fromtimestamp(pdf.stat().st_mtime)
-        .astimezone()
-        .isoformat(timespec="seconds"),
+        "collected_at": a.collected_at
+        or datetime.fromtimestamp(pdf.stat().st_mtime).astimezone().isoformat(timespec="seconds"),
         "page_citation_rule": f"page_start/page_end = PDF 페이지(1부터). 인쇄 쪽번호 = PDF 페이지 - printed_page_offset({a.printed_offset})",
         "note": (a.note + " | " if a.note else "")
-        + f"make add-doc 으로 추가. 응답 document_id {response_id}. 표지 대상 모델만 문서 단위 태깅. collected_at 은 로컬 파일 수정 시각.",
+        + f"make add-doc 으로 추가. 응답 document_id {response_id}. "
+        + (
+            f"모델은 --models 로 지정(A 원문 확인: {a.models_evidence.strip()}; 표지 대상 {', '.join(targets) or '없음'}). "
+            if explicit
+            else "표지 대상 모델만 문서 단위 태깅. "
+        )
+        + (
+            "collected_at 은 승인된 manifest 값."
+            if a.collected_at
+            else "collected_at 은 로컬 파일 수정 시각."
+        ),
     }
     notes = page_model_notes(pages, models)
     suspects = symbol_suspects(pages)
@@ -453,7 +522,11 @@ def main(argv: list[str] | None = None) -> int:
         chunks_sha = hashlib.sha256(new_chunks).hexdigest()
 
         if a.skip_index:
-            index_note = "만들지 않음 (`--skip-index`). B 가 `make index` 또는 증분 색인으로 생성"
+            index_note = (
+                "만들지 않음 (`--skip-index`). **활성 청크와 활성 색인이 서로 다른 세대라 배포 불가** "
+                "(`make release-data` 의 verify_vm_data 가 막음). 기존 `.prev` 쌍은 건드리지 않음. "
+                "B 가 증분 색인을 만든 뒤 반영"
+            )
         else:
             cmd = [
                 sys.executable,
@@ -487,7 +560,9 @@ def main(argv: list[str] | None = None) -> int:
                 ]
             )
         # 모두 통과: 이전 청크·색인을 .prev 로 확정 (실패할 수 있는 단계를 먼저, 색인 확정은 맨 마지막)
-        finalize(index, chunks_reuse, chunks_prev, old_chunks is not None)
+        # --skip-index 면 색인이 바뀌지 않았으므로 .prev 쌍도 그대로 둔다 (서로 다른 세대 백업 방지, #93 A 리뷰)
+        finalize(index, chunks_reuse, chunks_prev, old_chunks is not None and not a.skip_index)
+        chunks_reuse.unlink(missing_ok=True)
     except BaseException:
         print("\n실패: manifest·설정·청크·색인을 실행 전 상태로 되돌립니다", file=sys.stderr)
         MANIFEST.write_text(manifest_text, encoding="utf-8")
@@ -499,7 +574,20 @@ def main(argv: list[str] | None = None) -> int:
             raw_target.unlink(missing_ok=True)
         raise
 
-    body = pr_body(entry, response_id, n_new, chunks_sha, index_note, cover_out, notes, suspects)
+    meta_path = INDEX_DIR / "index_meta.json"
+    index_meta_sha = None if a.skip_index or not meta_path.is_file() else sha256_file(meta_path)
+    body = pr_body(
+        entry,
+        response_id,
+        n_new,
+        chunks_sha,
+        index_note,
+        cover_out,
+        notes,
+        suspects,
+        model_exception=model_exception,
+        index_meta_sha=index_meta_sha,
+    )
     if a.report:
         a.report.write_text(body, encoding="utf-8")
         print(f"\nPR 본문 초안: {a.report}")

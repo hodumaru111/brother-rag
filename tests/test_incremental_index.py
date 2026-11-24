@@ -68,7 +68,9 @@ def old_index(tmp_path):
     return chunks, path, output
 
 
-def test_cli_reuses_legacy_vectors_and_writes_readable_index(tmp_path, monkeypatch, old_index):
+def test_cli_reuses_legacy_vectors_and_writes_readable_index(
+    tmp_path, monkeypatch, old_index, capsys
+):
     old, old_chunks, old_dir = old_index
     old_batch = old_dir / "vector_batch_0000.json"
     old_vectors = read_json(old_batch)
@@ -116,6 +118,9 @@ def test_cli_reuses_legacy_vectors_and_writes_readable_index(tmp_path, monkeypat
     assert calls == ["edited", "inserted", "without a vector"]
     assert old_batch.read_bytes() == original_batch
     meta = read_json(output / "index_meta.json")
+    # 재사용 원본 계보 기록, 본문이 같은데 재사용 못 한 청크(벡터 누락) 경고 (#93 B 리뷰)
+    assert meta["reused_from_chunks_sha256"] == index.sha256_file(old_chunks)
+    assert "재사용하지 못한 청크 1개" in capsys.readouterr().out
     assert (meta["reused"], meta["embedded"], meta["total_embedding_tokens"]) == (2, 3, 21)
     assert len(meta["batch_files"]) == 3
     assert meta["chunks_sha256"] == chunks_hash
@@ -138,6 +143,7 @@ def test_index_can_be_built_entirely_from_reused_vectors(tmp_path, monkeypatch, 
     )
     meta = read_json(output / "index_meta.json")
     assert (meta["reused"], meta["embedded"], meta["total_embedding_tokens"]) == (len(old), 0, 0)
+    assert meta["reused_from_chunks_sha256"] == index.sha256_file(old_chunks)
 
 
 @pytest.mark.parametrize("problem", ["model", "hash", "nonempty"])

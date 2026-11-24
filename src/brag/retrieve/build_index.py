@@ -118,6 +118,9 @@ def build_incremental_index(
         raise ValueError("새 색인 경로는 없거나 비어 있는 디렉터리여야 합니다")
 
     reused, dimension = load_reusable_vectors(reuse_index, reuse_chunks, model)
+    # 본문이 같은 청크 수 (= 재사용 기대치). 실제 재사용이 이보다 적으면 원본 배치 누락 등으로 다시 임베딩한 것
+    old_keys = {(c.chunk_id, text_hash(c.text)) for c in load_chunks(reuse_chunks)}
+    expected_reuse = sum((c.chunk_id, text_hash(c.text)) in old_keys for c in chunks)
     index_dir.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".vector-build-", dir=index_dir.parent) as scratch:
         staged = Path(scratch) / "index"
@@ -129,7 +132,14 @@ def build_incremental_index(
             embed=embed,
             reusable=reused,
             expected_dimension=dimension,
+            reused_from=sha256_file(reuse_chunks),
         )
+        actual = json.loads((staged / "index_meta.json").read_text(encoding="utf-8"))["reused"]
+        if actual < expected_reuse:
+            print(
+                f"경고: 본문이 같은데 재사용하지 못한 청크 {expected_reuse - actual}개 "
+                "(재사용 원본 색인의 배치 누락 가능, 다시 임베딩했음)"
+            )
         if index_dir.exists():
             index_dir.rmdir()
         staged.rename(index_dir)
@@ -145,6 +155,7 @@ def build_index(
     embed: EmbedBatch | None = None,
     reusable: dict[tuple[str, str], list[float]] | None = None,
     expected_dimension: int | None = None,
+    reused_from: str | None = None,
 ) -> None:
     index_dir.mkdir(parents=True, exist_ok=True)
 
@@ -250,6 +261,8 @@ def build_index(
         "total_embedding_tokens": total_tokens,
         "reused": total_reused,
         "embedded": len(chunks) - total_reused,
+        # 재사용 원본 청크 SHA (색인 계보 추적, #93 B 리뷰). 처음부터 만든 색인은 null
+        "reused_from_chunks_sha256": reused_from,
         "openai_sdk_version": version("openai"),
     }
     temporary_meta = meta_path.with_suffix(".tmp")
