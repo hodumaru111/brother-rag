@@ -281,6 +281,16 @@ class IndexInstall:
             self.moved_old = False
 
 
+def finalize(index: IndexInstall, chunks_reuse: Path, chunks_prev: Path, had_chunks: bool) -> None:
+    """검증 통과 후 확정. 실패할 수 있는 청크 .prev 교체를 먼저 하고, 색인 확정(되돌림 정보 소멸)은 맨 뒤에 한다.
+
+    교체가 실패하면 index 는 아직 moved_old/installed 상태라 호출자의 rollback 이 이전 색인을 복구한다.
+    """
+    if had_chunks:
+        chunks_reuse.replace(chunks_prev)
+    index.commit()
+
+
 def restore_file(path: Path, old: bytes | None) -> None:
     """실행 전 내용으로 되돌린다. 원래 없던 파일이면 이번에 생긴 파일만 지운다."""
     if old is None:
@@ -443,10 +453,8 @@ def main(argv: list[str] | None = None) -> int:
                     chunks_sha,
                 ]
             )
-        # 모두 통과: 이전 색인·청크를 .prev 로 확정
-        index.commit()
-        if old_chunks is not None:
-            chunks_reuse.replace(chunks_prev)
+        # 모두 통과: 이전 청크·색인을 .prev 로 확정 (실패할 수 있는 단계를 먼저, 색인 확정은 맨 마지막)
+        finalize(index, chunks_reuse, chunks_prev, old_chunks is not None)
     except BaseException:
         print("\n실패: manifest·설정·청크·색인을 실행 전 상태로 되돌립니다", file=sys.stderr)
         MANIFEST.write_text(manifest_text, encoding="utf-8")

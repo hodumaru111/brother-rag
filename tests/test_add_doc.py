@@ -240,3 +240,53 @@ def test_restore_file_removes_only_new_file(tmp_path):
     f.write_bytes(b"new")
     add_doc.restore_file(f, b"old")
     assert f.read_bytes() == b"old"
+
+
+def test_finalize_failure_keeps_rollback_possible(tmp_path):
+    """청크 .prev 교체가 실패하면 색인은 아직 확정되지 않아 rollback 이 이전 색인을 복구한다 (Codex 리뷰)."""
+    index = tmp_path / "index"
+    _mkindex(index, "old")
+    inst = add_doc.IndexInstall(index, "t6")
+    _mkindex(inst.new_dir, "new")
+    inst.install()
+    reuse = tmp_path / "chunks.reuse-t6.jsonl"
+    reuse.write_bytes(b"old chunks")
+    prev = tmp_path / "chunks.prev.jsonl"
+    prev.mkdir()  # 같은 이름의 폴더가 있어 replace 가 실패하는 상황
+    (prev / "keep").write_text("x", encoding="utf-8")
+    with pytest.raises(OSError):
+        add_doc.finalize(inst, reuse, prev, had_chunks=True)
+    assert inst.moved_old and inst.installed  # 확정 전이라 되돌릴 수 있음
+    inst.rollback()
+    assert _tag(index) == "old" and not (tmp_path / "index.prev").exists()
+
+
+def test_finalize_success_commits_last(tmp_path):
+    index = tmp_path / "index"
+    _mkindex(index, "old")
+    inst = add_doc.IndexInstall(index, "t7")
+    _mkindex(inst.new_dir, "new")
+    inst.install()
+    reuse = tmp_path / "chunks.reuse-t7.jsonl"
+    reuse.write_bytes(b"old chunks")
+    add_doc.finalize(inst, reuse, tmp_path / "chunks.prev.jsonl", had_chunks=True)
+    assert (tmp_path / "chunks.prev.jsonl").read_bytes() == b"old chunks" and not reuse.exists()
+    assert _tag(tmp_path / "index.prev") == "old" and not inst.moved_old
+
+
+def test_forbidden_check_blocks_derived_index_copies():
+    spec = importlib.util.spec_from_file_location(
+        "cff", ROOT / "scripts" / "check_forbidden_files.py"
+    )
+    cff = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cff)
+    bad = [
+        "data/index.prev/index_meta.json",
+        "data/index.new-20261124-1/vector_batch_0000.json",
+        "data/index.old-x/a.json",
+        "data/.vector-build-abc/b.json",
+        "data/processed/chunks.reuse-1.jsonl",
+    ]
+    errors = cff.check(bad)
+    assert all(any(e.startswith(p) for e in errors) for p in bad)
+    assert not cff.check(["data/index/README.md", "scripts/add_doc.py"])

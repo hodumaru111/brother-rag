@@ -9,6 +9,9 @@
 data/raw/*
 data/processed/*
 data/index/*
+# make add-doc·증분 색인의 이전·임시 산출물 (색인·청크 사본)
+data/index.*/
+data/.vector-build-*/
 !data/**/.gitkeep
 !data/**/README.md
 

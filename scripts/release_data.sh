@@ -32,6 +32,8 @@ if ! git diff --quiet "$REF" -- data/manifest.json configs/base.yaml; then
 fi
 "${PYTHON:-python}" scripts/verify_handoff.py --skip-pdf >/dev/null || { echo "로컬 청크가 manifest 와 맞지 않습니다 (verify_handoff)" >&2; exit 2; }
 LOCAL_SHA="$(sha256sum data/processed/chunks.jsonl | cut -d' ' -f1)"
+# 오래된 색인(청크와 다른 해시)이면 VM 을 재시작하기 전에 멈춘다 (Codex 리뷰)
+"${PYTHON:-python}" scripts/verify_vm_data.py --config configs/base.yaml --expect-sha "$LOCAL_SHA" >/dev/null \n  || { echo "로컬 청크·색인 검증 실패 (verify_vm_data). VM 은 건드리지 않았습니다" >&2; exit 2; }
 
 echo "== 1/3 코드·manifest 배포 ($REF = $SHA7)"
 bash scripts/deploy_vm.sh "$REF"
