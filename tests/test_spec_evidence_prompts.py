@@ -3,9 +3,10 @@
 실제 Evidence 점수 개선이나 모델의 근거 선택 결과는 이 테스트만으로 증명되지 않는다.
 """
 
+from test_pipeline import C1, IN_SCOPE, Q
+
 from brag.config import load_config
 from brag.generate.prompt import build_prompt, format_context, load_template
-from test_pipeline import C1, IN_SCOPE, Q
 
 
 def test_spec_generate_keeps_v5_rules_and_adds_evidence_preference():
