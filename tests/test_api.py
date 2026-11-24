@@ -17,12 +17,8 @@ from brag.config import load_config
 from brag.runtime import Deadline
 from brag.schemas import Chunk, LLMCall, PipelineResult, RetrievalHit, Stage, Status
 
-ALLOWED_DOC_IDS = {  # 공지 BROTHER10-PUBLIC-v2 (Day-2 QSG 2종 추가)
-    "MAN-INKJET-CVT830",
-    "MAN-LASER-CVL2508",
-    "QSG-INKJET-CVT830",
-    "QSG-LASER-CVL2480",
-}
+# 응답 문서 ID 는 설정(api.document_ids)에서 읽는다: 새 PDF 를 추가해도 테스트를 고치지 않게 (make add-doc)
+ALLOWED_DOC_IDS = set(load_config("configs/base.yaml")["api"]["document_ids"].values())
 OFFICIAL_LLM, OFFICIAL_EMBEDDING = "gpt-6-luna", "text-embedding-3-small"  # 운영 공지 11/22
 Q = "MFC-L2805DW의 피크 소비 전력은 얼마입니까?"
 
@@ -612,3 +608,17 @@ def test_bad_request_log_has_usage_complete(caplog):
     caplog.set_level(logging.INFO, logger="brag.app")
     _client(FixedPipeline(_answered())).post("/agent/invoke", content=b"not json")
     assert _events(caplog)[-1]["usage_complete"] is True
+
+
+def test_every_manifest_document_has_response_id():
+    """manifest 의 모든 문서가 응답 문서 ID 를 가진다 (빠지면 그 문서 인용이 조용히 근거에서 빠진다)."""
+    import json
+
+    docs = json.loads(open("data/manifest.json", encoding="utf-8").read())["documents"]
+    doc_map = load_config("configs/base.yaml")["api"]["document_ids"]
+    assert {d["document_id"] for d in docs} == set(doc_map)
+    # 공지 규칙: 응답 ID = 원본 파일명에서 .pdf 를 뺀 값 (초기 설명서 2종은 내부 파일명이 달라 예외)
+    for d in docs:
+        if d["file_name"].upper().startswith(("QSG-", "MAN-")):
+            assert doc_map[d["document_id"]] == d["file_name"].removesuffix(".pdf")
+    assert {"MAN-INKJET-CVT830", "MAN-LASER-CVL2508"} <= ALLOWED_DOC_IDS  # 공지 v1 기본 2종
