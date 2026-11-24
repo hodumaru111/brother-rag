@@ -53,6 +53,13 @@ def good(chunks: dict, **over) -> dict:
     return fl.make_link(chunks, **args)
 
 
+def write_meta(cp: Path, lp: Path, chunks: dict) -> Path:
+    mp = fl.default_meta_path(lp)
+    meta = fl.build_meta(cp, lp, len(chunks), len(fl.load_links(lp)))
+    mp.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    return mp
+
+
 def codes(links, chunks, pdf=None, level="error") -> set[str]:
     return {p.code for p in fl.validate_links(links, chunks, pdf) if p.level == level}
 
@@ -83,10 +90,12 @@ def test_table_continuation_link_without_marker(chunks):
         chunks,
         relation_type="table_continuation",
         marker=None,
-        source_anchor="사양 표 용지 크기 2 A4",
-        target_anchor="표 계속 2 광택지 권장",
+        source_anchor="최대 용지 용량 3 최대 80매",
+        target_anchor="2 광택지 권장 안내입니다.",
+        target_end_anchor="3 DCP-T830DW/MFC-T930DW만",
     )
     assert codes([link], chunks) == set()
+    assert link["direction"] == "bidirectional"
 
 
 def test_pdf_crosscheck_ok_and_mismatch(chunks):
@@ -130,6 +139,7 @@ def test_cli_leaves_chunk_file_unchanged(tmp_path, chunks, capsys):
         "\n".join(json.dumps(c, ensure_ascii=False) for c in chunks.values()), encoding="utf-8"
     )
     fl.write_links(lp, [good(chunks)])
+    write_meta(cp, lp, chunks)
     sha = fl.sha256_file(cp)
     assert fl.main(["--chunks", str(cp), "--links", str(lp), "--expect-chunks-sha", sha[:8]]) == 0
     assert fl.sha256_file(cp) == sha and '"chunks_unchanged": true' in capsys.readouterr().out
@@ -292,6 +302,168 @@ def test_committed_sidecar_matches_real_chunks():
     chunks, links = fl.load_chunks(REAL_CHUNKS), fl.load_links(REAL_LINKS)
     before = fl.sha256_file(REAL_CHUNKS)
     assert [p for p in fl.validate_links(links, chunks) if p.level == "error"] == []
+    assert fl.load_links_checked(REAL_LINKS, REAL_CHUNKS)  # 기준 chunks_sha256 일치
     assert fl.sha256_file(REAL_CHUNKS) == before and len(links) >= 1
     assert all(link["status"] in fl.STATUSES for link in links)
     assert {link["target_chunk_id"] for link in links} <= set(chunks)
+
+
+# ── 신규: table_continuation 양방향, 모델 그룹별 각주, 청크 SHA 안전장치 ──
+def tbl(chunks: dict, **over) -> dict:
+    args = {
+        "relation_type": "table_continuation",
+        "marker": None,
+        "source_anchor": "최대 용지 용량 3 최대 80매",
+        "target_anchor": "2 광택지 권장 안내입니다.",
+        "target_end_anchor": "3 DCP-T830DW/MFC-T930DW만",
+    }
+    args.update(over)
+    return good(chunks, **args)
+
+
+def test_table_continuation_is_bidirectional_and_footnote_body_is_not(chunks):
+    t, f = tbl(chunks), good(chunks)
+    assert t["direction"] == "bidirectional" and f["direction"] == "forward"
+    # source 가 검색되면 target 구간, target 이 검색되면 source 구간(쪽 전체가 아니라 앵커 이후만)
+    fwd, rev = fl.attachment(t, chunks, "source"), fl.attachment(t, chunks, "target")
+    assert (
+        fwd["chunk_id"] == t["target_chunk_id"]
+        and fwd["text"].startswith("2 광택지")
+        and "3 DCP" not in fwd["text"]
+    )
+    assert (
+        rev["chunk_id"] == t["source_chunk_id"]
+        and rev["text"].startswith("최대 용지 용량 3")
+        and "사양 표" not in rev["text"]
+    )
+    assert len(rev["text"]) < len(fl.norm(SRC_TEXT))
+    # footnote_body 는 역방향이 없다(불필요한 양방향화 금지)
+    assert fl.attachment(f, chunks, "target") is None
+    assert [x["link_id"] for xs in fl.links_by_target([t, f]).values() for x in xs] == [
+        t["link_id"]
+    ]
+
+
+def test_direction_must_match_relation_type(chunks):
+    t, f = tbl(chunks), good(chunks)
+    assert "E_DIRECTION_TYPE" in codes([{**t, "direction": "forward"}], chunks)
+    assert "E_DIRECTION_TYPE" in codes([{**f, "direction": "bidirectional"}], chunks)
+
+
+def test_table_span_must_not_become_whole_page(chunks):
+    # source_anchor 가 청크 맨 앞이면 구간이 쪽 전체에 가까워져 거부된다
+    big = tbl(chunks, source_anchor="사양 표 용지 크기 2 A4 최대 용지 용량 3 최대 80매")
+    assert "E_SPAN_TOO_LARGE" in codes([big], chunks)
+
+
+def test_table_span_hash_detects_changed_source_chunk(chunks):
+    t = tbl(chunks)
+    chunks[t["source_chunk_id"]]["text"] = SRC_TEXT.replace("다른 행 5 값", "다른 행 6 값")
+    assert "E_SPAN_HASH" in codes([t], chunks)
+
+
+GROUP_TGT = "표 계속\n3 (DCP-T530DW/DCP-T535DW) 단면 인쇄 조건입니다. (DCP-T730DW/DCP-T830DW/MFC-T930DW) ADF 단면 인쇄 조건입니다.\n4 다음 각주입니다."
+
+
+def test_model_group_footnote_keeps_every_group_and_exposes_parts():
+    cs = {c["chunk_id"]: c for c in [chunk(10, "복사 3: 약 16W"), chunk(11, GROUP_TGT)]}
+    link = fl.make_link(
+        cs,
+        document_id=DOC,
+        relation_type="footnote_body",
+        source_page=10,
+        source_anchor="복사 3: 약 16W",
+        target_page=11,
+        target_anchor="3 (DCP-T530DW/DCP-T535DW) 단면 인쇄",
+        marker="3",
+        status="TEXT_VERIFIED",
+    )
+    # 첫 문장에서 자르면 두 번째 그룹(T730/T830/MFC-T930) 조건이 사라진다 → 다음 각주 번호 전까지 전체를 연결
+    assert link["footnote_models"] == [
+        "DCP-T530DW",
+        "DCP-T535DW",
+        "DCP-T730DW",
+        "DCP-T830DW",
+        "MFC-T930DW",
+    ]
+    assert [p["models"] for p in link["body_parts"]] == [
+        ["DCP-T530DW", "DCP-T535DW"],
+        ["DCP-T730DW", "DCP-T830DW", "MFC-T930DW"],
+    ]
+    assert fl.attachment(link, cs, "source")["text"].endswith("ADF 단면 인쇄 조건입니다.")
+    assert codes([link], cs) == set()
+    # body_parts 를 조작하면 검출
+    assert "E_PARTS" in codes([{**link, "body_parts": []}], cs)
+
+
+def test_footnote_window_never_truncates_silently(chunks):
+    t = fl.norm("계속\n3 마지막 각주 문장입니다. 다음 절 제목")  # 다음 번호도 끝 앵커도 없음
+    with pytest.raises(ValueError):
+        fl.footnote_window(t, t.index("3 마지막"), "3")
+    assert fl.footnote_window(t, t.index("3 마지막"), "3", "다음 절").endswith("입니다.")
+    chunks[f"{DOC}:p0011:0001"]["text"] = TGT_TEXT.replace("4 다른 각주입니다.", "다음 절 제목")
+    link = good(chunks, target_end_anchor="다음 절 제목")
+    assert codes([link], chunks) == set()
+    assert "E_WINDOW" in codes([{**link, "target_end_anchor": None}], chunks)  # 끝 앵커 없이는 거부
+    too_long = fl.norm("3 " + "가" * 450 + " 4 다음")
+    with pytest.raises(ValueError):
+        fl.footnote_window(too_long, 0, "3")
+
+
+def test_meta_blocks_chunks_sha_mismatch(tmp_path, chunks, capsys):
+    cp, lp = tmp_path / "chunks.jsonl", tmp_path / "links.jsonl"
+    cp.write_text(
+        "\n".join(json.dumps(c, ensure_ascii=False) for c in chunks.values()), encoding="utf-8"
+    )
+    fl.write_links(lp, [good(chunks)])
+    mp = write_meta(cp, lp, chunks)
+    assert fl.load_links_checked(lp, cp)  # 일치하면 로드
+    assert fl.main(["--chunks", str(cp), "--links", str(lp)]) == 0
+    # 청크 파일이 바뀌면(예: #91 적용, Trial v3 replace) 로더와 CLI 가 거부한다
+    cp.write_text(
+        cp.read_text(encoding="utf-8") + "\n" + json.dumps(chunk(99, "새 쪽"), ensure_ascii=False),
+        encoding="utf-8",
+    )
+    with pytest.raises(fl.SidecarMismatch, match="E_CHUNKS_SHA"):
+        fl.load_links_checked(lp, cp)
+    assert fl.main(["--chunks", str(cp), "--links", str(lp)]) == 2
+    assert "E_CHUNKS_SHA" in capsys.readouterr().out
+    # meta 없이 사용 불가, sidecar 만 수정돼도 거부
+    mp.unlink()
+    with pytest.raises(fl.SidecarMismatch, match="meta"):
+        fl.load_links_checked(lp, cp)
+    assert fl.main(["--chunks", str(cp), "--links", str(lp)]) == 2
+
+
+def test_meta_detects_links_file_tampering(tmp_path, chunks):
+    cp, lp = tmp_path / "chunks.jsonl", tmp_path / "links.jsonl"
+    cp.write_text(
+        "\n".join(json.dumps(c, ensure_ascii=False) for c in chunks.values()), encoding="utf-8"
+    )
+    fl.write_links(lp, [good(chunks)])
+    write_meta(cp, lp, chunks)
+    fl.write_links(
+        lp,
+        [
+            good(chunks),
+            good(
+                chunks,
+                marker="2",
+                source_anchor="용지 크기 2 A4",
+                target_anchor="2 광택지 권장 안내입니다.",
+            ),
+        ],
+    )
+    with pytest.raises(fl.SidecarMismatch, match="E_LINKS_SHA|E_LINK_COUNT"):
+        fl.load_links_checked(lp, cp)
+
+
+def test_links_sha_ignores_crlf_checkout(tmp_path, chunks):
+    cp, lp = tmp_path / "chunks.jsonl", tmp_path / "links.jsonl"
+    cp.write_text(
+        "\n".join(json.dumps(c, ensure_ascii=False) for c in chunks.values()), encoding="utf-8"
+    )
+    fl.write_links(lp, [good(chunks)])
+    write_meta(cp, lp, chunks)
+    lp.write_bytes(lp.read_bytes().replace(b"\n", b"\r\n"))  # Windows autocrlf 체크아웃 모사
+    assert fl.load_links_checked(lp, cp)

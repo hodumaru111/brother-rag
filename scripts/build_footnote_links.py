@@ -10,12 +10,20 @@ status 는 사람이 확인한 범위만 올린다:
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from brag.ingest.footnote_links import load_chunks, make_link, validate_links, write_links  # noqa: E402
+from brag.ingest.footnote_links import (  # noqa: E402
+    build_meta,
+    default_meta_path,
+    load_chunks,
+    make_link,
+    validate_links,
+    write_links,
+)
 
 AUDIT = "CROSS_PAGE_FOOTNOTE_AUDIT.md"
 # (case, doc, src_page, src_anchor, tgt_page, tgt_anchor, marker, relation, status, scope_note, review_notes)
@@ -44,8 +52,8 @@ SPECS: list[tuple] = [
         "3",
         "footnote_body",
         "TEXT_VERIFIED",
-        "소비 전력 복사 행(T530 그룹). 각주 3 은 모델 그룹별 문장으로 나뉨",
-        "창은 첫 문장(T530 그룹)까지만 지문 대상",
+        "소비 전력 복사 행(T530 그룹; 다른 모델 그룹 행도 같은 각주 3 을 쓰며 본문 전체에 두 그룹 문장이 모두 있음)",
+        "각주 3 은 모델 그룹별 문장 둘(T530 그룹 / T730·T830·MFC-T930 그룹) — 본문 전체를 연결하고 body_parts 로 그룹을 구분",
     ),
     (
         "I-1",
@@ -316,6 +324,17 @@ RENDER_CHECKED = {
 }
 
 
+# 다음 각주 번호가 없는 마지막 각주/표 연속 구간의 끝을 원문 구절로 명시한다(임의 글자 수로 자르지 않는다).
+END_ANCHORS = {
+    ("I-1", "6"): "문서 크기 사양",
+    ("I-2", "3"): "팩스 사양",
+    ("L-2", None): "복사 사양",
+    ("L-3", "2"): "프린터 사양",
+    ("L-4", "3"): "지원되는 프로토콜 및 보안 기능",
+    ("L-5", "2"): "드럼 유니트",
+}
+
+
 def build(chunks: dict) -> list[dict]:
     out = []
     for case, doc, sp, sa, tp, ta, marker, rel, status, scope, notes in SPECS:
@@ -335,6 +354,7 @@ def build(chunks: dict) -> list[dict]:
             target_anchor=ta,
             marker=marker,
             status=status,
+            target_end_anchor=END_ANCHORS.get((case, marker)),
             scope_note=scope,
             evidence=evidence,
             review_notes=notes,
@@ -366,7 +386,17 @@ def main() -> int:
             print(p)
         return 1
     write_links(a.out, links)
-    print(f"{len(links)} links -> {a.out}")
+    # 기준 chunks_sha256 를 파일 단위로 기록(검증기·검색 로더가 시작할 때 불일치를 거부)
+    meta = build_meta(a.chunks, a.out, len(chunks), len(links))
+    meta_path = default_meta_path(a.out)
+    meta_path.write_text(
+        json.dumps(meta, ensure_ascii=False, indent=1, sort_keys=True) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    print(
+        f"{len(links)} links -> {a.out} (+ {meta_path.name}, chunks_sha256 {meta['chunks_sha256'][:12]})"
+    )
     return 0
 
 

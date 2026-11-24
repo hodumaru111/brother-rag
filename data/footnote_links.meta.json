@@ -1,0 +1,11 @@
+{
+ "chunk_count": 1108,
+ "chunks_sha256": "68b2adc8ef7e919952ea215cd989119c77c0ecb5a28178a592a04dcf15ef387d",
+ "generator": "scripts/build_footnote_links.py",
+ "link_count": 20,
+ "links_file": "footnote_links.jsonl",
+ "links_sha256": "add9240c4d73d69630d83adf9cb5411f12093ea830460be03fe0b7978a325f31",
+ "meta_version": 1,
+ "note": "chunks_sha256 가 현재 청크 파일과 다르면 사용하지 말고 재생성·재검증(docs/FOOTNOTE_LINKS.md)",
+ "schema_version": 2
+}

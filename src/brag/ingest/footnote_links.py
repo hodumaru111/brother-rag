@@ -19,19 +19,22 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 RELATION_TYPES = ("footnote_body", "table_continuation")
 STATUSES = ("VERIFIED", "TEXT_VERIFIED", "REVIEW_REQUIRED")
 MAX_PAGE_GAP = 3
 ANCHOR_MIN, ANCHOR_MAX = 8, 90
-BODY_CAP = 120
+WINDOW_CAP = 400  # 각주 본문 창 상한(다음 각주 번호/끝 앵커를 못 찾으면 오류로 처리하고 임의로 자르지 않는다)
+SPAN_MAX_CHARS, SPAN_MAX_RATIO = 800, 0.8  # 표 연속 구간은 쪽 전체가 아니라 필요한 구간만
+DIRECTIONS = ("forward", "bidirectional")
 
 _MODEL_RE = re.compile(r"(?:DCP|HL|MFC)-[A-Z]\d{3,4}[A-Z]{1,4}")
 _UNIT_RE = re.compile(
     r"\d[\d.,]*\s?(?:mm|cm|kg|W|dB|매|dpi|MB|GB|%|°C|V|Hz|페이지|위치|비트|gsm|g/m2)"
 )
 _CHUNK_ID_RE = re.compile(r"^(?P<doc>.+):p(?P<page>\d{4}):(?P<seq>\d{4})$")
-_SENTENCE_END = re.compile(r"(?<=[가-힣])\.(?:\s|$)")
+_PAGE_NO_TAIL = re.compile(r"\s\d{1,3}$")
+_PART_SPLIT = re.compile(r"(?<=[가-힣])\.\s+(?=\()")
 _REQUIRED = (
     "schema_version",
     "link_id",
@@ -44,6 +47,7 @@ _REQUIRED = (
     "source_anchor",
     "target_anchor",
     "target_body_sha256",
+    "direction",
     "status",
 )
 
@@ -65,6 +69,11 @@ def sha256_file(path: str | Path) -> str:
     return h.hexdigest()
 
 
+def sha256_text_file_lf(path: str | Path) -> str:
+    """텍스트 파일 SHA-256(줄바꿈을 LF 로 통일 — Windows 체크아웃의 CRLF 변환에 영향받지 않게)."""
+    return hashlib.sha256(Path(path).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
 def model_codes(text: str) -> list[str]:
     return sorted(set(_MODEL_RE.findall(text)))
 
@@ -73,18 +82,48 @@ def unit_tokens(text: str) -> list[str]:
     return sorted({re.sub(r"\s", "", t) for t in _UNIT_RE.findall(text)})
 
 
-def footnote_window(ntext: str, start: int, marker: str | None) -> str:
-    """앵커 시작 위치부터 각주 한 개 분량의 고정 창을 돌려준다(다음 각주 번호·문장 끝·BODY_CAP 중 가장 이른 곳까지)."""
-    end = min(len(ntext), start + BODY_CAP)
-    if marker and marker.isdigit():
+def footnote_window(
+    ntext: str, start: int, marker: str | None, end_anchor: str | None = None
+) -> str:
+    """각주 본문 전체를 돌려준다: 앵커 시작 ~ (끝 앵커 | 다음 각주 번호). 문장·모델 그룹이 여러 개여도 자르지 않는다.
+
+    끝을 정할 수 없거나 WINDOW_CAP 를 넘으면 ValueError(조용히 일부만 자르지 않는다).
+    """
+    end: int | None = None
+    if end_anchor:
+        idx = ntext.find(end_anchor, start + 1)
+        end = idx if idx >= 0 else None
+    if end is None and marker and marker.isdigit():
         nxt = re.compile(rf"(?:(?<=\s)|^){int(marker) + 1} (?=[가-힣A-Za-z‘'(])")
         m = nxt.search(ntext, start + 3)
-        if m and m.start() < end:
-            end = m.start()
-    m = _SENTENCE_END.search(ntext, start, end)
-    if m:
-        end = min(end, m.end())
+        end = m.start() if m else None
+    if end is None:
+        raise ValueError(
+            "각주 본문의 끝을 정할 수 없음(다음 각주 번호 없음) — target_end_anchor 필요"
+        )
+    if end - start > WINDOW_CAP:
+        raise ValueError(f"각주 본문 창이 {WINDOW_CAP}자를 넘음({end - start})")
     return ntext[start:end].strip()
+
+
+def body_parts(window: str) -> list[dict]:
+    """각주 본문이 모델 그룹별 문장으로 나뉘면(문장이 `(모델…)` 로 시작) 그룹별 지문·모델을 돌려준다(검색 계층이 질문 모델로 고를 수 있게)."""
+    parts = [x.strip() for x in _PART_SPLIT.split(window)]
+    if len(parts) < 2 or sum(1 for x in parts if model_codes(x)) < 2:
+        return []
+    return [{"models": model_codes(x), "sha256": sha256_text(x), "chars": len(x)} for x in parts]
+
+
+def table_spans(
+    s_text: str, t_text: str, s_anchor: str, t_anchor: str, t_end_anchor: str | None
+) -> tuple[str, str]:
+    """표 연속 구간. source: source_anchor ~ 청크 끝(쪽 번호 제외), target: target_anchor ~ 끝 앵커(없으면 청크 끝)."""
+    si = s_text.find(s_anchor)
+    src = _PAGE_NO_TAIL.sub("", s_text[si:]).strip()
+    ti = t_text.find(t_anchor)
+    te = t_text.find(t_end_anchor, ti + 1) if t_end_anchor else -1
+    tgt = (t_text[ti:te] if te >= 0 else _PAGE_NO_TAIL.sub("", t_text[ti:])).strip()
+    return src, tgt
 
 
 def _find_unique(haystack: str, needle: str) -> int | None:
@@ -112,11 +151,16 @@ def make_link(
     target_anchor: str,
     marker: str | None,
     status: str,
+    target_end_anchor: str | None = None,
     scope_note: str = "",
     evidence: Mapping | None = None,
     review_notes: str = "",
 ) -> dict:
-    """앵커를 청크 본문에서 찾아 연결 레코드를 만든다. 앵커가 없거나 둘 이상이면 ValueError."""
+    """앵커를 청크 본문에서 찾아 연결 레코드를 만든다. 앵커가 없거나 둘 이상이면 ValueError.
+
+    footnote_body: 단방향(source 가 들어오면 각주 본문을 붙임). table_continuation: 양방향(source/target 어느 쪽이 들어와도
+    반대편의 필요한 구간만 붙임). 전체 쪽을 붙이지 않도록 구간 길이를 제한한다.
+    """
     src_id, tgt_id = (
         f"{document_id}:p{source_page:04d}:0001",
         f"{document_id}:p{target_page:04d}:0001",
@@ -130,9 +174,8 @@ def make_link(
     t_pos = _find_unique(t_text, norm(target_anchor))
     if t_pos is None:
         raise ValueError(f"target_anchor 가 없거나 모호함: {target_anchor!r}")
-    window = footnote_window(t_text, t_pos, marker)
     marker_part = f":fn{marker}" if marker else ":tbl"
-    return {
+    rec: dict = {
         "schema_version": SCHEMA_VERSION,
         "link_id": f"{document_id}:p{source_page:04d}->p{target_page:04d}{marker_part}:{sha256_text(norm(source_anchor))[:6]}",
         "document_id": document_id,
@@ -144,13 +187,35 @@ def make_link(
         "footnote_marker": marker,
         "source_anchor": norm(source_anchor),
         "target_anchor": norm(target_anchor),
-        "target_body_sha256": sha256_text(window),
-        "footnote_models": model_codes(window),
+        "target_end_anchor": norm(target_end_anchor) if target_end_anchor else None,
         "scope_note": scope_note,
         "evidence": dict(evidence or {}),
         "status": status,
         "review_notes": review_notes,
     }
+    if relation_type == "table_continuation":
+        src_span, tgt_span = table_spans(
+            s_text, t_text, rec["source_anchor"], rec["target_anchor"], rec["target_end_anchor"]
+        )
+        rec.update(
+            direction="bidirectional",
+            target_body_sha256=sha256_text(tgt_span),
+            footnote_models=model_codes(tgt_span),
+            target_span_chars=len(tgt_span),
+            source_span_sha256=sha256_text(src_span),
+            source_span_chars=len(src_span),
+            source_span_models=model_codes(src_span),
+        )
+    else:
+        window = footnote_window(t_text, t_pos, marker, rec["target_end_anchor"])
+        rec.update(
+            direction="forward",
+            target_body_sha256=sha256_text(window),
+            footnote_models=model_codes(window),
+            target_span_chars=len(window),
+            body_parts=body_parts(window),
+        )
+    return rec
 
 
 @dataclass(frozen=True)
@@ -266,19 +331,42 @@ def validate_links(
                             "E_COLLISION_UNEXPLAINED",
                             "번호 충돌 연결을 VERIFIED 로 두려면 scope_note 에 표 범위가 필요",
                         )
-        window = footnote_window(
-            t_text, t_pos, marker if link["relation_type"] == "footnote_body" else None
-        )
+        t_end = link.get("target_end_anchor")
+        if t_end and t_text.find(t_end, t_pos + 1) < 0:
+            err("E_END_ANCHOR", "target_end_anchor 가 target 청크의 target_anchor 뒤에 없음")
+            continue
+        if link["direction"] not in DIRECTIONS:
+            err("E_SCHEMA", f"direction 허용값 아님: {link['direction']}")
+        want_dir = "bidirectional" if link["relation_type"] == "table_continuation" else "forward"
+        if link["direction"] != want_dir:
+            err(
+                "E_DIRECTION_TYPE",
+                f"{link['relation_type']} 의 direction 은 {want_dir} 여야 함(footnote_body 를 양방향화하지 않음)",
+            )
+        if link["relation_type"] == "table_continuation":
+            src_span, tgt_span = table_spans(s_text, t_text, s_anchor, t_anchor, t_end)
+            _check_table(link, err, s_text, t_text, src_span, tgt_span)
+            window = tgt_span
+        else:
+            try:
+                window = footnote_window(t_text, t_pos, marker, t_end)
+            except ValueError as e:
+                err("E_WINDOW", str(e))
+                continue
+            if body_parts(window) != list(link.get("body_parts", [])):
+                err("E_PARTS", "모델 그룹별 각주 부분(body_parts)이 원문과 다름")
         if sha256_text(window) != link["target_body_sha256"]:
             err(
                 "E_BODY_HASH",
-                "각주 본문 지문이 청크와 다름(원문이 바뀌었거나 앵커가 다른 각주를 가리킴)",
+                "target 구간 지문이 청크와 다름(원문이 바뀌었거나 앵커가 다른 구간을 가리킴)",
             )
         if model_codes(window) != list(link.get("footnote_models", [])):
             err(
                 "E_MODELS",
                 f"적용 모델이 원문과 다름: sidecar={link.get('footnote_models')} 원문={model_codes(window)}",
             )
+        if link.get("target_span_chars") != len(window):
+            err("E_SPAN_CHARS", "target_span_chars 가 원문 구간 길이와 다름")
 
         if pdf_texts is not None:
             ptxt = pdf_texts.get((link["document_id"], link["target_page"]))
@@ -293,16 +381,46 @@ def validate_links(
                 if p_pos is None:
                     err("E_PDF_TARGET", "target_anchor 가 원본 PDF 쪽 텍스트에 없음/모호")
                 else:
-                    pw = footnote_window(
-                        pn, p_pos, marker if link["relation_type"] == "footnote_body" else None
-                    )
+                    try:
+                        if link["relation_type"] == "table_continuation":
+                            psrc, pw = table_spans(sn, pn, s_anchor, t_anchor, t_end)
+                            if sha256_text(psrc) != link.get("source_span_sha256"):
+                                err("E_PDF_BODY", "source 표 구간 지문이 원본 PDF 와 다름")
+                        else:
+                            pw = footnote_window(pn, p_pos, marker, t_end)
+                    except ValueError as e:
+                        err("E_PDF_BODY", f"원본 PDF 에서 구간을 정할 수 없음: {e}")
+                        continue
                     if sha256_text(pw) != link["target_body_sha256"]:
-                        err("E_PDF_BODY", "각주 본문 지문이 원본 PDF 와 다름")
+                        err("E_PDF_BODY", "target 구간 지문이 원본 PDF 와 다름")
                     if unit_tokens(pw) != unit_tokens(window) or model_codes(pw) != model_codes(
                         window
                     ):
                         err("E_PDF_UNITS", "수치·단위·모델이 PDF 와 청크 사이에서 다름")
     return probs
+
+
+def _check_table(
+    link: Mapping, err, s_text: str, t_text: str, src_span: str, tgt_span: str
+) -> None:
+    for name, span, whole, h, n in (
+        ("source", src_span, s_text, link.get("source_span_sha256"), link.get("source_span_chars")),
+        ("target", tgt_span, t_text, link.get("target_body_sha256"), link.get("target_span_chars")),
+    ):
+        if not span:
+            err("E_SPAN", f"{name} 구간이 비어 있음")
+            continue
+        if len(span) > SPAN_MAX_CHARS or len(span) > SPAN_MAX_RATIO * len(whole):
+            err(
+                "E_SPAN_TOO_LARGE",
+                f"{name} 구간이 필요한 범위를 넘음({len(span)}자 / 쪽 {len(whole)}자) — 쪽 전체 추가 지양",
+            )
+        if h != sha256_text(span):
+            err("E_SPAN_HASH", f"{name} 구간 지문이 청크와 다름")
+        if n != len(span):
+            err("E_SPAN_CHARS", f"{name}_span_chars 가 원문 구간 길이와 다름")
+    if model_codes(src_span) != list(link.get("source_span_models", [])):
+        err("E_MODELS", "source 구간의 모델이 원문과 다름")
 
 
 def _pdf_norm(text: str) -> str:
@@ -408,12 +526,137 @@ def links_by_source(
     return out
 
 
+def links_by_target(
+    links: Iterable[Mapping], *, usable: tuple[str, ...] = ("VERIFIED", "TEXT_VERIFIED")
+) -> dict[str, list[dict]]:
+    """역방향 조회: target_chunk_id → 양방향(table_continuation) 연결만. footnote_body 는 단방향이라 제외한다."""
+    out: dict[str, list[dict]] = {}
+    for link in links:
+        if link["status"] in usable and link.get("direction") == "bidirectional":
+            out.setdefault(link["target_chunk_id"], []).append(dict(link))
+    return out
+
+
+def attachment(link: Mapping, chunks: Mapping[str, Mapping], retrieved: str) -> dict | None:
+    """검색 계층용 참고 구현: 검색된 쪽(`retrieved` = source|target) 기준으로 붙일 원문 구간을 돌려준다.
+
+    - source 가 검색됨: 각주 본문(footnote_body) 또는 target 의 표 연속 구간.
+    - target 이 검색됨: 양방향(table_continuation)일 때만 source 의 표 연속 구간, 단방향이면 None.
+    반환 text 는 공백 정규화된 원문 구간이며 chunk_id·page 는 구간이 실제로 있는 청크의 것이다(출처를 바꾸지 않는다).
+    쪽 전체가 아니라 필요한 구간만 돌려주고, 구간을 못 정하면 ValueError 가 난다.
+    """
+    s_text, t_text = (
+        norm(chunks[link["source_chunk_id"]]["text"]),
+        norm(chunks[link["target_chunk_id"]]["text"]),
+    )
+    t_end = link.get("target_end_anchor")
+    if link["relation_type"] == "table_continuation":
+        src_span, tgt_span = table_spans(
+            s_text, t_text, link["source_anchor"], link["target_anchor"], t_end
+        )
+        if retrieved == "source":
+            return {
+                "chunk_id": link["target_chunk_id"],
+                "page": link["target_page"],
+                "text": tgt_span,
+            }
+        return {"chunk_id": link["source_chunk_id"], "page": link["source_page"], "text": src_span}
+    if retrieved != "source":
+        return None
+    pos = t_text.find(link["target_anchor"])
+    return {
+        "chunk_id": link["target_chunk_id"],
+        "page": link["target_page"],
+        "text": footnote_window(t_text, pos, link.get("footnote_marker"), t_end),
+    }
+
+
+# ── 파일 단위 기준 청크 SHA(meta) ──
+META_VERSION = 1
+
+
+class SidecarMismatch(Exception):
+    """sidecar 가 현재 청크 파일과 맞지 않음(청크가 바뀌었는데 재생성·재검증하지 않은 경우)."""
+
+
+def default_meta_path(links_path: str | Path) -> Path:
+    return Path(links_path).with_suffix(".meta.json")
+
+
+def build_meta(
+    chunks_path: str | Path, links_path: str | Path, n_chunks: int, n_links: int
+) -> dict:
+    return {
+        "meta_version": META_VERSION,
+        "schema_version": SCHEMA_VERSION,
+        "chunks_sha256": sha256_file(chunks_path),
+        "chunk_count": n_chunks,
+        "links_file": Path(links_path).name,
+        "links_sha256": sha256_text_file_lf(links_path),
+        "link_count": n_links,
+        "generator": "scripts/build_footnote_links.py",
+        "note": "chunks_sha256 가 현재 청크 파일과 다르면 사용하지 말고 재생성·재검증(docs/FOOTNOTE_LINKS.md)",
+    }
+
+
+def check_meta(
+    meta: Mapping, chunks_path: str | Path, links_path: str | Path, n_chunks: int, n_links: int
+) -> list[Problem]:
+    probs: list[Problem] = []
+
+    def err(code: str, msg: str) -> None:
+        probs.append(Problem(code, "<meta>", msg))
+
+    if meta.get("meta_version") != META_VERSION or meta.get("schema_version") != SCHEMA_VERSION:
+        err(
+            "E_META_SCHEMA",
+            f"meta/schema 버전 불일치: {meta.get('meta_version')}/{meta.get('schema_version')}",
+        )
+    actual = sha256_file(chunks_path)
+    if meta.get("chunks_sha256") != actual:
+        err(
+            "E_CHUNKS_SHA",
+            f"기준 chunks_sha256 {meta.get('chunks_sha256')} != 현재 청크 파일 {actual} — 재생성·재검증 필요",
+        )
+    if meta.get("chunk_count") != n_chunks:
+        err("E_CHUNK_COUNT", f"기준 청크 수 {meta.get('chunk_count')} != 현재 {n_chunks}")
+    if meta.get("links_sha256") != sha256_text_file_lf(links_path):
+        err(
+            "E_LINKS_SHA",
+            "meta 의 links_sha256 가 현재 sidecar 파일과 다름(sidecar 가 meta 없이 수정됨)",
+        )
+    if meta.get("link_count") != n_links:
+        err("E_LINK_COUNT", f"meta 의 link_count {meta.get('link_count')} != 현재 {n_links}")
+    return probs
+
+
+def load_links_checked(
+    links_path: str | Path, chunks_path: str | Path, meta_path: str | Path | None = None
+) -> list[dict]:
+    """검색 계층용 로더: 시작할 때 청크 SHA 가 기준과 다르면 SidecarMismatch 로 거부한다(index_meta.chunks_sha256 와 같은 방식)."""
+    mp = Path(meta_path) if meta_path else default_meta_path(links_path)
+    if not mp.exists():
+        raise SidecarMismatch(f"meta 파일이 없음: {mp}")
+    links = load_links(links_path)
+    probs = check_meta(
+        json.loads(mp.read_text(encoding="utf-8")),
+        chunks_path,
+        links_path,
+        len(load_chunks(chunks_path)),
+        len(links),
+    )
+    if probs:
+        raise SidecarMismatch("; ".join(f"{p.code}: {p.message}" for p in probs))
+    return links
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
     ap = argparse.ArgumentParser(description="표·각주 연결 sidecar 검증(오프라인, 읽기 전용)")
     ap.add_argument("--chunks", default="data/processed/chunks.jsonl")
     ap.add_argument("--links", default="data/footnote_links.jsonl")
+    ap.add_argument("--meta", help="기준 chunks_sha256 meta(기본: --links 옆 *.meta.json)")
     ap.add_argument(
         "--pdf-dir", help="원본 PDF 폴더(<document_id>.pdf). 주면 앵커·지문을 PDF 텍스트와도 대조"
     )
@@ -424,6 +667,21 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[오류] chunks sha256 {before} != 기대 {a.expect_chunks_sha}")
         return 2
     chunks, links = load_chunks(a.chunks), load_links(a.links)
+    meta_path = Path(a.meta) if a.meta else default_meta_path(a.links)
+    if not meta_path.exists():
+        print(f"[error] E_META_MISSING <meta>: meta 파일이 없음: {meta_path}")
+        return 2
+    meta_probs = check_meta(
+        json.loads(meta_path.read_text(encoding="utf-8")),
+        a.chunks,
+        a.links,
+        len(chunks),
+        len(links),
+    )
+    for p in meta_probs:
+        print(f"[{p.level}] {p.code} {p.link_id}: {p.message}")
+    if any(p.code == "E_CHUNKS_SHA" for p in meta_probs):
+        return 2  # 기준 청크가 다르면 개별 연결 검증은 의미가 없다
     pdf_texts = None
     if a.pdf_dir:
         import pymupdf
@@ -433,12 +691,12 @@ def main(argv: list[str] | None = None) -> int:
             with pymupdf.open(Path(a.pdf_dir) / f"{doc}.pdf") as pdf:
                 for link_page in range(len(pdf)):
                     pdf_texts[(doc, link_page + 1)] = pdf[link_page].get_text("text")
-    probs = validate_links(links, chunks, pdf_texts)
+    probs = meta_probs + validate_links(links, chunks, pdf_texts)
     errors = [p for p in probs if p.level == "error"]
-    for p in probs:
+    for p in probs[len(meta_probs) :]:
         print(f"[{p.level}] {p.code} {p.link_id}: {p.message}")
     after = sha256_file(a.chunks)
-    status = {s: sum(1 for link in links if link["status"] == s) for s in STATUSES}
+    status = {st: sum(1 for link in links if link["status"] == st) for st in STATUSES}
     print(
         json.dumps(
             {
