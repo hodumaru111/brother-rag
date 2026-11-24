@@ -1,0 +1,7 @@
+extends: B_hybrid_minmax_rerank_v5_k8_llm.yaml
+# 현재 운영 구성(v5_k8_llm)에 문서별 후보 보장만 켠 실험 (한 번에 한 변수)
+# 질문 모델에 맞는 문서마다 벡터 상위 2개를 LLM 리랭킹 후보에 넣는다 (자체 평가 #84: 레이저 빠른 설정 가이드 2쪽이 후보 40개 밖)
+optimization:
+  doc_coverage:
+    enabled: true
+    per_doc: 2

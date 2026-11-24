@@ -216,7 +216,7 @@ def test_real_provider_requires_price(monkeypatch):
 
 
 # ───────────── 프롬프트 ─────────────
-@pytest.mark.parametrize("version", ["v1", "v2", "v4", "v5"])
+@pytest.mark.parametrize("version", ["v1", "v2", "v4", "v5", "v6"])
 def test_prompt_filled(version):
     p = build_prompt(version, Q, ["MFC-L2805DW"], CHUNKS)
     assert "<!--" not in p and "{" not in p
@@ -438,3 +438,35 @@ def test_llm_failure_keeps_call_records():
 def test_deadline_exceeded_is_timeout():
     res, _ = _gen(["never"], deadline=Deadline(0))
     assert res.status == Status.TIMEOUT
+
+
+def test_prompt_v6_keeps_v5_rules_and_adds_dual_citation():
+    """v6 = v5 규칙 1~9 그대로 + 규칙 10(가이드·설명서에 같은 절차면 둘 다 인용). 자체 평가 #84."""
+    v5 = load_template("v5")
+    v6 = load_template("v6")
+    v5_rules = [ln for ln in v5.splitlines() if ln[:2] in {f"{i}." for i in range(1, 10)}]
+    assert len(v5_rules) == 9 and all(r in v6 for r in v5_rules)
+    assert "10. " in v6 and "빠른 설정 가이드" in v6 and "온라인 사용자 설명서" in v6
+    assert "두 근거를 모두 인용한다" in v6
+
+
+def test_verify_v3_keeps_v2_rules_and_matches_v6():
+    v2 = load_template("verify_v2")
+    v3 = load_template("verify_v3")
+    v2_rules = [ln for ln in v2.splitlines() if ln[:2] in {f"{i}." for i in range(1, 9)}]
+    assert len(v2_rules) == 8 and all(r in v3 for r in v2_rules)
+    assert "9. " in v3 and "두 근거를 모두 인용한다" in v3
+    filled = v3.format(question="Q", models="M", context="C", draft="D")
+    assert "{" not in filled and filled.rstrip().endswith("D")
+
+
+def test_qsg_document_titles_match_v6_wording():
+    """규칙 10 이 가리키는 문서 이름이 실제 근거 제목(manifest title)에 들어 있어야 한다."""
+    import json
+
+    titles = [
+        d["title"]
+        for d in json.loads(open("data/manifest.json", encoding="utf-8").read())["documents"]
+    ]
+    assert any(t.startswith("빠른 설정 가이드") for t in titles)
+    assert any(t.startswith("온라인 사용자 설명서") for t in titles)

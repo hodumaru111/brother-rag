@@ -10,6 +10,7 @@ from test_pipeline import C1, C2, C3, IN_SCOPE, Q, _cfg, _hit, _pipe
 from brag.generate import llm_steps
 from brag.generate.generator import generate_answer
 from brag.generate.llm import FakeBackend, LLMClient
+from brag.generate.store import ChunkStore
 from brag.runtime import Deadline
 from brag.schemas import Stage, Status
 
@@ -376,3 +377,160 @@ def test_refusal_draft_is_not_sent_to_verify():
     client, backend = _client(["INSUFFICIENT_EVIDENCE", "920 W [1]."])
     res = generate_answer(Q, [C1], [IN_SCOPE], Deadline(5), client, "v4", verify_prompt="verify_v1")
     assert res.status == Status.INSUFFICIENT_EVIDENCE and len(backend.calls) == 1
+
+
+# ───────────── 문서별 후보 보장 (optimization.doc_coverage) ─────────────
+def _qsg_chunk():
+    from test_pipeline import _chunk
+
+    return _chunk("qsg_laser_ko:p0002:0001", "빠른 설정 가이드 (흑백 레이저)")
+
+
+class FakeVectorIndex:
+    """벡터 검색기 흉내: 정해 둔 순서로 돌려주고 질문 모델 필터만 적용한다."""
+
+    def __init__(self, ranked, fail=False):
+        self.chunks = ranked
+        self.vectors = [[0.0]] * len(ranked)
+        self.fail = fail
+
+    def search(self, query, models, top_k):
+        if self.fail:
+            raise RuntimeError("embedding down")
+        keep = [c for c in self.chunks if not models or set(models) & set(c.applicable_models)]
+        return [_hit(c, i) for i, c in enumerate(keep[:top_k], 1)]
+
+
+class CoverageRetriever(QueryRetriever):
+    """B 의 규칙 재정렬 검색기처럼 hybrid.vector 아래에 벡터 검색기를 둔다."""
+
+    def __init__(self, by_query, index):
+        super().__init__(by_query)
+        self.hybrid = type("H", (), {"vector": index})()
+
+
+def _cov_cfg(candidates=20, per_doc=1, **opt):
+    lr = {"enabled": True, "candidates": candidates, "max_chars": 1500, "min_remaining_s": 0}
+    cfg = _llm_cfg(llm_rerank=lr, doc_coverage={"enabled": True, "per_doc": per_doc}, **opt)
+    cfg["top_k_final"] = 1
+    return cfg
+
+
+def _cov_store(*extra):
+    from test_pipeline import STORE
+
+    return ChunkStore([STORE.get(i) for i in STORE._by_id] + list(extra))
+
+
+def test_doc_coverage_adds_missing_document_top_chunk_and_it_can_be_cited():
+    qsg = _qsg_chunk()
+    index = FakeVectorIndex(
+        [C1, qsg, C2]
+    )  # 문서별 1위: laser_ko=C1(이미 후보), qsg_laser_ko=qsg(빠짐)
+    retr = CoverageRetriever({Q: [_hit(C1, 1), _hit(C2, 2)]}, index)
+    # 후보 [C1, C2, qsg] 중 3번(qsg)을 고르고, 그 근거로 답한다
+    pipe, _, _ = _pipe(
+        (_ranked(3), "가이드 절차 [1]."), cfg=_cov_cfg(), retriever=retr, store=_cov_store(qsg)
+    )
+    trace: dict = {}
+    res = pipe.answer(Q, Deadline(5), trace)
+    assert trace["coverage_added"] == [qsg.chunk_id]
+    assert trace["candidates"] == [C1.chunk_id, C2.chunk_id, qsg.chunk_id]
+    assert res.status == Status.ANSWERED and res.citations == [qsg.chunk_id]
+    final = [h.chunk_id for h in next(iter(res.retrieval.values()))]
+    assert final[0] == qsg.chunk_id and set(final) == {C1.chunk_id, C2.chunk_id, qsg.chunk_id}
+
+
+def test_doc_coverage_keeps_candidate_limit_by_replacing_lowest_ranked():
+    qsg = _qsg_chunk()
+    index = FakeVectorIndex([qsg, C1])
+    retr = CoverageRetriever({Q: [_hit(C1, 1), _hit(C2, 2), _hit(C3, 3)]}, index)
+    pipe, _, _ = _pipe(
+        (_ranked(1), "답 [1]."), cfg=_cov_cfg(candidates=2), retriever=retr, store=_cov_store(qsg)
+    )
+    trace: dict = {}
+    pipe.answer(Q, Deadline(5), trace)
+    assert trace["candidates"] == [C1.chunk_id, qsg.chunk_id]  # 후보 상한 2 유지, C2 자리에 보강
+
+
+def test_doc_coverage_respects_question_model_filter():
+    """질문 모델에 맞지 않는 문서 청크는 보장 대상이 아니다 (벡터 검색기와 같은 모델 필터)."""
+    from test_pipeline import OTHER
+
+    index = FakeVectorIndex([OTHER, C1])  # OTHER 는 다른 대상 모델 전용
+    retr = CoverageRetriever({Q: [_hit(C1, 1), _hit(C2, 2)]}, index)
+    pipe, _, _ = _pipe((_ranked(1), "답 [1]."), cfg=_cov_cfg(), retriever=retr)
+    trace: dict = {}
+    pipe.answer(Q, Deadline(5), trace)
+    assert trace["coverage_added"] == []
+
+
+def test_doc_coverage_search_failure_falls_back_without_error():
+    index = FakeVectorIndex([C1], fail=True)
+    retr = CoverageRetriever({Q: [_hit(C1, 1), _hit(C2, 2)]}, index)
+    pipe, _, _ = _pipe((_ranked(1), "답 [1]."), cfg=_cov_cfg(), retriever=retr)
+    trace: dict = {}
+    res = pipe.answer(Q, Deadline(5), trace)
+    assert res.status == Status.ANSWERED and trace["coverage_added"] == []
+
+
+def test_doc_coverage_startup_requirements():
+    retr = CoverageRetriever({}, FakeVectorIndex([C1]))
+    cfg = _llm_cfg(doc_coverage={"enabled": True, "per_doc": 1})  # LLM 리랭킹 꺼짐
+    with pytest.raises(ValueError, match="llm_rerank"):
+        _pipe(cfg=cfg, retriever=retr)
+    with pytest.raises(ValueError, match="벡터 검색기"):
+        _pipe(cfg=_cov_cfg(), retriever=QueryRetriever({}))  # 벡터 검색기 없음
+    with pytest.raises(ValueError, match="per_doc"):
+        _pipe(cfg=_cov_cfg(per_doc=0), retriever=retr)
+
+
+def test_doc_coverage_off_by_default():
+    pipe, _, _ = _pipe()
+    assert pipe.doc_coverage == 0 and pipe.coverage_index is None
+
+
+def test_qsg_experiment_configs():
+    from brag.config import load_config
+
+    cov = load_config("configs/experiments/B_hybrid_minmax_rerank_v5_k8_llm_cov.yaml")
+    v5 = load_config("configs/experiments/B_hybrid_minmax_rerank_v5_k8_llm.yaml")
+    v6 = load_config("configs/experiments/B_hybrid_minmax_rerank_v6_k8_llm.yaml")
+    assert cov["optimization"]["doc_coverage"] == {"enabled": True, "per_doc": 2}
+    assert {k: v for k, v in cov.items() if k not in ("optimization", "name")} == {
+        k: v for k, v in v5.items() if k not in ("optimization", "name")
+    }
+    assert v6["generation"]["prompt_version"] == "v6"
+    assert v6["optimization"]["verify"]["prompt"] == "verify_v3"
+    assert v6["optimization"]["doc_coverage"]["enabled"] is True
+
+
+def test_doc_coverage_resolves_index_when_retriever_attached_later():
+    """build_pipeline 처럼 파이프라인을 만든 뒤 검색기를 연결해도 벡터 검색기를 찾는다 (없으면 그때 실패)."""
+    from test_pipeline import STORE
+
+    from brag.pipeline import RagPipeline
+
+    cfg = _cov_cfg()
+    pipe = RagPipeline(
+        cfg, retriever=None, store=STORE, llm=LLMClient(cfg, backend=FakeBackend([]))
+    )
+    assert pipe.coverage_index is None
+    index = FakeVectorIndex([C1])
+    pipe.retriever = CoverageRetriever({}, index)
+    assert pipe.coverage_index is index
+    with pytest.raises(ValueError, match="벡터 검색기"):
+        pipe.retriever = QueryRetriever({})
+
+
+def test_doc_coverage_skipped_when_rerank_would_not_run():
+    """후보가 top_k_final 이하라 리랭킹을 건너뛰면 보강 청크가 검증 없이 근거로 들어가므로 보강하지 않는다."""
+    qsg = _qsg_chunk()
+    index = FakeVectorIndex([qsg, C1])
+    retr = CoverageRetriever({Q: [_hit(C1, 1)]}, index)
+    cfg = _cov_cfg()
+    cfg["top_k_final"] = 2  # 후보 C1 + 보강 qsg = 2 <= 2 -> 리랭킹 없음
+    pipe, _, _ = _pipe(("답 [1].",), cfg=cfg, retriever=retr, store=_cov_store(qsg))
+    trace: dict = {}
+    res = pipe.answer(Q, Deadline(5), trace)
+    assert trace["coverage_added"] == [] and res.citations == [C1.chunk_id]
