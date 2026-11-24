@@ -21,5 +21,7 @@ optimization:
   llm_rerank:
     enabled: true
     candidates: 40
+    max_chars: 3000        # 청크 99% 가 2,467자 이하. 1,500 이면 긴 청크(6%) 뒷부분이 잘림 (#75 A 리뷰)
   verify:
     enabled: true
+  trace: true              # 실험 진단용 trace.jsonl (#75 B 리뷰)

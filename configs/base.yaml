@@ -65,6 +65,7 @@ optimization:
   verify:                  # 초안을 근거와 대조해 고친 최종 답으로 바꿈 (C, 실패 시 초안)
     enabled: false
     prompt: verify_v1
+  trace: false             # true 면 run.py 가 후보·선택 과정(chunk_id 만)을 runs/<id>/trace.jsonl 로 남김. 서버는 쓰지 않음
 
 api:                       # Runner 호출용 Agent API 서버 (docs/API.md, 역할 C)
   host: 0.0.0.0            # 바인딩 주소. 제출 주소는 실제 IP·https 주소여야 함 (0.0.0.0 제출 불가)

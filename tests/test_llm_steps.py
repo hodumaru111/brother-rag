@@ -23,46 +23,80 @@ def _client(replies):
 # ───────────── 질문 분해 ─────────────
 def test_decompose_none_keeps_question_only():
     client, _ = _client(["NONE"])
-    queries, calls = llm_steps.decompose(Q, client, Deadline(5), prompt="rewrite_v1", max_queries=3)
-    assert queries == [Q] and [c.purpose for c in calls] == ["rewrite"]
+    queries, calls, dropped = llm_steps.decompose(
+        Q, client, Deadline(5), prompt="rewrite_v1", max_queries=3
+    )
+    assert queries == [Q] and [c.purpose for c in calls] == ["rewrite"] and dropped == 0
 
 
 def test_decompose_parses_lines_dedupes_and_caps():
     client, backend = _client(['- A 무게\n2) B 무게\nB 무게\n"C 무게"\nD 무게'])
-    queries, _ = llm_steps.decompose(Q, client, Deadline(5), prompt="rewrite_v1", max_queries=3)
-    assert queries == [
-        Q,
-        "A 무게",
-        "B 무게",
-        "C 무게",
-    ]  # 원 질문 + 최대 3개, 번호·따옴표 제거, 중복 제거
+    queries, _, _ = llm_steps.decompose(Q, client, Deadline(5), prompt="rewrite_v1", max_queries=3)
+    # 원 질문 + 최대 3개, 번호·따옴표 제거, 중복 제거
+    assert queries == [Q, "A 무게", "B 무게", "C 무게"]
     assert Q in backend.calls[0] and "최대 3개" in backend.calls[0]
 
 
 def test_decompose_failure_falls_back_with_calls():
     client, _ = _client([RuntimeError("x"), RuntimeError("y")])
-    queries, calls = llm_steps.decompose(Q, client, Deadline(5), prompt="rewrite_v1", max_queries=3)
+    queries, calls, _ = llm_steps.decompose(
+        Q, client, Deadline(5), prompt="rewrite_v1", max_queries=3
+    )
     assert queries == [Q] and calls and all(c.error for c in calls)
+
+
+def test_decompose_drops_queries_that_add_models_or_values():
+    """원질문에 없는 모델 코드·숫자를 넣은 검색어는 버린다 (#75 B 리뷰 2)."""
+    client, _ = _client(
+        [f"{IN_SCOPE} 피크 전력\nHL-L2464DW 피크 전력\n{IN_SCOPE} 피크 920 W\n피크 소비 전력 사양"]
+    )
+    queries, _, dropped = llm_steps.decompose(
+        Q, client, Deadline(5), prompt="rewrite_v2", max_queries=4
+    )
+    assert queries == [Q, f"{IN_SCOPE} 피크 전력", "피크 소비 전력 사양"] and dropped == 2
+
+
+@pytest.mark.parametrize(
+    "query, ok",
+    [
+        (f"{IN_SCOPE} 소비 전력", True),
+        ("소비 전력 사양", True),
+        ("HL-L2464DW 소비 전력", False),  # 다른 대상 모델
+        ("MFC-L2750DW 소비 전력", False),  # 범위 밖 모델
+        (f"{IN_SCOPE} 소비 전력 920", False),  # 질문에 없는 값
+    ],
+)
+def test_keeps_scope(query, ok):
+    assert llm_steps.keeps_scope(query, Q) is ok
 
 
 # ───────────── LLM 리랭킹 ─────────────
 def test_select_follows_llm_order_and_fills_rest():
-    client, backend = _client(["3, 1, 9, 3"])  # 범위 밖(9)·중복(3)은 버림
-    chunks, calls = llm_steps.select(
+    client, backend = _client(["3, 1"])
+    chunks, calls, ok = llm_steps.select(
         Q, [IN_SCOPE], [C1, C2, C3], client, Deadline(5), prompt="rerank_v1", keep=3, max_chars=5
     )
-    assert chunks == [C3, C1, C2] and [c.purpose for c in calls] == ["rerank"]
-    assert (
-        "소비 전" in backend.calls[0] and "소비 전력 본문" not in backend.calls[0]
-    )  # max_chars 로 자름
+    assert ok and chunks == [C3, C1, C2] and [c.purpose for c in calls] == ["rerank"]
+    # max_chars 로 후보 본문을 자름
+    assert "소비 전" in backend.calls[0] and "소비 전력 본문" not in backend.calls[0]
 
 
 def test_select_failure_keeps_original_order():
     client, _ = _client([RuntimeError("x"), RuntimeError("y")])
-    chunks, calls = llm_steps.select(
+    chunks, calls, ok = llm_steps.select(
         Q, [IN_SCOPE], [C1, C2, C3], client, Deadline(5), prompt="rerank_v1", keep=2, max_chars=50
     )
-    assert chunks == [C1, C2] and calls
+    assert not ok and chunks == [C1, C2] and calls
+
+
+@pytest.mark.parametrize("reply", ["3, 1, 9", "3, 1, 3", "근거 3, 1", "3\n1", "", "0, 1", "[3, 1]"])
+def test_select_invalid_output_falls_back_and_keeps_calls(reply):
+    """후보 밖 번호·중복·형식 오류면 재정렬로 쓰지 않고 원래 순위로 돌아가며 호출은 기록 (#75 B 리뷰 1)."""
+    client, _ = _client([reply])
+    chunks, calls, ok = llm_steps.select(
+        Q, [IN_SCOPE], [C1, C2, C3], client, Deadline(5), prompt="rerank_v1", keep=2, max_chars=50
+    )
+    assert not ok and chunks == [C1, C2] and [c.purpose for c in calls] == ["rerank"]
 
 
 # ───────────── 답변 검증 ─────────────
@@ -261,3 +295,38 @@ def test_llm_pick_moves_to_front_of_final_hits():
     ]
     assert [h.rank for h in res.retrieval[Stage.RERANK]] == [1, 2, 3]
     assert res.citations == [C3.chunk_id]
+
+
+def test_trace_records_candidates_selection_and_context():
+    rw = {"enabled": True, "method": "llm", "max_queries": 3, "max_hits": 20, "vector_extra": 0}
+    lr = {"enabled": True, "candidates": 20, "max_chars": 1500}
+    cfg = _stage_cfg(rewrite=rw, llm_rerank=lr)
+    cfg["top_k_final"] = 1
+    retr = VectorStageRetriever({Q: ([_hit(C1, 1), _hit(C2, 2)], []), "용지": ([_hit(C3, 1)], [])})
+    pipe, _, _ = _pipe(("용지\nHL-L2464DW 용지", "3", "용지 걸림 [1]."), cfg=cfg, retriever=retr)
+    trace: dict = {}
+    pipe.answer(Q, Deadline(5), trace)
+    assert trace == {
+        "subqueries_dropped": 1,
+        "candidates": [C1.chunk_id, C3.chunk_id, C2.chunk_id],
+        "llm_rerank_ok": True,
+        "context": [C2.chunk_id],
+    }
+
+
+def test_expired_deadline_skips_steps_and_is_timeout():
+    """전체 시간 한도가 끝났으면 리랭킹 실패를 원래 순위로 덮지 않고 timeout 으로 기록 (#75 B 리뷰 1)."""
+    lr = {"enabled": True, "candidates": 20, "max_chars": 1500}
+    cfg = _stage_cfg(llm_rerank=lr)
+    cfg["top_k_final"] = 1
+    retr = VectorStageRetriever({Q: ([_hit(C1, 1), _hit(C2, 2)], [])})
+    pipe, _, backend = _pipe(("1", "답 [1]."), cfg=cfg, retriever=retr)
+    res = pipe.answer(Q, Deadline(0))
+    assert res.status == Status.TIMEOUT and backend.calls == []
+
+
+def test_refusal_draft_is_not_sent_to_verify():
+    """초안이 거부면 검증을 건너뛴다 (근거 없이 답을 만들어 내지 않게). 모의 100·DEV50 실행에서 정답형 거부 0건."""
+    client, backend = _client(["INSUFFICIENT_EVIDENCE", "920 W [1]."])
+    res = generate_answer(Q, [C1], [IN_SCOPE], Deadline(5), client, "v4", verify_prompt="verify_v1")
+    assert res.status == Status.INSUFFICIENT_EVIDENCE and len(backend.calls) == 1

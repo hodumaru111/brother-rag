@@ -181,7 +181,13 @@ class RagPipeline:
         retrieval[self.stage] = merged
         return retrieval
 
-    def answer(self, question: str, deadline: Deadline) -> PipelineResult:
+    def answer(
+        self, question: str, deadline: Deadline, trace: dict[str, Any] | None = None
+    ) -> PipelineResult:
+        """trace 에 dict 를 넘기면 추가 LLM 단계의 후보·선택 과정을 chunk_id·순위로만 채운다 (실험 진단용).
+
+        스키마(PipelineResult)를 바꾸지 않고 run.py 가 별도 파일(trace.jsonl)로 남긴다. 서버는 넘기지 않는다.
+        """
         mentions = extract_models(question)
         models = [m.code for m in mentions if m.code]
         if mentions and not models:
@@ -193,12 +199,12 @@ class RagPipeline:
 
         if self.retriever is None:
             raise NotImplementedError("검색기 미연결 (역할 B)")
-        pre_calls: list[
-            LLMCall
-        ] = []  # 생성 전 LLM 단계(분해·리랭킹) 호출. 모든 반환에 남긴다 (usage 합산)
+        tr: dict[str, Any] = trace if trace is not None else {}
+        # 생성 전 LLM 단계(분해·리랭킹) 호출. 모든 반환에 남긴다 (usage 합산)
+        pre_calls: list[LLMCall] = []
         queries = [question]
         if self.rewrite and not deadline.expired():
-            queries, calls = llm_steps.decompose(
+            queries, calls, dropped = llm_steps.decompose(
                 question,
                 self.llm,
                 deadline,
@@ -206,6 +212,7 @@ class RagPipeline:
                 max_queries=int(self.rewrite.get("max_queries", 3)),
             )
             pre_calls += calls
+            tr["subqueries_dropped"] = dropped  # 원질문에 없는 모델·숫자를 넣어 버린 하위 검색어 수
         rewritten = " | ".join(queries[1:]) or None
         try:
             retrieval = self._search_queries(queries, models if self.model_filter else [])
@@ -256,8 +263,9 @@ class RagPipeline:
             chunks.append(c)
             if len(chunks) == limit:
                 break
+        tr["candidates"] = [c.chunk_id for c in chunks]  # 모델 필터 뒤 후보 (합친 최종 hits 순서)
         if self.llm_rerank and len(chunks) > self.top_k_final and not deadline.expired():
-            chunks, calls = llm_steps.select(
+            chunks, calls, ok = llm_steps.select(
                 question,
                 models,
                 chunks,
@@ -268,6 +276,7 @@ class RagPipeline:
                 max_chars=int(self.llm_rerank.get("max_chars", 1500)),
             )
             pre_calls += calls
+            tr["llm_rerank_ok"] = ok  # False 면 출력 형식 오류·실패로 원래 순위를 썼다
             # LLM 이 고른 근거를 최종 hits 맨 앞으로: 응답 retrieved_chunk_ids(최대 20)에 근거가 항상 들어가고,
             # evidence 보강(api.evidence_fill)도 LLM 이 고른 순서를 따른다
             picked = [c.chunk_id for c in chunks[: self.top_k_final]]
@@ -279,6 +288,7 @@ class RagPipeline:
                 h.model_copy(update={"rank": n}) for n, h in enumerate(order, 1)
             ]
         chunks = chunks[: self.top_k_final]
+        tr["context"] = [c.chunk_id for c in chunks]  # 생성에 넣은 근거 (순서 = 프롬프트 번호)
 
         gen = generate_answer(
             question,
@@ -303,7 +313,7 @@ class RagPipeline:
 
 
 def answer_with_timeout(
-    pipeline: Pipeline, question: str, timeout_s: float
+    pipeline: Pipeline, question: str, timeout_s: float, trace: dict[str, Any] | None = None
 ) -> tuple[PipelineResult, float]:
     """질문 1개를 시간 한도 안에서 실행. (결과, 지연 ms) 반환. 예외를 밖으로 던지지 않는다.
 
@@ -313,7 +323,10 @@ def answer_with_timeout(
     t0 = time.perf_counter()
     deadline = Deadline(timeout_s)
     ex = ThreadPoolExecutor(max_workers=1)
-    fut = ex.submit(pipeline.answer, question, deadline)
+    if trace is not None and isinstance(pipeline, RagPipeline):
+        fut = ex.submit(pipeline.answer, question, deadline, trace)
+    else:
+        fut = ex.submit(pipeline.answer, question, deadline)
     try:
         result = fut.result(timeout=timeout_s)
     except FutureTimeout:

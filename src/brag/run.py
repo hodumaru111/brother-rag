@@ -2,7 +2,7 @@
 
     python -m brag.run --config configs/experiments/C_rerank.yaml --eval eval/dev_team.jsonl
 
-출력: runs/<run_id>/records.jsonl, config.yaml(스냅샷), meta.json
+출력: runs/<run_id>/records.jsonl, config.yaml(스냅샷), meta.json, (optimization.trace 이면) trace.jsonl
 실패·타임아웃도 지우지 않고 모두 기록한다.
 """
 
@@ -54,10 +54,17 @@ def run(config_path: str, eval_path: str, out_dir: str = "runs", limit: int | No
 
     pipeline = build_pipeline(cfg)
     timeout_s = float(cfg.get("timeout_s", 60))
+    # optimization.trace: 추가 LLM 단계의 후보·선택(chunk_id 만)을 trace.jsonl 로 남긴다 (스키마 밖 실험 진단)
+    trace_on = bool((cfg.get("optimization") or {}).get("trace"))
+    trace_f = (run_dir / "trace.jsonl").open("w", encoding="utf-8") if trace_on else None
     with (run_dir / "records.jsonl").open("w", encoding="utf-8") as f:
         for item in items:
             started = datetime.now()
-            result, latency = answer_with_timeout(pipeline, item.question, timeout_s)
+            trace: dict | None = {} if trace_on else None
+            result, latency = answer_with_timeout(pipeline, item.question, timeout_s, trace)
+            if trace_f is not None:
+                trace_f.write(json.dumps({"qid": item.qid, **trace}, ensure_ascii=False) + "\n")
+                trace_f.flush()
             rec = RunRecord(
                 **result.model_dump(),
                 run_id=run_id,
@@ -72,6 +79,8 @@ def run(config_path: str, eval_path: str, out_dir: str = "runs", limit: int | No
             f.flush()
             print(f"[{item.qid}] {rec.status} {rec.latency_ms:.0f}ms")
 
+    if trace_f is not None:
+        trace_f.close()
     meta["finished_at"] = datetime.now().isoformat()
     (run_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), "utf-8")
     print(f"→ {run_dir}")
