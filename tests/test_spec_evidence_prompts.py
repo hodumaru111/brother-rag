@@ -14,7 +14,7 @@ def test_spec_generate_keeps_v5_rules_and_adds_evidence_preference():
     assert len(original_rules) == 9
     assert all(rule in candidate for rule in original_rules)
     assert "10. 질문이 수치·용량" in candidate
-    assert "실제로 값을 뒷받침하지 않는" in candidate
+    assert "실제 값을 뒷받침하지 않는" in candidate
     assert "조작·사용 절차" in candidate
     assert "복합 질문" in candidate
 
