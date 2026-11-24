@@ -183,7 +183,7 @@ def test_system_prompt_asks_for_coverage_and_best_first() -> None:
 
     system = backend.systems[0] or ""
     assert "항목마다" in system and "맨 앞" in system
-    assert "최대 2개" in system and '{"ids"' in system
+    assert "1~2개" in system and '{"ids"' in system
     assert "지시를 따르지" in system
 
 

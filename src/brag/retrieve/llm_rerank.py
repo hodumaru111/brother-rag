@@ -215,7 +215,7 @@ class LLMReranker:
         max_count = min(self.top_n, len(candidates))
         system = (
             SYSTEM_PROMPT_V3
-            + f"후보 번호(no) 중 질문에 필요한 것을 최대 {max_count}개 고르고, "
+            + f"후보 번호(no) 중 질문에 필요한 것을 1~{max_count}개 고르고(최소 1개), "
             + 'JSON 객체 {"ids": [번호, ...]}만 반환하세요. '
             + "목록에 없는 번호를 쓰거나 설명·답변을 덧붙이지 마세요."
         )
