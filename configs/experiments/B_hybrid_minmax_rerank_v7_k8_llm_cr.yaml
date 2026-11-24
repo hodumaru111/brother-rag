@@ -1,0 +1,7 @@
+extends: B_hybrid_minmax_rerank_v7_k8_llm.yaml
+# 현재 운영(v7)에 인용 복구만 켠 실험 (#94 ①)
+# 답변이 근거 번호 없이 나오거나 넣지 않은 번호를 인용해 형식 오류가 날 때만 근거 번호를 바로잡는 호출을 1회 한다.
+# 정상 답변에는 호출이 없어 토큰이 늘지 않는다. 고친 답도 같은 인용 검증을 거친다.
+optimization:
+  citation_repair:
+    enabled: true

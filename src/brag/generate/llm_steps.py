@@ -2,6 +2,7 @@
 
 - decompose: 여러 항목을 묻는 질문을 검색어 여러 개로 나눈다 (optimization.rewrite, method=llm)
 - verify: 초안 답변을 근거와 대조해 고친 최종 답을 만든다 (optimization.verify)
+- repair_citations: 인용 형식 오류가 난 답변의 근거 번호만 바로잡는다 (optimization.citation_repair)
 
 LLM 리랭킹(optimization.llm_rerank)은 B 의 brag.retrieve.llm_rerank.LLMReranker(#74)를 pipeline 이 직접 부른다.
 
@@ -96,3 +97,27 @@ def verify(
     except LLMError as e:
         return draft, e.calls
     return (out if out.strip() else draft), calls
+
+
+def repair_citations(
+    question: str,
+    models: list[str],
+    context: str,
+    answer: str,
+    client: LLMClient,
+    deadline: Deadline,
+    *,
+    prompt: str,
+) -> tuple[str | None, list[LLMCall]]:
+    """(근거 번호를 바로잡은 답 텍스트, 호출 기록). 실패하거나 빈 응답이면 None (원래 오류 그대로)."""
+    text = load_template(prompt).format(
+        question=question.strip(),
+        models=_models_label(models),
+        context=context,
+        draft=answer.strip(),
+    )
+    try:
+        out, calls = client.complete(text, deadline, purpose="other")
+    except LLMError as e:
+        return None, e.calls
+    return (out if out.strip() else None), calls

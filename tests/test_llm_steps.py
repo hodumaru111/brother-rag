@@ -534,3 +534,99 @@ def test_doc_coverage_skipped_when_rerank_would_not_run():
     trace: dict = {}
     res = pipe.answer(Q, Deadline(5), trace)
     assert trace["coverage_added"] == [] and res.citations == [C1.chunk_id]
+
+
+# ───────────── 인용 복구 (optimization.citation_repair, #94 ①) ─────────────
+def _gen_repair(replies, *, verify=None, chunks=(C1, C2)):
+    client, backend = _client(replies)
+    res = generate_answer(
+        Q,
+        list(chunks),
+        [IN_SCOPE],
+        Deadline(5),
+        client,
+        "v4",
+        verify_prompt=verify,
+        repair_prompt="cite_repair_v1",
+    )
+    return res, backend
+
+
+def test_repair_adds_missing_citation():
+    """근거 번호 없는 답 → 복구 호출 1회로 번호가 붙으면 답변으로 처리한다."""
+    res, backend = _gen_repair(["피크 약 920 W입니다.", "피크 약 920 W입니다 [1]."])
+    assert res.status == Status.ANSWERED and res.citations == [C1.chunk_id]
+    assert [c.purpose for c in res.llm_calls] == ["generate", "other"]
+    assert "피크 약 920 W입니다." in backend.calls[1] and "[1] 소비 전력" in backend.calls[1]
+
+
+def test_repair_fixes_out_of_range_citation():
+    res, _ = _gen_repair(["920 W [7].", "920 W [2]."])
+    assert res.status == Status.ANSWERED and res.citations == [C2.chunk_id]
+
+
+def test_repair_not_called_for_valid_answer_or_refusal():
+    res, backend = _gen_repair(["920 W [1]."])
+    assert res.status == Status.ANSWERED and len(backend.calls) == 1
+    res, backend = _gen_repair(["INSUFFICIENT_EVIDENCE"])
+    assert res.status == Status.INSUFFICIENT_EVIDENCE and len(backend.calls) == 1
+
+
+@pytest.mark.parametrize(
+    "bad_fix", ["여전히 번호 없음.", "920 W [9].", "", "920 W [1] INSUFFICIENT_EVIDENCE"]
+)
+def test_repair_failure_keeps_original_error(bad_fix):
+    """복구 답도 형식이 틀리면 원래대로 generation_error (인용 없는 주장을 내보내지 않음). 호출은 기록."""
+    res, _ = _gen_repair(["920 W 입니다.", bad_fix])
+    assert res.status == Status.GENERATION_ERROR and res.error_stage == "citation"
+    assert [c.purpose for c in res.llm_calls] == ["generate", "other"]
+
+
+def test_repair_may_turn_into_refusal():
+    res, _ = _gen_repair(["추정 3만원입니다.", "INSUFFICIENT_EVIDENCE"])
+    assert res.status == Status.INSUFFICIENT_EVIDENCE
+
+
+def test_repair_call_failure_keeps_original_error():
+    res, _ = _gen_repair(["920 W 입니다.", RuntimeError("x")])
+    assert res.status == Status.GENERATION_ERROR and len(res.llm_calls) == 2
+
+
+def test_repair_runs_after_verify_when_both_bad():
+    """검증 답과 초안 모두 인용이 틀려도 복구가 한 번 더 시도한다 (공식 형식 오류 유형)."""
+    res, _ = _gen_repair(["920 W.", "920 W 입니다.", "920 W [1]."], verify="verify_v4")
+    assert res.status == Status.ANSWERED and res.citations == [C1.chunk_id]
+    assert [c.purpose for c in res.llm_calls] == ["generate", "other", "other"]
+
+
+def test_repair_off_by_default_and_config():
+    pipe, _, _ = _pipe()
+    assert pipe.repair_prompt is None
+    from brag.config import load_config
+
+    v7 = load_config("configs/experiments/B_hybrid_minmax_rerank_v7_k8_llm.yaml")
+    cr = load_config("configs/experiments/B_hybrid_minmax_rerank_v7_k8_llm_cr.yaml")
+    assert cr["optimization"]["citation_repair"] == {
+        "enabled": True,
+        "prompt": "cite_repair_v1",
+        "min_remaining_s": 8,
+    }
+    assert {k: v for k, v in cr["optimization"].items() if k != "citation_repair"} == {
+        k: v for k, v in v7["optimization"].items() if k != "citation_repair"
+    }
+    assert cr["generation"] == v7["generation"] and cr["retrieval"] == v7["retrieval"]
+
+
+def test_repair_skipped_when_little_time_left():
+    client, backend = _client(["920 W 입니다.", "920 W [1]."])
+    res = generate_answer(
+        Q,
+        [C1],
+        [IN_SCOPE],
+        Deadline(5),
+        client,
+        "v4",
+        repair_prompt="cite_repair_v1",
+        repair_min_remaining_s=100,
+    )
+    assert res.status == Status.GENERATION_ERROR and len(backend.calls) == 1
