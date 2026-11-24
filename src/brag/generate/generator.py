@@ -22,8 +22,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from brag.generate import llm_steps
 from brag.generate.llm import LLMClient, LLMError
-from brag.generate.prompt import build_prompt
+from brag.generate.prompt import build_prompt, format_context
 from brag.runtime import Deadline
 from brag.schemas import Chunk, LLMCall, Status
 
@@ -93,6 +94,15 @@ def is_not_found_only(answer: str) -> bool:
     return bool(sentences) and all(_NOT_FOUND_END.search(s) for s in sentences)
 
 
+def _citations_ok(text: str, n_chunks: int) -> bool:
+    """거부 토큰이 섞이지 않았고, 넣은 근거 번호만 하나 이상 인용한 답변인지."""
+    return (
+        INSUFFICIENT_TOKEN not in text
+        and not invalid_citations(text, n_chunks)
+        and bool(parse_citations(text, n_chunks))
+    )
+
+
 def generate_answer(
     question: str,
     chunks: list[Chunk],
@@ -100,7 +110,9 @@ def generate_answer(
     deadline: Deadline,
     client: LLMClient,
     prompt_version: str,
+    verify_prompt: str | None = None,
 ) -> GenerationResult:
+    """verify_prompt 가 있으면 초안(거부 토큰이 아닐 때)을 근거와 대조해 고친 답으로 바꾼 뒤 같은 검증을 한다."""
     if not chunks:
         return GenerationResult(status=Status.INSUFFICIENT_EVIDENCE, error_stage="no_chunks")
 
@@ -114,6 +126,17 @@ def generate_answer(
             error_stage="generate",
             error_message=str(e),
         )
+
+    if verify_prompt and text.strip() and not is_insufficient(text) and not deadline.expired():
+        draft = text
+        text, vcalls = llm_steps.verify(
+            question, models, format_context(chunks), draft, client, deadline, prompt=verify_prompt
+        )
+        calls = calls + vcalls
+        # 검증 답이 인용 형식을 어기면(범위 밖 번호·인용 없음·거부 토큰 섞임) 형식이 맞는 초안을 쓴다
+        if not is_insufficient(text) and not _citations_ok(text, len(chunks)):
+            if _citations_ok(draft, len(chunks)):
+                text = draft
 
     if is_insufficient(text):
         return GenerationResult(status=Status.INSUFFICIENT_EVIDENCE, llm_calls=calls)

@@ -1,0 +1,27 @@
+extends: B_hybrid_minmax_rerank_v4_k8.yaml
+# 제출 구성(k8)에 추가 LLM 단계를 모두 켠 실험 (모두 gpt-6-luna, 지연을 써서 정확도를 높이는 구성)
+# 1) 추론 강도 none -> medium (추론 토큰이 max_output_tokens 에 포함되므로 4096)
+# 2) 질문 분해 v2(rewrite llm, 설명서 용어 검색어 포함) + 검색어별 벡터 상위 10개를 후보에 추가
+# 3) LLM 리랭킹: 후보 최대 40개 중 8개 선택 (고른 근거를 최종 hits 앞으로 재정렬)  4) 답변 검증
+# 근거: 운영 피드백(여러 사실 질문의 일부 사실 근거 누락·근거 쪽 불일치)과 모의 100문항 진단 (PR 참고)
+generation:
+  reasoning_effort: medium
+  max_output_tokens: 4096
+retrieval:
+  rerank:
+    top_n: 20              # 검색어별 규칙 재정렬 후보 수
+optimization:
+  rewrite:
+    enabled: true
+    method: llm
+    prompt: rewrite_v2
+    max_queries: 4
+    max_hits: 40
+    vector_extra: 10
+  llm_rerank:
+    enabled: true
+    candidates: 40
+    max_chars: 3000        # 청크 99% 가 2,467자 이하. 1,500 이면 긴 청크(6%) 뒷부분이 잘림 (#75 A 리뷰)
+  verify:
+    enabled: true
+  trace: true              # 실험 진단용 trace.jsonl (#75 B 리뷰)

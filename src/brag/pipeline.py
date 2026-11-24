@@ -14,14 +14,24 @@ from concurrent.futures import TimeoutError as FutureTimeout
 from pathlib import Path
 from typing import Any, Protocol
 
+from brag.generate import llm_steps
 from brag.generate.generator import generate_answer
 from brag.generate.llm import MAX_ERROR_CHARS, LLMClient
 from brag.generate.prompt import load_template
 from brag.generate.store import ChunkStore
 from brag.models import extract_models, in_scope_codes
 from brag.retrieve.base import Retriever
+from brag.retrieve.llm_rerank import LLMReranker, RerankError
 from brag.runtime import Deadline
-from brag.schemas import FINAL_STAGE_ORDER, Chunk, PipelineResult, RetrievalHit, Stage, Status
+from brag.schemas import (
+    FINAL_STAGE_ORDER,
+    Chunk,
+    LLMCall,
+    PipelineResult,
+    RetrievalHit,
+    Stage,
+    Status,
+)
 
 
 class Pipeline(Protocol):
@@ -100,6 +110,32 @@ class RagPipeline:
         self.llm = llm if llm is not None else LLMClient(cfg)
         self.retriever = retriever  # 역할 B 구현 전에는 None -> answer 에서 retrieval_error
 
+        # 추가 LLM 단계 (optimization.*, 기본 꺼짐). 프롬프트 파일이 없으면 시작할 때 실패한다
+        opt = cfg.get("optimization") or {}
+        rw = opt.get("rewrite") or {}
+        self.rewrite = rw if rw.get("enabled") and rw.get("method") == "llm" else None
+        lr = opt.get("llm_rerank") or {}
+        self.llm_rerank = lr if lr.get("enabled") else None
+        # LLM 리랭킹은 B 의 LLMReranker(#74)를 쓴다. 후보 수·발췌 길이·최소 남은 시간이 맞지 않으면 시작할 때 실패
+        self.reranker = (
+            LLMReranker(
+                candidate_k=int(lr.get("candidates", 20)),
+                top_n=self.top_k_final,
+                snippet_chars=int(lr.get("max_chars", 1500)),
+                min_remaining_s=float(lr.get("min_remaining_s", 15)),
+            )
+            if self.llm_rerank
+            else None
+        )
+        vf = opt.get("verify") or {}
+        self.verify_prompt = str(vf.get("prompt", "verify_v1")) if vf.get("enabled") else None
+        for step, name in (
+            (self.rewrite, "rewrite_v1"),
+            (self.verify_prompt and {"prompt": self.verify_prompt}, "verify_v1"),
+        ):
+            if step:
+                load_template(str(step.get("prompt", name)))
+
     def _search(self, question: str, models: list[str]) -> dict[Stage, list[RetrievalHit]]:
         """검색 1회 -> {단계: hits}. 요청마다 새 결과를 돌려받는다 (검색기 인스턴스 상태를 읽지 않음).
 
@@ -122,7 +158,65 @@ class RagPipeline:
             raise ValueError(f"설정한 최종 단계 '{self.stage.value}' 결과가 없습니다")
         return retrieval
 
-    def answer(self, question: str, deadline: Deadline) -> PipelineResult:
+    def _search_queries(
+        self, queries: list[str], models: list[str]
+    ) -> dict[Stage, list[RetrievalHit]]:
+        """원 질문과 하위 검색어로 각각 검색해 최종 단계 후보를 순위대로 번갈아 합친다.
+
+        - 다른 단계(vector·bm25·hybrid)는 원 질문 결과를 그대로 둔다. 하위 검색어 검색이 실패하면 건너뛴다.
+        - rewrite.vector_extra > 0 이면 검색어마다 벡터 단계 상위 N개도 후보에 넣는다. 질문 표현이 설명서
+          사양표 표현과 달라 BM25 가 놓치고 결합 점수에서 밀린 쪽을 LLM 리랭킹이 고를 수 있게 한다.
+        - 합친 최종 hits 는 rewrite.max_hits(기본 20)개까지, 순위를 1부터 다시 매긴다.
+        """
+        retrieval = self._search(queries[0], models)
+        extra = int(self.rewrite.get("vector_extra", 0)) if self.rewrite else 0
+        if len(queries) == 1 and not extra:
+            return retrieval
+        results = [retrieval]
+        for q in queries[1:]:
+            try:
+                results.append(self._search(q, models))
+            except Exception:  # noqa: BLE001 - 하위 검색어 실패는 원 질문 결과로 대신한다
+                continue
+        lists = [r[self.stage] for r in results]
+        if extra:
+            lists += [r[Stage.VECTOR][:extra] for r in results if Stage.VECTOR in r]
+        cap = int(self.rewrite.get("max_hits", 20))
+        merged: list[RetrievalHit] = []
+        seen: set[str] = set()
+        for i in range(max(len(x) for x in lists)):
+            for hits in lists:
+                if i < len(hits) and hits[i].chunk_id not in seen and len(merged) < cap:
+                    seen.add(hits[i].chunk_id)
+                    merged.append(hits[i].model_copy(update={"rank": len(merged) + 1}))
+        retrieval[self.stage] = merged
+        return retrieval
+
+    def _llm_rerank(
+        self, question: str, hits: list[RetrievalHit], chunks: list[Chunk], deadline: Deadline
+    ) -> tuple[list[Chunk], list[LLMCall], bool]:
+        """모델 필터를 거친 후보(chunks, 검색 순서)를 B 의 LLMReranker 로 재정렬한다.
+
+        (재정렬한 청크 최대 top_k_final 개, 모든 LLM 시도 기록, 성공 여부). 호출 실패·형식 오류·
+        시간 부족이면 RerankError 의 호출 기록을 남기고 원래 순서를 쓴다 (질문 단위 오류를 만들지 않음).
+        """
+        assert self.reranker is not None
+        by_hit = {h.chunk_id: h for h in hits}
+        candidates = [by_hit[c.chunk_id] for c in chunks]
+        try:
+            ranked, calls = self.reranker.rerank(question, candidates, chunks, deadline, self.llm)
+        except RerankError as e:
+            return chunks, e.calls, False
+        by_chunk = {c.chunk_id: c for c in chunks}
+        return [by_chunk[h.chunk_id] for h in ranked], calls, True
+
+    def answer(
+        self, question: str, deadline: Deadline, trace: dict[str, Any] | None = None
+    ) -> PipelineResult:
+        """trace 에 dict 를 넘기면 추가 LLM 단계의 후보·선택 과정을 chunk_id·순위로만 채운다 (실험 진단용).
+
+        스키마(PipelineResult)를 바꾸지 않고 run.py 가 별도 파일(trace.jsonl)로 남긴다. 서버는 넘기지 않는다.
+        """
         mentions = extract_models(question)
         models = [m.code for m in mentions if m.code]
         if mentions and not models:
@@ -134,11 +228,28 @@ class RagPipeline:
 
         if self.retriever is None:
             raise NotImplementedError("검색기 미연결 (역할 B)")
+        tr: dict[str, Any] = trace if trace is not None else {}
+        # 생성 전 LLM 단계(분해·리랭킹) 호출. 모든 반환에 남긴다 (usage 합산)
+        pre_calls: list[LLMCall] = []
+        queries = [question]
+        if self.rewrite and not deadline.expired():
+            queries, calls, dropped = llm_steps.decompose(
+                question,
+                self.llm,
+                deadline,
+                prompt=str(self.rewrite.get("prompt", "rewrite_v1")),
+                max_queries=int(self.rewrite.get("max_queries", 3)),
+            )
+            pre_calls += calls
+            tr["subqueries_dropped"] = dropped  # 원질문에 없는 모델·숫자를 넣어 버린 하위 검색어 수
+        rewritten = " | ".join(queries[1:]) or None
         try:
-            retrieval = self._search(question, models if self.model_filter else [])
+            retrieval = self._search_queries(queries, models if self.model_filter else [])
         except Exception as e:  # noqa: BLE001 - 검색 실패는 문항 단위 오류로 기록
             return PipelineResult(
                 status=Status.RETRIEVAL_ERROR,
+                llm_calls=pre_calls,
+                rewritten_query=rewritten,
                 detected_models=models,
                 error_stage="retrieve",
                 error_message=f"{type(e).__name__}: {e}"[:MAX_ERROR_CHARS],
@@ -148,6 +259,8 @@ class RagPipeline:
             return PipelineResult(
                 status=Status.TIMEOUT,
                 retrieval=retrieval,
+                llm_calls=pre_calls,
+                rewritten_query=rewritten,
                 detected_models=models,
                 error_stage="retrieve",
                 error_message="검색 후 남은 시간 없음",
@@ -158,11 +271,15 @@ class RagPipeline:
             return PipelineResult(
                 status=Status.RETRIEVAL_ERROR,
                 retrieval=retrieval,
+                llm_calls=pre_calls,
+                rewritten_query=rewritten,
                 detected_models=models,
                 error_stage="store_mismatch",
                 error_message=f"검색 결과 {len(hits)}개가 모두 청크 파일에 없음 (색인·청크 버전 확인)",
             )
 
+        # LLM 리랭킹이 켜져 있으면 후보를 candidates 개까지 모은 뒤 LLM 이 top_k_final 개를 고른다
+        limit = int(self.llm_rerank.get("candidates", 20)) if self.llm_rerank else self.top_k_final
         chunks: list[Chunk] = []
         seen: set[str] = set()
         for h in hits:
@@ -173,16 +290,42 @@ class RagPipeline:
                 continue  # 다른 모델 청크 -> 근거로 쓰지 않음 (model_filter 실험에서 끄면 그대로 둔다)
             seen.add(c.chunk_id)
             chunks.append(c)
-            if len(chunks) == self.top_k_final:
+            if len(chunks) == limit:
                 break
+        tr["candidates"] = [c.chunk_id for c in chunks]  # 모델 필터 뒤 후보 (합친 최종 hits 순서)
+        if self.reranker and len(chunks) > self.top_k_final and not deadline.expired():
+            chunks, calls, ok = self._llm_rerank(question, hits, chunks, deadline)
+            pre_calls += calls
+            tr["llm_rerank_ok"] = ok  # False 면 출력 형식 오류·실패·시간 부족으로 원래 순위를 썼다
+            # LLM 이 고른 근거를 최종 hits 맨 앞으로: 응답 retrieved_chunk_ids(최대 20)에 근거가 항상 들어가고,
+            # evidence 보강(api.evidence_fill)도 LLM 이 고른 순서를 따른다
+            picked = [c.chunk_id for c in chunks[: self.top_k_final]]
+            final = retrieval[self.stage]
+            by_id = {h.chunk_id: h for h in final}
+            rest = [h for h in final if h.chunk_id not in set(picked)]
+            order = [by_id[i] for i in picked if i in by_id] + rest
+            retrieval[self.stage] = [
+                h.model_copy(update={"rank": n}) for n, h in enumerate(order, 1)
+            ]
+        chunks = chunks[: self.top_k_final]
+        tr["context"] = [c.chunk_id for c in chunks]  # 생성에 넣은 근거 (순서 = 프롬프트 번호)
 
-        gen = generate_answer(question, chunks, models, deadline, self.llm, self.prompt_version)
+        gen = generate_answer(
+            question,
+            chunks,
+            models,
+            deadline,
+            self.llm,
+            self.prompt_version,
+            verify_prompt=self.verify_prompt,
+        )
         return PipelineResult(
             answer=gen.answer,
             status=gen.status,
             citations=gen.citations,
             retrieval=retrieval,
-            llm_calls=gen.llm_calls,
+            llm_calls=pre_calls + gen.llm_calls,
+            rewritten_query=rewritten,
             detected_models=models,
             error_stage=gen.error_stage,
             error_message=gen.error_message,
@@ -190,7 +333,7 @@ class RagPipeline:
 
 
 def answer_with_timeout(
-    pipeline: Pipeline, question: str, timeout_s: float
+    pipeline: Pipeline, question: str, timeout_s: float, trace: dict[str, Any] | None = None
 ) -> tuple[PipelineResult, float]:
     """질문 1개를 시간 한도 안에서 실행. (결과, 지연 ms) 반환. 예외를 밖으로 던지지 않는다.
 
@@ -200,7 +343,10 @@ def answer_with_timeout(
     t0 = time.perf_counter()
     deadline = Deadline(timeout_s)
     ex = ThreadPoolExecutor(max_workers=1)
-    fut = ex.submit(pipeline.answer, question, deadline)
+    if trace is not None and isinstance(pipeline, RagPipeline):
+        fut = ex.submit(pipeline.answer, question, deadline, trace)
+    else:
+        fut = ex.submit(pipeline.answer, question, deadline)
     try:
         result = fut.result(timeout=timeout_s)
     except FutureTimeout:
