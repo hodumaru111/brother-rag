@@ -65,6 +65,24 @@ def manifest_pages(path: str | Path) -> dict[str, int]:
     return {d["document_id"]: int(d["pages"]) for d in docs}
 
 
+def find_vector_index(retriever: Any) -> Any | None:
+    """검색기 안의 벡터 검색기(chunks·vectors·search 를 가진 객체)를 찾는다. 없으면 None.
+
+    B 의 검색기 구성(벡터 단독, Hybrid, Hybrid 를 감싼 규칙 재정렬)을 고치지 않고 doc_coverage 에서 쓴다.
+    """
+    seen: list[Any] = []
+    todo = [retriever]
+    while todo:
+        obj = todo.pop(0)
+        if obj is None or any(obj is s for s in seen):
+            continue
+        seen.append(obj)
+        if all(hasattr(obj, a) for a in ("chunks", "vectors", "search")):
+            return obj
+        todo += [getattr(obj, name, None) for name in ("vector", "hybrid", "base", "retriever")]
+    return None
+
+
 class RagPipeline:
     """질문 -> 모델 판정 -> 검색(B) -> 본문 조회(ChunkStore) -> 근거 기반 생성(C).
 
@@ -108,7 +126,8 @@ class RagPipeline:
         pages = manifest_pages(cfg["data"]["manifest"])
         self.store.check_documents({d: n for d, n in pages.items() if d in answerable})
         self.llm = llm if llm is not None else LLMClient(cfg)
-        self.retriever = retriever  # 역할 B 구현 전에는 None -> answer 에서 retrieval_error
+        # 역할 B 구현 전에는 None -> answer 에서 retrieval_error. build_pipeline 은 생성 뒤에 연결한다
+        self._retriever = retriever
 
         # 추가 LLM 단계 (optimization.*, 기본 꺼짐). 프롬프트 파일이 없으면 시작할 때 실패한다
         opt = cfg.get("optimization") or {}
@@ -127,6 +146,19 @@ class RagPipeline:
             if self.llm_rerank
             else None
         )
+        # 문서별 후보 보장 (optimization.doc_coverage): 질문 모델에 맞는 문서마다 벡터 상위 per_doc 개를
+        # LLM 리랭킹 후보에 넣는다. 빠른 설정 가이드처럼 쪽수가 적은 문서가 큰 설명서에 밀려 후보에서
+        # 빠지지 않게 하려는 것이다. 질문 의도·문구로 분기하지 않고 모든 질문·문서에 같은 규칙을 쓴다.
+        dc = opt.get("doc_coverage") or {}
+        self.doc_coverage = int(dc.get("per_doc", 2)) if dc.get("enabled") else 0
+        self.coverage_index = None
+        if dc.get("enabled"):
+            if self.doc_coverage < 1:
+                raise ValueError("optimization.doc_coverage.per_doc 는 1 이상이어야 합니다")
+            if self.reranker is None:
+                raise ValueError(
+                    "optimization.doc_coverage 는 llm_rerank 가 켜져 있을 때만 쓸 수 있습니다"
+                )
         vf = opt.get("verify") or {}
         self.verify_prompt = str(vf.get("prompt", "verify_v1")) if vf.get("enabled") else None
         for step, name in (
@@ -135,6 +167,24 @@ class RagPipeline:
         ):
             if step:
                 load_template(str(step.get("prompt", name)))
+        if retriever is not None:
+            self.retriever = (
+                retriever  # doc_coverage 면 여기서 벡터 검색기를 찾는다 (없으면 시작 실패)
+            )
+
+    @property
+    def retriever(self) -> Retriever | None:
+        return self._retriever
+
+    @retriever.setter
+    def retriever(self, retriever: Retriever | None) -> None:
+        """검색기를 연결한다. doc_coverage 가 켜져 있으면 그 안의 벡터 검색기를 찾고, 없으면 시작 실패."""
+        self._retriever = retriever
+        if self.doc_coverage and retriever is not None:
+            index = find_vector_index(retriever)
+            if index is None:
+                raise ValueError("optimization.doc_coverage 에 쓸 벡터 검색기를 찾지 못했습니다")
+            self.coverage_index = index
 
     def _search(self, question: str, models: list[str]) -> dict[Stage, list[RetrievalHit]]:
         """검색 1회 -> {단계: hits}. 요청마다 새 결과를 돌려받는다 (검색기 인스턴스 상태를 읽지 않음).
@@ -191,6 +241,29 @@ class RagPipeline:
                     merged.append(hits[i].model_copy(update={"rank": len(merged) + 1}))
         retrieval[self.stage] = merged
         return retrieval
+
+    def _coverage_hits(
+        self, question: str, models: list[str], present: set[str]
+    ) -> list[RetrievalHit]:
+        """문서마다 벡터 상위 per_doc 개 중 아직 후보에 없는 hits (검색 순위순).
+
+        청크 파일에 있는 응답 가능 문서의 청크만 쓴다. 질문 모델 필터는 벡터 검색기와 같은 규칙.
+        """
+        index = self.coverage_index
+        assert index is not None
+        ranked = index.search(question, models, len(index.chunks))
+        taken: dict[str, int] = {}
+        out: list[RetrievalHit] = []
+        for h in ranked:
+            if h.chunk_id not in self.store:
+                continue
+            n = taken.get(h.document_id, 0)
+            if n >= self.doc_coverage:
+                continue
+            taken[h.document_id] = n + 1
+            if h.chunk_id not in present:
+                out.append(h)
+        return out
 
     def _llm_rerank(
         self, question: str, hits: list[RetrievalHit], chunks: list[Chunk], deadline: Deadline
@@ -292,6 +365,30 @@ class RagPipeline:
             chunks.append(c)
             if len(chunks) == limit:
                 break
+        if self.coverage_index is not None and not deadline.expired():
+            try:
+                extra = self._coverage_hits(
+                    question, models if self.model_filter else [], {c.chunk_id for c in chunks}
+                )
+            except Exception:  # noqa: BLE001 - 보강 검색 실패는 보강 없이 진행 (질문 단위 오류로 만들지 않음)
+                extra = []
+            extra = extra[:limit]
+            # 보강 후보는 LLM 리랭킹이 골라야만 생성에 들어간다. 후보가 top_k_final 이하라 리랭킹을 건너뛰면
+            # 검증 없이 근거로 들어가므로 보강하지 않는다
+            if len(chunks[: max(limit - len(extra), 0)]) + len(extra) <= self.top_k_final:
+                extra = []
+            if extra:
+                # 후보 상한(candidates)은 지키고, 검색 순위가 가장 낮은 후보 자리에 넣는다
+                chunks = chunks[: max(limit - len(extra), 0)] + [
+                    self.store.get(h.chunk_id) for h in extra
+                ]
+                # 최종 단계 hits 에도 덧붙인다: 리랭커가 hit 을 찾고, 인용이 '검색된 근거' 검증을 통과하게
+                final = retrieval[self.stage]
+                retrieval[self.stage] = final + [
+                    h.model_copy(update={"rank": len(final) + n}) for n, h in enumerate(extra, 1)
+                ]
+                hits = retrieval[self.stage]
+            tr["coverage_added"] = [h.chunk_id for h in extra]
         tr["candidates"] = [c.chunk_id for c in chunks]  # 모델 필터 뒤 후보 (합친 최종 hits 순서)
         if self.reranker and len(chunks) > self.top_k_final and not deadline.expired():
             chunks, calls, ok = self._llm_rerank(question, hits, chunks, deadline)

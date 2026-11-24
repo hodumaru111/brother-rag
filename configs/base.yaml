@@ -62,6 +62,9 @@ optimization:
     candidates: 20
     max_chars: 1500        # 후보 하나당 LLM 에 보내는 발췌 글자 수 (select_snippet: 앞부분 + 질문 관련 구간)
     min_remaining_s: 15    # 남은 시간이 이 이하면 리랭킹을 건너뜀 (생성·검증 시간 확보)
+  doc_coverage:            # 질문 모델에 맞는 문서마다 벡터 상위 per_doc 개를 LLM 리랭킹 후보에 보장 (C, llm_rerank 필요)
+    enabled: false         # 쪽수가 적은 문서(빠른 설정 가이드)가 큰 설명서에 밀려 후보에서 빠지지 않게. 질문 의도로 분기하지 않음
+    per_doc: 2
   verify:                  # 초안을 근거와 대조해 고친 최종 답으로 바꿈 (C, 실패 시 초안)
     enabled: false
     prompt: verify_v1

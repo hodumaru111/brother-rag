@@ -1,0 +1,7 @@
+extends: B_hybrid_minmax_rerank_v5_k8_llm_cov.yaml
+# 문서별 후보 보장 + 프롬프트 v6·verify_v3: 같은 절차가 빠른 설정 가이드와 설명서에 함께 있으면 둘 다 인용 (자체 평가 #84)
+generation:
+  prompt_version: v6
+optimization:
+  verify:
+    prompt: verify_v3
