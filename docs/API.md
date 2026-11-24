@@ -39,7 +39,7 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
   ],
   "abstained": false,
   "retrieved_chunk_ids": ["MAN-LASER-CVL2508#p622#01", "MAN-LASER-CVL2508#p621#03"],
-  "usage": {"model": "gpt-6-luna", "input_tokens": 1234, "output_tokens": 256, "total_tokens": 1490, "embedding_model": "text-embedding-3-small"}
+  "usage": {"model": "gpt-6-luna", "input_tokens": 1234, "output_tokens": 256, "total_tokens": 1490, "embedding_model": "text-embedding-3-small", "cache_hit": false}
 }
 ```
 
@@ -52,7 +52,7 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 | `evidence[].title/section/url` | 문자열 또는 null, 선택 | 참고용, 채점 미사용 |
 | `abstained` | bool, 기본 false | 근거 부족으로 거부하면 true |
 | `retrieved_chunk_ids` | 문자열 배열, 최대 20 | 검색 상위 결과 순서(1위 먼저). 진단용(Hit@5)이며 순위에 영향 없음 |
-| `usage` | 객체 (**v2**, 11/23 경고·**11/24 09:00 Preflight 필수**) | `model`(생성, 공식 `gpt-6-luna`)·`input_tokens`·`output_tokens`·`total_tokens`(정수 ≥0, 합계 일치)·`embedding_model`(공식 `text-embedding-3-small`). 토큰은 **실제 API 반환값**만 |
+| `usage` | 객체 (**v2**, 11/23 경고·**11/24 09:00 Preflight 필수**) | `model`(생성, 공식 `gpt-6-luna`)·`input_tokens`·`output_tokens`·`total_tokens`(정수 ≥0, 합계 일치)·`embedding_model`(공식 `text-embedding-3-small`)·`cache_hit`(bool, **Day-2 필수**). 토큰은 **실제 API 반환값**만. `cache_hit` 은 생성형 호출 없이 캐시로 답한 경우에만 true (LLM 을 부르지 않은 거부·오류는 false) |
 
 - 응답 시간·비용·status 는 보내지 않아도 된다 (Runner가 측정). 추가 필드는 무시될 뿐 오류가 아니다. 토큰은 v2 부터 `usage` 로 보낸다.
 - 거부 예: `{"answer": "제공된 설명서에서 해당 정보를 찾을 수 없습니다.", "evidence": [], "abstained": true}`. **답할 수 있는 질문에서 거부하면 오답**이다.
@@ -71,10 +71,13 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 |---|---|
 | `inkjet_ko` | `MAN-INKJET-CVT830` |
 | `laser_ko` | `MAN-LASER-CVL2508` |
+| `qsg_inkjet_ko` | `QSG-INKJET-CVT830` |
+| `qsg_laser_ko` | `QSG-LASER-CVL2480` |
 
 - 대응표는 코드에 하드코딩하지 않고 `configs/` 에 둔다 (AGENTS.md 설정 규칙).
 - 대응이 없는 문서는 근거에서 뺀다.
 - 대응 근거: 공지 "초기 공개 데이터"(데이터셋 BROTHER10-PUBLIC-v1)의 SHA-256·쪽수가 manifest 와 같다 (잉크젯 `8887de50…` 466쪽, 레이저 `b53fe978…` 633쪽).
+- Day-2 공지(BROTHER10-PUBLIC-v2)로 빠른 설정 가이드 2종이 추가됐다. 응답 ID는 파일명에서 `.pdf` 를 뺀 값이고 `pdf_page` 는 PDF 1부터 (잉크젯 QSG `9c48b9b7…` 7쪽, 레이저 QSG `46ae3f93…` 2쪽). 레이저 QSG 는 범위 밖 모델(HL-L2480DW 등)도 함께 다루므로, 기존 설명서처럼 대상 5개 모델만 태깅한다.
 
 ### 필드 대응
 | 응답 | 출처 |
@@ -160,6 +163,7 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 | 11/23(월) 09:00 | 공식 모델 필수. Preflight 가 **보고된** 모델을 확인해 다르면 **FAIL** |
 | 11/23(월) 하루 | `usage` / `usage.embedding_model` 미반환은 **경고만**, 공식 제출 가능 |
 | 11/24(화) 09:00 | `usage`(model·input/output/total tokens)와 `usage.embedding_model` **필수**. 없거나 형식 오류면 Preflight **FAIL** |
+| Day-2 (공지 BROTHER10-PUBLIC-v2) | `usage.cache_hit`(bool) **필수**, QSG 2종 문서 ID(`QSG-INKJET-CVT830`·`QSG-LASER-CVL2480`) 인용 허용 |
 
 - **Preflight 다시 실행**: 11/23 09:00 이전 PASS 는 11/23 09:00 에, 11/24 09:00 이전 PASS 는 11/24 09:00 에 다시 받아야 한다.
 
@@ -195,7 +199,7 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 - [ ] `GET /health` → 200, `{"status": "ok"}` (10초 이내)
 - [ ] `POST /agent/invoke` 에 위 요청을 보내면 `answer`·`evidence` 형식으로 응답
 - [ ] 생성 `gpt-6-luna`, Embedding `text-embedding-3-small` 만 사용 (11/23 09:00~)
-- [ ] 응답에 `usage`(model·input/output/total tokens·embedding_model) 포함, 실측 토큰 (11/24 09:00~ 필수)
+- [ ] 응답에 `usage`(model·input/output/total tokens·embedding_model·cache_hit) 포함, 실측 토큰 (11/24 09:00~ 필수, cache_hit 은 Day-2 필수)
 - [ ] 11/23 09:00, 11/24 09:00 이후 Preflight 를 다시 받아 PASS
 - [ ] 근거 없는 질문에서 `evidence: []`, `abstained: true` 로 오류 없이 응답
 - [ ] 공개 DEV 10문항이 모두 60초 안에 응답
@@ -217,11 +221,11 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 - 검색·생성 오류와 타임아웃 → 200 + 거부 형식, 60초 안에 응답
 - 요청에 추가 필드가 있거나 비정상 본문이어도 200 + 형식 유지
 - 응답이 64KB 이하, `answer` 비어 있지 않음, `evidence` 최대 5개, `retrieved_chunk_ids` 최대 20개
-- 응답 문서 ID 가 두 허용값 중 하나이고 `pdf_page` 가 정수 또는 null
+- 응답 문서 ID 가 네 허용값(설명서 2종 + Day-2 QSG 2종) 중 하나이고 `pdf_page` 가 정수 또는 null
 - **ID·페이지 변환 검증** (A가 만든 실제 청크로):
   - 내부 `chunk_id` → 응답용 청크 ID → 내부 `chunk_id` 왕복 변환이 같은 값으로 돌아옴
-  - `evidence[].document_id` 가 manifest `document_id` 의 대응값(`inkjet_ko`→`MAN-INKJET-CVT830`, `laser_ko`→`MAN-LASER-CVL2508`)과 일치
-  - `pdf_page` 가 청크 `page_start`(PDF 기준 1부터)와 같고 문서 쪽수(466 / 633) 범위 안. 인쇄 쪽번호로 바뀌지 않음
+  - `evidence[].document_id` 가 manifest `document_id` 의 대응값(`inkjet_ko`→`MAN-INKJET-CVT830`, `laser_ko`→`MAN-LASER-CVL2508`, `qsg_inkjet_ko`→`QSG-INKJET-CVT830`, `qsg_laser_ko`→`QSG-LASER-CVL2480`)과 일치
+  - `pdf_page` 가 청크 `page_start`(PDF 기준 1부터)와 같고 문서 쪽수(466 / 633 / 7 / 2) 범위 안. 인쇄 쪽번호로 바뀌지 않음
   - 공개 DEV 문항의 정답 근거(문서+페이지)가 `evidence` 에 그대로 나오는지 확인
 - `evidence` 의 청크가 모두 `retrieved_chunk_ids` 안에 있음
 - 내부 오류·타임아웃 문항의 `RunRecord.status` 가 `insufficient_evidence` 로 바뀌지 않음

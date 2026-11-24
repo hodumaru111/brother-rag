@@ -17,7 +17,12 @@ from brag.config import load_config
 from brag.runtime import Deadline
 from brag.schemas import Chunk, LLMCall, PipelineResult, RetrievalHit, Stage, Status
 
-ALLOWED_DOC_IDS = {"MAN-INKJET-CVT830", "MAN-LASER-CVL2508"}
+ALLOWED_DOC_IDS = {  # 공지 BROTHER10-PUBLIC-v2 (Day-2 QSG 2종 추가)
+    "MAN-INKJET-CVT830",
+    "MAN-LASER-CVL2508",
+    "QSG-INKJET-CVT830",
+    "QSG-LASER-CVL2480",
+}
 OFFICIAL_LLM, OFFICIAL_EMBEDDING = "gpt-6-luna", "text-embedding-3-small"  # 운영 공지 11/22
 Q = "MFC-L2805DW의 피크 소비 전력은 얼마입니까?"
 
@@ -140,8 +145,16 @@ def _check_format(r) -> dict:
     assert len(body["retrieved_chunk_ids"]) <= MAX_RETRIEVED_CHUNK_IDS
     # v2 usage (11/24 09:00 부터 Preflight 필수): 모든 응답에 있고 형식이 맞아야 한다
     u = body["usage"]
-    assert set(u) == {"model", "input_tokens", "output_tokens", "total_tokens", "embedding_model"}
+    assert set(u) == {
+        "model",
+        "input_tokens",
+        "output_tokens",
+        "total_tokens",
+        "embedding_model",
+        "cache_hit",  # Day-2 필수 (boolean)
+    }
     assert (u["model"], u["embedding_model"]) == (OFFICIAL_LLM, OFFICIAL_EMBEDDING)
+    assert isinstance(u["cache_hit"], bool)
     for k in ("input_tokens", "output_tokens", "total_tokens"):
         assert isinstance(u[k], int) and u[k] >= 0
     assert u["total_tokens"] == u["input_tokens"] + u["output_tokens"]
@@ -446,6 +459,14 @@ def test_chunk_id_round_trip():
         assert rid is not None and rid.split("#")[0] in ALLOWED_DOC_IDS
         assert to_internal_chunk_id(rid, doc_map) == internal
     assert to_response_chunk_id("laser_ko:p0622:0001", doc_map) == "MAN-LASER-CVL2508#p622#01"
+    # Day-2 QSG: 응답 ID 는 파일명에서 .pdf 를 뺀 값, 페이지는 PDF 1부터
+    assert set(doc_map.values()) == ALLOWED_DOC_IDS
+    for internal, rid in [
+        ("qsg_inkjet_ko:p0004:0001", "QSG-INKJET-CVT830#p4#01"),
+        ("qsg_laser_ko:p0002:0001", "QSG-LASER-CVL2480#p2#01"),
+    ]:
+        assert to_response_chunk_id(internal, doc_map) == rid
+        assert to_internal_chunk_id(rid, doc_map) == internal
     assert to_response_chunk_id("unknown:p0001:0001", doc_map) is None
 
 
@@ -469,6 +490,7 @@ def test_usage_sums_measured_tokens_including_retry():
         "output_tokens": 255,
         "total_tokens": 1485,
         "embedding_model": OFFICIAL_EMBEDDING,
+        "cache_hit": False,
     }
 
 
@@ -482,6 +504,21 @@ def test_usage_excludes_estimated_and_cached_tokens():
     ]
     body = _check_format(_client(FixedPipeline(res)).post("/agent/invoke", json={"question": Q}))
     assert (body["usage"]["input_tokens"], body["usage"]["output_tokens"]) == (10, 2)
+    assert body["usage"]["cache_hit"] is False  # 실제 호출이 섞였으면 캐시 답변이 아니다
+
+
+def test_cache_hit_only_when_every_call_was_cached():
+    res = _answered()
+    res.llm_calls = [_call(0, 0, cached=True)]
+    body = _check_format(_client(FixedPipeline(res)).post("/agent/invoke", json={"question": Q}))
+    assert body["usage"]["cache_hit"] is True
+    assert body["usage"]["total_tokens"] == 0
+    # LLM 을 부르지 않은 거부는 캐시 답변이 아니다
+    refusal = PipelineResult(status=Status.INSUFFICIENT_EVIDENCE, error_stage="out_of_scope")
+    body = _check_format(
+        _client(FixedPipeline(refusal)).post("/agent/invoke", json={"question": Q})
+    )
+    assert body["usage"]["cache_hit"] is False
 
 
 @pytest.mark.parametrize("payload", [b"not json", b"{}"])

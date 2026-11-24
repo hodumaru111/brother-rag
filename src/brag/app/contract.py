@@ -44,6 +44,8 @@ class Usage(BaseModel):
     output_tokens: int = Field(ge=0)
     total_tokens: int = Field(ge=0)
     embedding_model: str = Field(min_length=1)
+    # Day-2 필수: 실제 생성형 호출 없이 캐시로 답한 경우에만 true (LLM 미호출 거부는 false)
+    cache_hit: bool = False
 
 
 class InvokeResponse(BaseModel):
