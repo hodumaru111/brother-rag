@@ -8,13 +8,14 @@ import hashlib
 import json
 import re
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 import yaml
 
 pymupdf = pytest.importorskip("pymupdf")
 
-from brag.ingest import pipeline  # noqa: E402
+from brag.ingest import glyphs, pipeline  # noqa: E402
 from brag.schemas import Chunk  # noqa: E402
 
 
@@ -100,6 +101,32 @@ def test_missing_pdf_stops(tmp_path):
 def test_clean_text_removes_control_chars_only():
     assert pipeline.clean_text("a\x02b\x14\nc\td\x00 \n") == "ab\nc\td"
     assert pipeline.clean_text("• 한글 ABC 123") == "• 한글 ABC 123"
+
+
+@pytest.mark.parametrize(
+    ("embedded_font", "original", "expected"),
+    [
+        (b"audited", "a a b c d ab\n", "a ▲ ▼ ▶ ◀ ab\n"),
+        (b"unknown", "a a b c d ab\n", "a a b c d ab\n"),
+        (b"audited", "different text order\n", "different text order\n"),
+    ],
+)
+def test_page_extraction_recovers_audited_button_glyphs_only(
+    monkeypatch, embedded_font, original, expected
+):
+    monkeypatch.setattr(glyphs, "_FONT_SHA256", hashlib.sha256(b"audited").hexdigest())
+    page = Mock()
+    page.get_fonts.return_value = [(12, "ttf", "TrueType", "AAAAAA+BSymbolFont")]
+    page.parent.extract_font.return_value = ("BSymbolFont", "ttf", "TrueType", embedded_font)
+    spans = [
+        {"font": "BodyFont", "text": "a "},
+        *[{"font": "BSymbolFont", "text": char} for char in ("a ", "b ", "c ", "d ", "ab")],
+    ]
+    page.get_text.side_effect = lambda mode, **_: (
+        original if mode == "text" else {"blocks": [{"lines": [{"spans": spans}]}]}
+    )
+
+    assert glyphs.extract_page_text(page) == expected
 
 
 def test_main_writes_lf_jsonl_that_validates_and_is_deterministic(tmp_path):
