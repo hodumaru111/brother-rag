@@ -213,6 +213,8 @@ def build_usage(calls: list[LLMCall], models: tuple[str, str]) -> Usage:
         output_tokens=tout,
         total_tokens=tin + tout,
         embedding_model=models[1],
+        # 호출 기록이 있고 전부 캐시 적중일 때만 true. 호출이 없던 거부·오류는 캐시 답변이 아니다
+        cache_hit=bool(calls) and all(c.cached for c in calls),
     )
 
 
