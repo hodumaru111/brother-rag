@@ -133,9 +133,9 @@ class QueryRetriever:
         return self.by_query.get(query, [])
 
 
-def _ranked(*chunks) -> str:
-    """B 의 LLMReranker 출력 형식: 최종 컨텍스트에 넣을 ID만 담은 JSON."""
-    return json.dumps({"chunk_ids": [c.chunk_id for c in chunks]})
+def _ranked(*numbers: int) -> str:
+    """B 의 LLMReranker 출력 형식: 고른 후보 번호(검색 후보 순서, 1부터)만 담은 JSON."""
+    return json.dumps({"ids": list(numbers)})
 
 
 def _llm_cfg(**opt):
@@ -171,23 +171,23 @@ def test_llm_rerank_picks_context_and_records_call():
     )
     cfg["top_k_final"] = 1
     retr = QueryRetriever({Q: [_hit(C1, 1), _hit(C2, 2), _hit(C3, 3)]})
-    pipe, _, backend = _pipe((_ranked(C2), "전원 [1]."), cfg=cfg, retriever=retr)
+    pipe, _, backend = _pipe((_ranked(2), "전원 [1]."), cfg=cfg, retriever=retr)  # 2번 = C2
     res = pipe.answer(Q, Deadline(5))
     assert res.citations == [C2.chunk_id]  # LLM 1위 C2 만 생성에 들어감
     assert "[1] 전원" in backend.calls[1]
     assert [c.purpose for c in res.llm_calls] == ["rerank", "generate"]
-    assert (
-        C3.chunk_id in backend.calls[0]
-    )  # B 의 LLMReranker 프롬프트: 후보 chunk_id 를 JSON 으로 보냄
+    # B 의 LLMReranker 프롬프트: 후보를 번호(no)로 JSON 에 담아 보냄 (chunk_id 는 보내지 않음)
+    assert '"no": 3' in backend.calls[0] and C3.chunk_id not in backend.calls[0]
 
 
 @pytest.mark.parametrize(
     "reply",
     [
         "2",  # JSON 아님
-        json.dumps({"chunk_ids": [C2.chunk_id, C1.chunk_id]}),  # 선택 개수 초과
-        json.dumps({"chunk_ids": [C2.chunk_id, C2.chunk_id, C1.chunk_id]}),  # 중복
-        json.dumps({"chunk_ids": [C2.chunk_id, C1.chunk_id, "laser_ko:p0001:0001"]}),  # 없는 ID
+        _ranked(2, 1),  # 선택 개수 초과 (top_k_final 1)
+        _ranked(2, 2),  # 중복
+        _ranked(9),  # 없는 번호
+        json.dumps({"chunk_ids": [C2.chunk_id]}),  # 예전 형식
     ],
 )
 def test_llm_rerank_invalid_output_keeps_order_and_calls(reply):
@@ -328,7 +328,7 @@ def test_llm_pick_moves_to_front_of_final_hits():
     )
     cfg["top_k_final"] = 1
     retr = VectorStageRetriever({Q: ([_hit(C1, 1), _hit(C2, 2), _hit(C3, 3)], [])})
-    pipe, _, _ = _pipe((_ranked(C3), "용지 걸림 [1]."), cfg=cfg, retriever=retr)
+    pipe, _, _ = _pipe((_ranked(3), "용지 걸림 [1]."), cfg=cfg, retriever=retr)  # 3번 = C3
     res = pipe.answer(Q, Deadline(5))
     assert [h.chunk_id for h in res.retrieval[Stage.RERANK]] == [
         C3.chunk_id,
@@ -346,7 +346,9 @@ def test_trace_records_candidates_selection_and_context():
     cfg["top_k_final"] = 1
     retr = VectorStageRetriever({Q: ([_hit(C1, 1), _hit(C2, 2)], []), "용지": ([_hit(C3, 1)], [])})
     pipe, _, _ = _pipe(
-        ("용지\nHL-L2464DW 용지", _ranked(C2), "용지 걸림 [1]."), cfg=cfg, retriever=retr
+        ("용지\nHL-L2464DW 용지", _ranked(3), "용지 걸림 [1]."),
+        cfg=cfg,
+        retriever=retr,  # 후보 C1, C3, C2 중 3번 = C2
     )
     trace: dict = {}
     pipe.answer(Q, Deadline(5), trace)
@@ -364,7 +366,7 @@ def test_expired_deadline_skips_steps_and_is_timeout():
     cfg = _stage_cfg(llm_rerank=lr)
     cfg["top_k_final"] = 1
     retr = VectorStageRetriever({Q: ([_hit(C1, 1), _hit(C2, 2)], [])})
-    pipe, _, backend = _pipe((_ranked(C1, C2), "답 [1]."), cfg=cfg, retriever=retr)
+    pipe, _, backend = _pipe((_ranked(1, 2), "답 [1]."), cfg=cfg, retriever=retr)
     res = pipe.answer(Q, Deadline(0))
     assert res.status == Status.TIMEOUT and backend.calls == []
 
