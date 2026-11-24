@@ -75,6 +75,7 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 | `qsg_laser_ko` | `QSG-LASER-CVL2480` |
 
 - 대응표는 코드에 하드코딩하지 않고 `configs/` 에 둔다 (AGENTS.md 설정 규칙).
+- 새 공식 PDF는 `make add-doc`이 대응표 한 줄을 추가한다 (docs/DEPLOY.md §4-4). 이 표도 같은 PR에서 갱신한다. 테스트는 설정에서 허용 ID를 읽는다.
 - 대응이 없는 문서는 근거에서 뺀다.
 - 대응 근거: 공지 "초기 공개 데이터"(데이터셋 BROTHER10-PUBLIC-v1)의 SHA-256·쪽수가 manifest 와 같다 (잉크젯 `8887de50…` 466쪽, 레이저 `b53fe978…` 633쪽).
 - Day-2 공지(BROTHER10-PUBLIC-v2)로 빠른 설정 가이드 2종이 추가됐다. 응답 ID는 파일명에서 `.pdf` 를 뺀 값이고 `pdf_page` 는 PDF 1부터 (잉크젯 QSG `9c48b9b7…` 7쪽, 레이저 QSG `46ae3f93…` 2쪽). 레이저 QSG 는 범위 밖 모델(HL-L2480DW 등)도 함께 다루므로, 기존 설명서처럼 대상 5개 모델만 태깅한다.
