@@ -1,0 +1,9 @@
+extends: B_hybrid_minmax_rerank_v4_k8_llm.yaml
+# 현재 운영 구성(v4_k8_llm)에서 프롬프트만 바꾼 실험: 생성 v5 + 검증 verify_v2
+# 사양·기능의 적용 모델 목록에 질문 모델이 없으면 "확인되지 않음" 대신 "해당 기능 없음"으로 답하고,
+# 두 모델 비교 질문은 같은지 다른지를 분명히 판정한다 (자체 평가 #79 약점 1)
+generation:
+  prompt_version: v5
+optimization:
+  verify:
+    prompt: verify_v2

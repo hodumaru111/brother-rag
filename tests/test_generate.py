@@ -10,6 +10,7 @@ from brag.config import load_config
 from brag.generate.generator import (
     INSUFFICIENT_TOKEN,
     generate_answer,
+    is_not_found_only,
     parse_citations,
     strip_citation_marks,
 )
@@ -215,7 +216,7 @@ def test_real_provider_requires_price(monkeypatch):
 
 
 # ───────────── 프롬프트 ─────────────
-@pytest.mark.parametrize("version", ["v1", "v2", "v4"])
+@pytest.mark.parametrize("version", ["v1", "v2", "v4", "v5"])
 def test_prompt_filled(version):
     p = build_prompt(version, Q, ["MFC-L2805DW"], CHUNKS)
     assert "<!--" not in p and "{" not in p
@@ -246,6 +247,46 @@ def test_prompt_v4_keeps_v2_rules_and_adds_three():
     assert "3. 모든 주장 끝에 [근거 번호]를 붙인다. 답변에 직접 사용한 근거만 인용한다." in v4
     assert "수치와 단위가 있으면 그대로 옮긴다" in v4
     assert "묻지 않은 부가 설명을 덧붙이지 않는다" in v4
+
+
+def test_prompt_v5_keeps_v4_rules_and_adds_model_list_rules():
+    """v5 = v4 규칙 1~7 그대로 + 적용 모델 목록에 없으면 '해당 없음'(8), 비교 판정(9). 자체 평가 #79."""
+    v4 = load_template("v4")
+    v5 = load_template("v5")
+    v4_rules = [ln for ln in v4.splitlines() if ln[:2] in {f"{i}." for i in range(1, 8)}]
+    assert len(v4_rules) == 7 and all(r in v5 for r in v4_rules)
+    assert "8. " in v5 and "해당 기능(항목)이 없습니다" in v5
+    assert "적용 모델 목록 자체가 근거에 없으면 이 규칙을 쓰지 않는다" in v5  # 언급 없음 ≠ 미지원
+    assert "모델에 따라 다릅니다" in v5  # 공통 목록은 특정 모델의 지원 근거가 아님 (단정 오답 방지)
+    assert "9. 두 모델을 비교" in v5
+    # '해당 기능이 없습니다' 는 정상 거부(못 찾음) 판정에 걸리지 않는 답변이어야 한다
+    assert not is_not_found_only("이 모델에는 해당 기능(항목)이 없습니다.")
+
+
+def test_verify_v2_keeps_v1_rules_and_matches_v5():
+    v1 = load_template("verify_v1")
+    v2 = load_template("verify_v2")
+    v1_rules = [ln for ln in v1.splitlines() if ln[:2] in {f"{i}." for i in range(1, 7)}]
+    assert len(v1_rules) == 6 and all(r in v2 for r in v1_rules)
+    assert "해당 기능(항목)이 없습니다" in v2 and "8. 두 모델 비교" in v2
+    # llm_steps.verify 가 넘기는 인자로 채워져야 한다 (중괄호 실수는 첫 검증 호출에서야 터진다)
+    filled = v2.format(question="Q", models="M", context="C", draft="D")
+    assert "{" not in filled and filled.rstrip().endswith("D")
+
+
+def test_v5_experiment_config_changes_only_prompts():
+    cfg = load_config("configs/experiments/B_hybrid_minmax_rerank_v5_k8_llm.yaml")
+    base = load_config("configs/experiments/B_hybrid_minmax_rerank_v4_k8_llm.yaml")
+    assert cfg["generation"]["prompt_version"] == "v5"
+    assert cfg["optimization"]["verify"] == {
+        **base["optimization"]["verify"],
+        "prompt": "verify_v2",
+    }
+    assert cfg["optimization"]["verify"]["enabled"] is True
+    assert cfg["retrieval"] == base["retrieval"]  # 한 번에 한 변수: 프롬프트만
+    assert {k: v for k, v in cfg["generation"].items() if k != "prompt_version"} == {
+        k: v for k, v in base["generation"].items() if k != "prompt_version"
+    }
 
 
 def test_v4_experiment_config():
