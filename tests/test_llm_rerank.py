@@ -64,6 +64,20 @@ def test_parse_reorders_only_existing_candidates() -> None:
     assert parse_ranked_ids(response, ["a", "b"]) == ["b", "a"]
 
 
+def test_parse_accepts_exact_shortlist_from_existing_candidates() -> None:
+    response = json.dumps({"chunk_ids": ["c", "a"]})
+    assert parse_ranked_ids(response, ["a", "b", "c"], expected_count=2) == ["c", "a"]
+
+
+@pytest.mark.parametrize(
+    "ids",
+    [["a"], ["a", "b", "c"], ["a", "a"], ["a", "new"]],
+)
+def test_parse_rejects_wrong_shortlist_count_or_identity(ids: list[str]) -> None:
+    with pytest.raises(ValueError):
+        parse_ranked_ids(json.dumps({"chunk_ids": ids}), ["a", "b", "c"], expected_count=2)
+
+
 @pytest.mark.parametrize(
     "response",
     [
@@ -99,6 +113,21 @@ def test_rerank_records_call_and_reorders_existing_hits() -> None:
     assert calls[0].input_tokens > 0
     prompt = backend.calls[0]
     assert first.chunk_id in prompt and second.chunk_id in prompt
+
+
+def test_rerank_requests_only_top_n_ids() -> None:
+    first, first_hit = _candidate(1)
+    second, second_hit = _candidate(2)
+    third, third_hit = _candidate(3)
+    llm, _ = _client([json.dumps({"chunk_ids": [third.chunk_id]})])
+    reranker = LLMReranker(candidate_k=3, top_n=1, snippet_chars=100, min_remaining_s=0)
+
+    hits, calls = reranker.rerank(
+        "paper jam", [first_hit, second_hit, third_hit], [first, second, third], Deadline(10), llm
+    )
+
+    assert [h.chunk_id for h in hits] == [third.chunk_id]
+    assert len(calls) == 1 and calls[0].purpose == "rerank"
 
 
 def test_snippet_keeps_late_relevant_value_and_page_header() -> None:

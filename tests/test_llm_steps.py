@@ -134,7 +134,7 @@ class QueryRetriever:
 
 
 def _ranked(*chunks) -> str:
-    """B 의 LLMReranker 출력 형식: 후보 chunk_id 전체를 새 순서로 담은 JSON."""
+    """B 의 LLMReranker 출력 형식: 최종 컨텍스트에 넣을 ID만 담은 JSON."""
     return json.dumps({"chunk_ids": [c.chunk_id for c in chunks]})
 
 
@@ -171,7 +171,7 @@ def test_llm_rerank_picks_context_and_records_call():
     )
     cfg["top_k_final"] = 1
     retr = QueryRetriever({Q: [_hit(C1, 1), _hit(C2, 2), _hit(C3, 3)]})
-    pipe, _, backend = _pipe((_ranked(C2, C1, C3), "전원 [1]."), cfg=cfg, retriever=retr)
+    pipe, _, backend = _pipe((_ranked(C2), "전원 [1]."), cfg=cfg, retriever=retr)
     res = pipe.answer(Q, Deadline(5))
     assert res.citations == [C2.chunk_id]  # LLM 1위 C2 만 생성에 들어감
     assert "[1] 전원" in backend.calls[1]
@@ -185,7 +185,7 @@ def test_llm_rerank_picks_context_and_records_call():
     "reply",
     [
         "2",  # JSON 아님
-        json.dumps({"chunk_ids": [C2.chunk_id]}),  # 후보 일부만
+        json.dumps({"chunk_ids": [C2.chunk_id, C1.chunk_id]}),  # 선택 개수 초과
         json.dumps({"chunk_ids": [C2.chunk_id, C2.chunk_id, C1.chunk_id]}),  # 중복
         json.dumps({"chunk_ids": [C2.chunk_id, C1.chunk_id, "laser_ko:p0001:0001"]}),  # 없는 ID
     ],
@@ -328,7 +328,7 @@ def test_llm_pick_moves_to_front_of_final_hits():
     )
     cfg["top_k_final"] = 1
     retr = VectorStageRetriever({Q: ([_hit(C1, 1), _hit(C2, 2), _hit(C3, 3)], [])})
-    pipe, _, _ = _pipe((_ranked(C3, C1, C2), "용지 걸림 [1]."), cfg=cfg, retriever=retr)
+    pipe, _, _ = _pipe((_ranked(C3), "용지 걸림 [1]."), cfg=cfg, retriever=retr)
     res = pipe.answer(Q, Deadline(5))
     assert [h.chunk_id for h in res.retrieval[Stage.RERANK]] == [
         C3.chunk_id,
@@ -346,7 +346,7 @@ def test_trace_records_candidates_selection_and_context():
     cfg["top_k_final"] = 1
     retr = VectorStageRetriever({Q: ([_hit(C1, 1), _hit(C2, 2)], []), "용지": ([_hit(C3, 1)], [])})
     pipe, _, _ = _pipe(
-        ("용지\nHL-L2464DW 용지", _ranked(C2, C1, C3), "용지 걸림 [1]."), cfg=cfg, retriever=retr
+        ("용지\nHL-L2464DW 용지", _ranked(C2), "용지 걸림 [1]."), cfg=cfg, retriever=retr
     )
     trace: dict = {}
     pipe.answer(Q, Deadline(5), trace)
