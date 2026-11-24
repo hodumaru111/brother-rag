@@ -16,14 +16,16 @@ SPEC.loader.exec_module(add_doc)
 # Day-2 레이저 QSG 표지처럼 범위 밖 모델이 섞인 표지
 LASER_COVER = (
     "빠른 설정 가이드\nHL-L2464DW / DCP-L2605DW / DCP-L2600D / DCP-L2640DW /\n"
-    "DCP-L2680DW / HL-L2480DW / MFC-L2805DW / MFC-L2885DW / MFC-L2920DW\nD02WJC001-00\nKOR\n버전 0"
+    "DCP-L2680DW / HL-L2480DW / MFC-L2805DW / MFC-L2885DW / MFC-L2880DWXL / MFC-L2920DW\nD02WJC001-00\nKOR\n버전 0"
 )
 
 
 def test_cover_models_splits_targets_and_outside():
     cover, targets, outside = add_doc.cover_models(LASER_COVER)
     assert targets == ["HL-L2464DW", "DCP-L2605DW", "DCP-L2640DW", "MFC-L2805DW", "MFC-L2885DW"]
-    assert {"DCP-L2600D", "HL-L2480DW", "MFC-L2920DW"} <= set(outside)
+    assert {"DCP-L2600D", "HL-L2480DW", "MFC-L2920DW", "MFC-L2880DWXL"} <= set(
+        outside
+    )  # 접미사 XL 유지
     assert len(cover) == len(targets) + len(outside)
 
 
@@ -111,9 +113,14 @@ def test_page_model_notes_flags_partial_model_pages():
 
 
 def test_symbol_suspects_detects_button_glyph_letters():
-    pages = ["[메뉴]를 누르고 a 또는 b를 눌러 [기기 정보]를 선택", "정상 문장 A4 용지", "깨짐�"]
+    pages = [
+        "[메뉴]를 누르고 a 또는 b를 눌러 [기기 정보]를 선택",
+        "정상 문장 A4 용지",
+        "깨짐\ufffd",
+        "2.\n 또는 을 눌러 [Set up using LCD]을 선택",  # 기호가 빠지고 조사만 남음 (QSG p3 유형)
+    ]
     out = add_doc.symbol_suspects(pages)
-    assert [o.split(":")[0] for o in out] == ["p1", "p3"]
+    assert [o.split(":")[0] for o in out] == ["p1", "p3", "p4"] and "기호 누락" in out[2]
 
 
 def test_check_prefix():
@@ -242,36 +249,55 @@ def test_restore_file_removes_only_new_file(tmp_path):
     assert f.read_bytes() == b"old"
 
 
-def test_finalize_failure_keeps_rollback_possible(tmp_path):
-    """청크 .prev 교체가 실패하면 색인은 아직 확정되지 않아 rollback 이 이전 색인을 복구한다 (Codex 리뷰)."""
+def _prepare_finalize(tmp_path, stamp):
+    """활성 색인 old → new 로 설치한 상태 + 직전 .prev 쌍(older)이 있는 상태."""
     index = tmp_path / "index"
     _mkindex(index, "old")
-    inst = add_doc.IndexInstall(index, "t6")
+    _mkindex(tmp_path / "index.prev", "older")
+    (tmp_path / "chunks.prev.jsonl").write_bytes(b"older chunks")
+    inst = add_doc.IndexInstall(index, stamp)
     _mkindex(inst.new_dir, "new")
     inst.install()
-    reuse = tmp_path / "chunks.reuse-t6.jsonl"
+    reuse = tmp_path / f"chunks.reuse-{stamp}.jsonl"
     reuse.write_bytes(b"old chunks")
-    prev = tmp_path / "chunks.prev.jsonl"
-    prev.mkdir()  # 같은 이름의 폴더가 있어 replace 가 실패하는 상황
-    (prev / "keep").write_text("x", encoding="utf-8")
+    return index, inst, reuse
+
+
+def test_finalize_last_rename_failure_keeps_previous_backup_pair(tmp_path, monkeypatch):
+    """마지막 rename(이전 색인 → index.prev)이 실패해도 직전 .prev 쌍과 되돌릴 상태를 모두 보존한다 (Codex 리뷰)."""
+    index, inst, reuse = _prepare_finalize(tmp_path, "t6")
+    real = Path.rename
+
+    def flaky(self, target):
+        if self == inst.old_tmp:
+            raise OSError("rename 실패 흉내")
+        return real(self, target)
+
+    monkeypatch.setattr(Path, "rename", flaky)
     with pytest.raises(OSError):
-        add_doc.finalize(inst, reuse, prev, had_chunks=True)
-    assert inst.moved_old and inst.installed  # 확정 전이라 되돌릴 수 있음
+        add_doc.finalize(inst, reuse, tmp_path / "chunks.prev.jsonl", had_chunks=True)
+    monkeypatch.setattr(Path, "rename", real)
+    assert (tmp_path / "chunks.prev.jsonl").read_bytes() == b"older chunks"
+    assert _tag(tmp_path / "index.prev") == "older"
+    assert reuse.read_bytes() == b"old chunks"  # 다음 시도·롤백에 쓸 수 있게 제자리
+    assert inst.moved_old and inst.installed
     inst.rollback()
-    assert _tag(index) == "old" and not (tmp_path / "index.prev").exists()
+    assert _tag(index) == "old" and _tag(tmp_path / "index.prev") == "older"
+    assert not any(
+        p.name.startswith(("index.prev.bak", "chunks.prev.bak")) for p in tmp_path.iterdir()
+    )
 
 
-def test_finalize_success_commits_last(tmp_path):
-    index = tmp_path / "index"
-    _mkindex(index, "old")
-    inst = add_doc.IndexInstall(index, "t7")
-    _mkindex(inst.new_dir, "new")
-    inst.install()
-    reuse = tmp_path / "chunks.reuse-t7.jsonl"
-    reuse.write_bytes(b"old chunks")
+def test_finalize_success_replaces_previous_backup_pair(tmp_path):
+    index, inst, reuse = _prepare_finalize(tmp_path, "t7")
     add_doc.finalize(inst, reuse, tmp_path / "chunks.prev.jsonl", had_chunks=True)
     assert (tmp_path / "chunks.prev.jsonl").read_bytes() == b"old chunks" and not reuse.exists()
-    assert _tag(tmp_path / "index.prev") == "old" and not inst.moved_old
+    assert _tag(index) == "new" and _tag(tmp_path / "index.prev") == "old" and not inst.moved_old
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "chunks.prev.jsonl",
+        "index",
+        "index.prev",
+    ]
 
 
 def test_forbidden_check_blocks_derived_index_copies():

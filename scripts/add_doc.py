@@ -46,6 +46,9 @@ INDEX_DIR = ROOT / "data" / "index"
 SERIES_LABEL = {"inkjet_manual": "잉크젯", "laser_manual": "흑백 레이저"}
 _VERSION = re.compile(r"(D0[0-9A-Z]{3,}[0-9A-Z-]*)\s*KOR\s*버전\s*([0-9A-Z]+)")
 _VERSION_SHORT = re.compile(r"KOR\s*버전\s*([0-9A-Z]+)")
+_COVER_MODEL = re.compile(r"(?<![A-Z0-9])(?:DCP|MFC|HL)-\s?[A-Z]?\d{3,4}[A-Z]*")
+# 버튼 기호가 추출에서 아예 빠져 조사만 남은 흔적 (예: "또는 을 눌러", "표시되면 을 누르")
+_SYMBOL_MISSING = re.compile(r"(?:또는|면|고)\s+[을를]\s*(?:누르|눌러)")
 # ▲▼▶◀ 같은 버튼 기호가 기호 글꼴 때문에 알파벳 a/b/c/d 로 추출된 흔적 (#91)
 _SYMBOL_SUSPECT = re.compile(
     r"(?<![A-Za-z])[abcd]\s*(?:또는|or)\s*[abcd](?![A-Za-z])|(?<![A-Za-z0-9])[abcd]를\s*눌"
@@ -63,10 +66,10 @@ def sha256_file(path: Path) -> str:
 # ───────────────────────── 순수 함수 (테스트 대상) ─────────────────────────
 def cover_models(text: str) -> tuple[list[str], list[str], list[str]]:
     """표지 텍스트 → (표지 모델 전부(원문 표기), 대상 모델 코드, 범위 밖 모델). 순서 유지·중복 제거."""
-    mentions = extract_models(text)
-    cover = list(dict.fromkeys(m.raw for m in mentions))
-    targets = list(dict.fromkeys(m.code for m in mentions if m.code))
-    outside = list(dict.fromkeys(m.raw for m in mentions if not m.code))
+    # 표지 표기 그대로 (extract_models 의 원문 표기는 'XL' 같은 접미사를 자를 수 있어 따로 찾는다)
+    cover = list(dict.fromkeys(re.sub(r"\s+", "", m) for m in _COVER_MODEL.findall(text)))
+    targets = list(dict.fromkeys(m.code for m in extract_models(text) if m.code))
+    outside = [c for c in cover if not any(code == c.upper() for code in targets)]
     return cover, targets, outside
 
 
@@ -157,11 +160,14 @@ def symbol_suspects(pages: list[str]) -> list[str]:
     out = []
     for no, text in enumerate(pages, 1):
         hits = _SYMBOL_SUSPECT.findall(text)
+        missing = _SYMBOL_MISSING.findall(text)
         bad = text.count("�")
-        if hits or bad:
+        if hits or missing or bad:
             parts = []
             if hits:
                 parts.append(f"기호→알파벳 의심 {len(hits)}곳 (예: {hits[0].strip()!r})")
+            if missing:
+                parts.append(f"기호 누락 의심 {len(missing)}곳 (예: {missing[0].strip()!r})")
             if bad:
                 parts.append(f"깨진 문자 {bad}개")
             out.append(f"p{no}: " + ", ".join(parts))
@@ -282,13 +288,40 @@ class IndexInstall:
 
 
 def finalize(index: IndexInstall, chunks_reuse: Path, chunks_prev: Path, had_chunks: bool) -> None:
-    """검증 통과 후 확정. 실패할 수 있는 청크 .prev 교체를 먼저 하고, 색인 확정(되돌림 정보 소멸)은 맨 뒤에 한다.
+    """검증 통과 후 이전 청크·색인을 .prev 로 확정한다 (Codex 리뷰).
 
-    교체가 실패하면 index 는 아직 moved_old/installed 상태라 호출자의 rollback 이 이전 색인을 복구한다.
+    직전 .prev 쌍은 두 교체가 모두 끝날 때까지 이번 실행 전용 이름으로 보관한다. 교체 중 하나라도 실패하면
+    이미 한 이름 바꾸기를 역순으로 되돌려 직전 .prev 쌍과 '되돌릴 수 있는 상태'(index.moved_old)를 그대로 둔다.
+    이때 호출자의 rollback 이 활성 색인을 복구한다.
     """
-    if had_chunks:
-        chunks_reuse.replace(chunks_prev)
-    index.commit()
+    stamp = index.new_dir.name.removeprefix("index.new-")
+    bak_chunks = chunks_prev.with_name(f"chunks.prev.bak-{stamp}.jsonl")
+    bak_index = index.prev_dir.with_name(f"index.prev.bak-{stamp}")
+    done: list[tuple[Path, Path]] = []
+
+    def move(src: Path, dst: Path) -> None:
+        src.rename(dst)
+        done.append((src, dst))
+
+    try:
+        if had_chunks:
+            if chunks_prev.exists():
+                move(chunks_prev, bak_chunks)
+            move(chunks_reuse, chunks_prev)
+        if index.moved_old:
+            if index.prev_dir.exists():
+                move(index.prev_dir, bak_index)
+            move(index.old_tmp, index.prev_dir)
+    except BaseException:
+        for src, dst in reversed(done):
+            dst.rename(src)
+        raise
+    index.moved_old = False  # 확정: 이전 색인은 이제 .prev 에 있다
+    for bak in (bak_chunks, bak_index):
+        if bak.is_dir():
+            shutil.rmtree(bak)
+        elif bak.exists():
+            bak.unlink()
 
 
 def restore_file(path: Path, old: bytes | None) -> None:
