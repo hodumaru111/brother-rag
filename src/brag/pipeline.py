@@ -161,9 +161,13 @@ class RagPipeline:
                 )
         vf = opt.get("verify") or {}
         self.verify_prompt = str(vf.get("prompt", "verify_v1")) if vf.get("enabled") else None
+        cr = opt.get("citation_repair") or {}
+        self.repair_prompt = str(cr.get("prompt", "cite_repair_v1")) if cr.get("enabled") else None
+        self.repair_min_remaining_s = float(cr.get("min_remaining_s", 8))
         for step, name in (
             (self.rewrite, "rewrite_v1"),
             (self.verify_prompt and {"prompt": self.verify_prompt}, "verify_v1"),
+            (self.repair_prompt and {"prompt": self.repair_prompt}, "cite_repair_v1"),
         ):
             if step:
                 load_template(str(step.get("prompt", name)))
@@ -415,6 +419,8 @@ class RagPipeline:
             self.llm,
             self.prompt_version,
             verify_prompt=self.verify_prompt,
+            repair_prompt=self.repair_prompt,
+            repair_min_remaining_s=self.repair_min_remaining_s,
         )
         return PipelineResult(
             answer=gen.answer,

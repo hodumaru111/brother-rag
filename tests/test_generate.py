@@ -504,3 +504,9 @@ def test_v7_experiment_config_changes_only_prompts():
     assert {k: v for k, v in v7["optimization"].items() if k != "verify"} == {
         k: v for k, v in v6["optimization"].items() if k != "verify"
     }
+
+
+def test_cite_repair_v1_template_fills():
+    t = load_template("cite_repair_v1")
+    filled = t.format(question="Q", models="M", context="C", draft="D")
+    assert "{" not in filled and filled.rstrip().endswith("D") and '"INSUFFICIENT_EVIDENCE"' in t

@@ -111,8 +111,14 @@ def generate_answer(
     client: LLMClient,
     prompt_version: str,
     verify_prompt: str | None = None,
+    repair_prompt: str | None = None,
+    repair_min_remaining_s: float = 0.0,
 ) -> GenerationResult:
-    """verify_prompt 가 있으면 초안(거부 토큰이 아닐 때)을 근거와 대조해 고친 답으로 바꾼 뒤 같은 검증을 한다."""
+    """verify_prompt 가 있으면 초안(거부 토큰이 아닐 때)을 근거와 대조해 고친 답으로 바꾼 뒤 같은 검증을 한다.
+
+    repair_prompt 가 있으면, 최종 답이 인용 형식 오류(번호 없음·넣지 않은 번호)일 때만 근거 번호를 바로잡는
+    호출을 한 번 한다. 고친 답도 같은 검증을 거치고, 여전히 틀리면 원래대로 generation_error 다.
+    """
     if not chunks:
         return GenerationResult(status=Status.INSUFFICIENT_EVIDENCE, error_stage="no_chunks")
 
@@ -137,6 +143,21 @@ def generate_answer(
         if not is_insufficient(text) and not _citations_ok(text, len(chunks)):
             if _citations_ok(draft, len(chunks)):
                 text = draft
+
+    if (
+        repair_prompt
+        and text.strip()
+        and not is_insufficient(text)
+        and INSUFFICIENT_TOKEN not in text
+        and not _citations_ok(text, len(chunks))
+        and deadline.remaining() > repair_min_remaining_s
+    ):
+        fixed, rcalls = llm_steps.repair_citations(
+            question, models, format_context(chunks), text, client, deadline, prompt=repair_prompt
+        )
+        calls = calls + rcalls
+        if fixed is not None and (is_insufficient(fixed) or _citations_ok(fixed, len(chunks))):
+            text = fixed
 
     if is_insufficient(text):
         return GenerationResult(status=Status.INSUFFICIENT_EVIDENCE, llm_calls=calls)
