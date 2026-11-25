@@ -18,6 +18,7 @@ from brag.generate import llm_steps
 from brag.generate.generator import generate_answer
 from brag.generate.llm import MAX_ERROR_CHARS, LLMClient
 from brag.generate.prompt import load_template
+from brag.generate.select import select_lines, simple_tokenize
 from brag.generate.store import ChunkStore
 from brag.models import extract_models, in_scope_codes
 from brag.retrieve.base import Retriever
@@ -63,6 +64,43 @@ def manifest_pages(path: str | Path) -> dict[str, int]:
     """data/manifest.json -> {내부 document_id: PDF 총 페이지 수}."""
     docs = json.loads(Path(path).read_text(encoding="utf-8"))["documents"]
     return {d["document_id"]: int(d["pages"]) for d in docs}
+
+
+def _replace_keeping_docs(chunks: list[Chunk], added: list[Chunk], limit: int) -> list[Chunk]:
+    """보강 근거(added)를 넣고 limit 개로 맞춘다. 빼는 근거는 순위가 낮은 것부터, 같은 문서 근거가 2개 이상
+    남는 문서의 것만 뺀다. 문서별 보강의 목적(문서 다양성)이 하나뿐인 다른 문서 근거를 밀어내지 않게 한다.
+    뺄 근거가 모자라면 기존처럼 순위가 가장 낮은 근거부터 뺀다.
+    """
+    kept = list(chunks)
+    over = len(kept) + len(added) - limit
+    for i in range(len(kept) - 1, -1, -1):
+        if over <= 0:
+            break
+        doc = kept[i].document_id
+        if sum(c.document_id == doc for c in kept) >= 2:
+            del kept[i]
+            over -= 1
+    if over > 0:
+        kept = kept[: max(len(kept) - over, 0)]
+    return kept + added
+
+
+def find_tokenizer(retriever: Any) -> Any | None:
+    """검색기 안의 BM25 토큰화 함수(Kiwi)를 찾는다. 없으면 None (context_select 는 대체 토큰화를 쓴다).
+
+    Kiwi 를 새로 만들지 않고 검색 단계 인스턴스를 재사용한다 (1GB VM 메모리).
+    """
+    todo, seen = [retriever], set()
+    while todo:
+        obj = todo.pop(0)
+        if obj is None or id(obj) in seen:
+            continue
+        seen.add(id(obj))
+        fn = getattr(obj, "_tokenize", None)
+        if callable(fn) and hasattr(obj, "kiwi"):
+            return fn
+        todo += [getattr(obj, n, None) for n in ("bm25", "hybrid", "base", "retriever")]
+    return None
 
 
 def find_vector_index(retriever: Any) -> Any | None:
@@ -128,6 +166,7 @@ class RagPipeline:
         self.llm = llm if llm is not None else LLMClient(cfg)
         # 역할 B 구현 전에는 None -> answer 에서 retrieval_error. build_pipeline 은 생성 뒤에 연결한다
         self._retriever = retriever
+        self._tokenizer: Any | None = None  # context_select 용 BM25 토큰화 (retriever 연결 때 찾음)
 
         # 추가 LLM 단계 (optimization.*, 기본 꺼짐). 프롬프트 파일이 없으면 시작할 때 실패한다
         opt = cfg.get("optimization") or {}
@@ -162,6 +201,34 @@ class RagPipeline:
                 raise ValueError(
                     "optimization.doc_coverage 는 llm_rerank 가 켜져 있거나 into_context 일 때만 쓸 수 있습니다"
                 )
+        # 줄 단위 추출 선택 (optimization.context_select): 근거 쪽마다 질문 관련 줄만 max_chars 안에서 넣는다
+        cs = opt.get("context_select") or {}
+        self.context_select = (
+            {
+                "max_chars": int(cs.get("max_chars", 600)),
+                "window": int(cs.get("window", 1)),
+                "head_lines": int(cs.get("head_lines", 2)),
+                # 순위별 글자 예산 (앞 근거일수록 크게). 비우면 모든 근거에 max_chars
+                "by_rank": [int(n) for n in (cs.get("max_chars_by_rank") or [])],
+            }
+            if cs.get("enabled")
+            else None
+        )
+        if self.context_select and self.context_select["max_chars"] < 1:
+            raise ValueError("optimization.context_select.max_chars 는 1 이상이어야 합니다")
+        # 질문별 근거 수 (optimization.adaptive_k): 하위 검색어 수 x per_query 를 [min, max] 로 (Adaptive-RAG 방식)
+        ak = opt.get("adaptive_k") or {}
+        self.adaptive_k = (
+            (
+                int(ak.get("per_query", 2)),
+                int(ak.get("min", 2)),
+                int(ak.get("max", self.top_k_final)),
+            )
+            if ak.get("enabled")
+            else None
+        )
+        if self.adaptive_k and not 1 <= self.adaptive_k[1] <= self.adaptive_k[2]:
+            raise ValueError("optimization.adaptive_k 는 1 <= min <= max 여야 합니다")
         vf = opt.get("verify") or {}
         self.verify_prompt = str(vf.get("prompt", "verify_v1")) if vf.get("enabled") else None
         cr = opt.get("citation_repair") or {}
@@ -187,6 +254,7 @@ class RagPipeline:
     def retriever(self, retriever: Retriever | None) -> None:
         """검색기를 연결한다. doc_coverage 가 켜져 있으면 그 안의 벡터 검색기를 찾고, 없으면 시작 실패."""
         self._retriever = retriever
+        self._tokenizer = find_tokenizer(retriever) if retriever is not None else None
         if self.doc_coverage and retriever is not None:
             index = find_vector_index(retriever)
             if index is None:
@@ -323,6 +391,11 @@ class RagPipeline:
             pre_calls += calls
             tr["subqueries_dropped"] = dropped  # 원질문에 없는 모델·숫자를 넣어 버린 하위 검색어 수
         rewritten = " | ".join(queries[1:]) or None
+        k_final = self.top_k_final
+        if self.adaptive_k:
+            per, lo, hi = self.adaptive_k
+            k_final = max(lo, min(hi, per * max(1, len(queries) - 1)))
+            tr["k_final"] = k_final
         try:
             retrieval = self._search_queries(queries, models if self.model_filter else [])
         except Exception as e:  # noqa: BLE001 - 검색 실패는 문항 단위 오류로 기록
@@ -363,7 +436,7 @@ class RagPipeline:
         tr["search_ranked"] = [h.chunk_id for h in sorted(hits, key=lambda h: h.rank)][:20]
 
         # LLM 리랭킹이 켜져 있으면 후보를 candidates 개까지 모은 뒤 LLM 이 top_k_final 개를 고른다
-        limit = int(self.llm_rerank.get("candidates", 20)) if self.llm_rerank else self.top_k_final
+        limit = int(self.llm_rerank.get("candidates", 20)) if self.llm_rerank else k_final
         chunks: list[Chunk] = []
         seen: set[str] = set()
         for h in hits:
@@ -388,14 +461,16 @@ class RagPipeline:
             # 검증 없이 근거로 들어가므로 보강하지 않는다
             if (
                 not self.coverage_into_context
-                and len(chunks[: max(limit - len(extra), 0)]) + len(extra) <= self.top_k_final
+                and len(chunks[: max(limit - len(extra), 0)]) + len(extra) <= k_final
             ):
                 extra = []
             if extra:
                 # 후보 상한(candidates)은 지키고, 검색 순위가 가장 낮은 후보 자리에 넣는다
-                chunks = chunks[: max(limit - len(extra), 0)] + [
-                    self.store.get(h.chunk_id) for h in extra
-                ]
+                added = [self.store.get(h.chunk_id) for h in extra]
+                if self.coverage_into_context:
+                    chunks = _replace_keeping_docs(chunks, added, limit)
+                else:
+                    chunks = chunks[: max(limit - len(extra), 0)] + added
                 # 최종 단계 hits 에도 덧붙인다: 리랭커가 hit 을 찾고, 인용이 '검색된 근거' 검증을 통과하게
                 final = retrieval[self.stage]
                 retrieval[self.stage] = final + [
@@ -404,13 +479,13 @@ class RagPipeline:
                 hits = retrieval[self.stage]
             tr["coverage_added"] = [h.chunk_id for h in extra]
         tr["candidates"] = [c.chunk_id for c in chunks]  # 모델 필터 뒤 후보 (합친 최종 hits 순서)
-        if self.reranker and len(chunks) > self.top_k_final and not deadline.expired():
+        if self.reranker and len(chunks) > k_final and not deadline.expired():
             chunks, calls, ok = self._llm_rerank(question, hits, chunks, deadline)
             pre_calls += calls
             tr["llm_rerank_ok"] = ok  # False 면 출력 형식 오류·실패·시간 부족으로 원래 순위를 썼다
             # LLM 이 고른 근거를 최종 hits 맨 앞으로: 응답 retrieved_chunk_ids(최대 20)에 근거가 항상 들어가고,
             # evidence 보강(api.evidence_fill)도 LLM 이 고른 순서를 따른다
-            picked = [c.chunk_id for c in chunks[: self.top_k_final]]
+            picked = [c.chunk_id for c in chunks[:k_final]]
             final = retrieval[self.stage]
             by_id = {h.chunk_id: h for h in final}
             rest = [h for h in final if h.chunk_id not in set(picked)]
@@ -418,7 +493,7 @@ class RagPipeline:
             retrieval[self.stage] = [
                 h.model_copy(update={"rank": n}) for n, h in enumerate(order, 1)
             ]
-        chunks = chunks[: self.top_k_final]
+        chunks = chunks[:k_final]
         if self.coverage_into_context and tr.get("coverage_added") and "llm_rerank_ok" not in tr:
             # 리랭킹 없이 보강 근거를 넣었으면 생성 근거를 최종 hits 맨 앞으로 (리랭킹 경로와 같은 규칙):
             # 응답 retrieved_chunk_ids(최대 20)와 Hit@5 가 실제로 생성에 쓴 근거를 반영하게 한다
@@ -432,6 +507,26 @@ class RagPipeline:
                 h.model_copy(update={"rank": n}) for n, h in enumerate(order, 1)
             ]
         tr["context"] = [c.chunk_id for c in chunks]  # 생성에 넣은 근거 (순서 = 프롬프트 번호)
+        if self.context_select:
+            sel = self.context_select
+            tokenize = self._tokenizer or simple_tokenize
+            chunks = [
+                c.model_copy(
+                    update={
+                        "text": select_lines(
+                            c.text,
+                            queries,
+                            tokenize,
+                            max_chars=(
+                                sel["by_rank"][n] if n < len(sel["by_rank"]) else sel["max_chars"]
+                            ),
+                            window=sel["window"],
+                            head_lines=sel["head_lines"],
+                        )
+                    }
+                )
+                for n, c in enumerate(chunks)
+            ]
 
         gen = generate_answer(
             question,
