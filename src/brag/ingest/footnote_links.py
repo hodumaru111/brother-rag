@@ -89,6 +89,21 @@ def footnote_window(
 
     끝을 정할 수 없거나 WINDOW_CAP 를 넘으면 ValueError(조용히 일부만 자르지 않는다).
     """
+    a, b = footnote_bounds(ntext, start, marker, end_anchor)
+    return ntext[a:b]
+
+
+def _strip_bounds(text: str, a: int, b: int) -> tuple[int, int]:
+    """text[a:b] 의 앞뒤 공백을 뺀 경계(str.strip() 과 같은 결과)."""
+    seg = text[a:b]
+    lead = len(seg) - len(seg.lstrip())
+    return a + lead, a + len(seg.rstrip()) if seg.strip() else a
+
+
+def footnote_bounds(
+    ntext: str, start: int, marker: str | None, end_anchor: str | None = None
+) -> tuple[int, int]:
+    """footnote_window 가 돌려주는 구간의 (시작, 끝) — 정규화 본문 기준. 끝을 못 정하면 ValueError."""
     end: int | None = None
     if end_anchor:
         idx = ntext.find(end_anchor, start + 1)
@@ -103,7 +118,7 @@ def footnote_window(
         )
     if end - start > WINDOW_CAP:
         raise ValueError(f"각주 본문 창이 {WINDOW_CAP}자를 넘음({end - start})")
-    return ntext[start:end].strip()
+    return _strip_bounds(ntext, start, end)
 
 
 def body_parts(window: str) -> list[dict]:
@@ -118,12 +133,46 @@ def table_spans(
     s_text: str, t_text: str, s_anchor: str, t_anchor: str, t_end_anchor: str | None
 ) -> tuple[str, str]:
     """표 연속 구간. source: source_anchor ~ 청크 끝(쪽 번호 제외), target: target_anchor ~ 끝 앵커(없으면 청크 끝)."""
+    (sa, sb), (ta, tb) = table_bounds(s_text, t_text, s_anchor, t_anchor, t_end_anchor)
+    return s_text[sa:sb], t_text[ta:tb]
+
+
+def table_bounds(
+    s_text: str, t_text: str, s_anchor: str, t_anchor: str, t_end_anchor: str | None
+) -> tuple[tuple[int, int], tuple[int, int]]:
+    """table_spans 가 돌려주는 두 구간의 (시작, 끝) — 각각 정규화된 source/target 본문 기준."""
     si = s_text.find(s_anchor)
-    src = _PAGE_NO_TAIL.sub("", s_text[si:]).strip()
+    s_end = si + len(_PAGE_NO_TAIL.sub("", s_text[si:]))
     ti = t_text.find(t_anchor)
     te = t_text.find(t_end_anchor, ti + 1) if t_end_anchor else -1
-    tgt = (t_text[ti:te] if te >= 0 else _PAGE_NO_TAIL.sub("", t_text[ti:])).strip()
-    return src, tgt
+    t_end = te if te >= 0 else ti + len(_PAGE_NO_TAIL.sub("", t_text[ti:]))
+    return _strip_bounds(s_text, si, s_end), _strip_bounds(t_text, ti, t_end)
+
+
+def norm_with_index(raw: str) -> tuple[str, list[int]]:
+    """`norm(raw)` 와 정규화 문자 위치 → 원문 위치 대응표(공백 구간은 원문 공백 구간의 첫 글자)."""
+    parts: list[str] = []
+    idx: list[int] = []
+    prev_end = -1
+    for m in re.finditer(r"\S+", raw):
+        if parts:
+            parts.append(" ")
+            idx.append(prev_end)
+        parts.append(m.group())
+        idx.extend(range(m.start(), m.end()))
+        prev_end = m.end()
+    return "".join(parts), idx
+
+
+def raw_span(raw: str, a: int, b: int, expected: str) -> str:
+    """정규화 구간 [a, b) 에 해당하는 원문(줄바꿈·공백 보존). 대응이 어긋나면 ValueError(조용히 다른 위치를 고르지 않는다)."""
+    n, idx = norm_with_index(raw)
+    if n != norm(raw) or not (0 <= a < b <= len(n)) or n[a:b] != expected:
+        raise ValueError("정규화 구간을 원문 위치에 대응시킬 수 없음")
+    out = raw[idx[a] : idx[b - 1] + 1]
+    if norm(out) != expected:
+        raise ValueError("원문 구간이 정규화 구간과 일치하지 않음")
+    return out
 
 
 def _find_unique(haystack: str, needle: str) -> int | None:
@@ -537,37 +586,52 @@ def links_by_target(
     return out
 
 
-def attachment(link: Mapping, chunks: Mapping[str, Mapping], retrieved: str) -> dict | None:
+def attachment(
+    link: Mapping, chunks: Mapping[str, Mapping], retrieved: str, raw: bool = False
+) -> dict | None:
     """검색 계층용 참고 구현: 검색된 쪽(`retrieved` = source|target) 기준으로 붙일 원문 구간을 돌려준다.
 
     - source 가 검색됨: 각주 본문(footnote_body) 또는 target 의 표 연속 구간.
     - target 이 검색됨: 양방향(table_continuation)일 때만 source 의 표 연속 구간, 단방향이면 None.
     반환 text 는 공백 정규화된 원문 구간이며 chunk_id·page 는 구간이 실제로 있는 청크의 것이다(출처를 바꾸지 않는다).
     쪽 전체가 아니라 필요한 구간만 돌려주고, 구간을 못 정하면 ValueError 가 난다.
+    `raw=True` 이면 같은 구간을 **원문 줄바꿈·공백 그대로** 돌려준다(정규화 구간 ↔ 원문 위치를 대응시키며, 대응이
+    어긋나면 ValueError). 기본값(False)은 기존과 같이 공백 정규화 텍스트다.
     """
-    s_text, t_text = (
-        norm(chunks[link["source_chunk_id"]]["text"]),
-        norm(chunks[link["target_chunk_id"]]["text"]),
-    )
+    s_raw, t_raw = chunks[link["source_chunk_id"]]["text"], chunks[link["target_chunk_id"]]["text"]
+    s_text, t_text = norm(s_raw), norm(t_raw)
     t_end = link.get("target_end_anchor")
     if link["relation_type"] == "table_continuation":
-        src_span, tgt_span = table_spans(
+        (sa, sb), (ta, tb) = table_bounds(
             s_text, t_text, link["source_anchor"], link["target_anchor"], t_end
         )
         if retrieved == "source":
-            return {
-                "chunk_id": link["target_chunk_id"],
-                "page": link["target_page"],
-                "text": tgt_span,
-            }
-        return {"chunk_id": link["source_chunk_id"], "page": link["source_page"], "text": src_span}
-    if retrieved != "source":
-        return None
-    pos = t_text.find(link["target_anchor"])
+            cid, page, raw_text, (a, b), nt = (
+                link["target_chunk_id"],
+                link["target_page"],
+                t_raw,
+                (ta, tb),
+                t_text,
+            )
+        else:
+            cid, page, raw_text, (a, b), nt = (
+                link["source_chunk_id"],
+                link["source_page"],
+                s_raw,
+                (sa, sb),
+                s_text,
+            )
+    else:
+        if retrieved != "source":
+            return None
+        pos = t_text.find(link["target_anchor"])
+        a, b = footnote_bounds(t_text, pos, link.get("footnote_marker"), t_end)
+        cid, page, raw_text, nt = link["target_chunk_id"], link["target_page"], t_raw, t_text
+    expected = nt[a:b]
     return {
-        "chunk_id": link["target_chunk_id"],
-        "page": link["target_page"],
-        "text": footnote_window(t_text, pos, link.get("footnote_marker"), t_end),
+        "chunk_id": cid,
+        "page": page,
+        "text": raw_span(raw_text, a, b, expected) if raw else expected,
     }
 
 

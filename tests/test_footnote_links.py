@@ -467,3 +467,80 @@ def test_links_sha_ignores_crlf_checkout(tmp_path, chunks):
     write_meta(cp, lp, chunks)
     lp.write_bytes(lp.read_bytes().replace(b"\n", b"\r\n"))  # Windows autocrlf 체크아웃 모사
     assert fl.load_links_checked(lp, cp)
+
+
+# ── attachment(raw=True): 원문 줄바꿈 보존 ──
+def _all_attachments(chunks, link):
+    out = {}
+    for side in ("source", "target"):
+        out[side] = (fl.attachment(link, chunks, side), fl.attachment(link, chunks, side, raw=True))
+    return out
+
+
+def test_attachment_default_unchanged_and_raw_keeps_line_breaks(chunks):
+    t = tbl(chunks)
+    for side, (plain, raw) in _all_attachments(chunks, t).items():
+        assert plain == fl.attachment(t, chunks, side)  # 기본 호출은 그대로(정규화 텍스트)
+        assert "\n" not in plain["text"]
+        assert (raw["chunk_id"], raw["page"]) == (plain["chunk_id"], plain["page"])
+        assert fl.norm(raw["text"]) == plain["text"]  # 정규화하면 같은 구간
+    # target(source 검색 시)은 원문 줄바꿈 유지, 앞뒤 공백·다음 각주는 포함하지 않음
+    raw_t = fl.attachment(t, chunks, "source", raw=True)["text"]
+    assert raw_t == "2 광택지 권장 안내입니다."
+    raw_s = fl.attachment(t, chunks, "target", raw=True)["text"]
+    assert raw_s == "최대 용지 용량 3 최대 80매\n다른 행 5 값"[: len(raw_s)] and "\n" in raw_s
+
+
+def test_attachment_raw_preserves_footnote_body_and_end_anchor(chunks):
+    cs = dict(chunks)
+    body = "표 계속\n2 첫 문장입니다.\n  다음 줄\tDCP-T830DW만 가능합니다.\r\n3 다른 각주"
+    cs["docx_ko:p0011:0001"] = chunk(11, body)
+    f = good(cs, target_anchor="2 첫 문장입니다.", marker="2", target_end_anchor="3 다른 각주")
+    assert (
+        fl.attachment(f, cs, "source")["text"]
+        == "2 첫 문장입니다. 다음 줄 DCP-T830DW만 가능합니다."
+    )
+    raw = fl.attachment(f, cs, "source", raw=True)["text"]
+    assert raw == "2 첫 문장입니다.\n  다음 줄\tDCP-T830DW만 가능합니다."
+    assert fl.model_codes(raw) == f["footnote_models"]  # 모델 그룹 보존
+    assert fl.attachment(f, cs, "target", raw=True) is None
+
+
+def test_attachment_raw_crlf_and_tabs(chunks):
+    cs = dict(chunks)
+    for nl in ("\n", "\r\n"):
+        cs["docx_ko:p0011:0001"] = chunk(
+            11, nl.join(["표 계속", "2\t광택지 안내", "3 DCP-T830DW/MFC-T930DW만", "4 끝"])
+        )
+        t = tbl(cs, target_anchor="2 광택지 안내", target_end_anchor="3 DCP-T830DW/MFC-T930DW만")
+        assert fl.attachment(t, cs, "source", raw=True)["text"] == "2\t광택지 안내"
+        assert (
+            fl.norm(fl.attachment(t, cs, "source", raw=True)["text"])
+            == fl.attachment(t, cs, "source")["text"]
+        )
+
+
+def test_attachment_raw_table_tail_keeps_internal_line_breaks(chunks):
+    cs = dict(chunks)
+    cs["docx_ko:p0011:0001"] = chunk(11, "표 계속\n2 가 행\n  3 나 행\n4 다 행 12")
+    t = tbl(cs, target_anchor="2 가 행", target_end_anchor=None)
+    plain = fl.attachment(t, cs, "source")["text"]
+    raw = fl.attachment(t, cs, "source", raw=True)["text"]
+    assert plain == "2 가 행 3 나 행 4 다 행"  # 쪽 번호 꼬리 제외(기존 동작)
+    assert raw == "2 가 행\n  3 나 행\n4 다 행"
+    assert fl.norm(raw) == plain
+
+
+def test_raw_span_rejects_mismatch_instead_of_guessing():
+    with pytest.raises(ValueError):
+        fl.raw_span("가 나\n다", 0, 3, "다른 값")
+    with pytest.raises(ValueError):
+        fl.raw_span("가 나\n다", 0, 99, "가 나 다")
+    assert fl.raw_span("가  나\n다", 0, 5, "가 나 다") == "가  나\n다"
+
+
+def test_norm_with_index_matches_norm_and_positions():
+    raw = " 가\t나\r\n\r\n다  라 "
+    n, idx = fl.norm_with_index(raw)
+    assert n == fl.norm(raw) == "가 나 다 라" and len(idx) == len(n)
+    assert [raw[i] for i, ch in zip(idx, n, strict=True) if ch != " "] == [c for c in n if c != " "]
