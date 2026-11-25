@@ -358,6 +358,10 @@ class RagPipeline:
                 error_message=f"검색 결과 {len(hits)}개가 모두 청크 파일에 없음 (색인·청크 버전 확인)",
             )
 
+        # 보강·재정렬 전 순수 검색 순위 (chunk_id 만, 로컬 trace 전용). 응답 retrieved_chunk_ids 는 생성 근거
+        # 순서로 재정렬될 수 있어, 검색 단계 Hit@5 는 이 값으로 따로 계산한다 (#110 B 요청)
+        tr["search_ranked"] = [h.chunk_id for h in sorted(hits, key=lambda h: h.rank)][:20]
+
         # LLM 리랭킹이 켜져 있으면 후보를 candidates 개까지 모은 뒤 LLM 이 top_k_final 개를 고른다
         limit = int(self.llm_rerank.get("candidates", 20)) if self.llm_rerank else self.top_k_final
         chunks: list[Chunk] = []

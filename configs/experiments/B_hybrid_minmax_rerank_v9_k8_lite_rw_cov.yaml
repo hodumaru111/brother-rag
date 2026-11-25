@@ -1,0 +1,4 @@
+extends: B_hybrid_minmax_rerank_v8_k8_lite_rw_cov.yaml
+# B2 + 프롬프트 v9 (규칙 12 보강: 모델·단위·조건 일치, 복합 질문은 사실·모델마다 직접 근거). #110 A 리뷰
+generation:
+  prompt_version: v9
