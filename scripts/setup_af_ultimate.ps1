@@ -132,6 +132,11 @@ try {
     $script:results += [pscustomobject]@{ Step = $label; Result = $(if ($okc) { "PASS" } else { "FAIL" }) }
     if (-not $okc) { Write-Host $out.Substring([Math]::Max(0, $out.Length - 1200)) -ForegroundColor Red }
   }
+  if ($RerankPreflight) {  # 실제 모델 사전 점검: 실패하면 이후 단계(계획·mock)를 실행하지 않는다
+    $o = & $Python -m af_ultimate.rr_preflight (Join-Path $Work "rr_preflight.json") 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0) { Write-Host $o.Substring([Math]::Max(0, $o.Length - 900)) -ForegroundColor Red; Fail "리랭커 사전 점검 실패 — 후속 단계 중단(하이브리드로 대체하지 않음)" }
+    Ok "리랭커 사전 점검 PASS (rr_preflight.json)"
+  }
   if (-not $SkipPlan) {
     Run-Step "plan AF 6팔" (@("--arms") + $AF + @("--qids") + $Q + @("--max-usd", "0.06", "--max-calls", "300"))
     Run-Step "plan C 4팔" (@("--arms") + $CC + @("--qids") + $Q + @("--max-usd", "0.06", "--max-calls", "300"))
@@ -139,12 +144,6 @@ try {
   if (Test-Path (Join-Path (Join-Path $Root "af_ultimate") "rr_preflight.py")) {  # 로컬 리랭커 통합 브랜치(R 팔)
     $RA = @("R3-ADAPT-RR", "R1-BAL-RR", "R1-BAL-K5", "R2-LITE-RR", "R2-LITE-K5", "R3-ACC-RR", "R3-ACC-K5", "R1-TOP8", "R2-TOP10")
     foreach ($a in $RA) { Run-Step "plan $a" (@("--arms", $a, "--qids") + $Q + @("--max-usd", "0.08", "--max-calls", "400")) }
-    if ($RerankPreflight) {
-      $o = & $Python -m af_ultimate.rr_preflight (Join-Path $Work "rr_preflight.json") 2>&1 | Out-String
-      $okc = ($LASTEXITCODE -eq 0)
-      $script:results += [pscustomobject]@{ Step = "reranker preflight"; Result = $(if ($okc) { "PASS" } else { "FAIL" }) }
-      if (-not $okc) { Write-Host $o.Substring([Math]::Max(0, $o.Length - 900)) -ForegroundColor Red }
-    }
   }
   if (-not $SkipMock) {
     $ts = Get-Date -Format "yyyyMMddHHmmss"
