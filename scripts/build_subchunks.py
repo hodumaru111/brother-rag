@@ -30,10 +30,14 @@ def header(chunk: dict, table: str) -> str:
 
 
 def split(lines: list[str], target: int, overlap: int) -> list[tuple[int, list[str]]]:
-    """[(시작 줄 번호, 줄 목록)]. 마지막 조각이 target/3 보다 짧으면 앞 조각에 붙인다."""
+    """[(시작 줄 번호, 줄 목록)]. 마지막 조각이 target/3 보다 짧으면 앞 조각에 붙인다.
+
+    다음 조각 앞에 실제로 겹쳐 넣은 줄 수(carried)를 따로 세어, 마지막 조각을 앞 조각에 붙일 때
+    겹친 줄만 빼고 새 줄은 잃지 않는다 (앞 조각이 overlap 줄보다 짧은 경우 포함, #121 A 리뷰 1).
+    """
     segs: list[tuple[int, list[str]]] = []
     cur: list[str] = []
-    n = start = 0
+    carried = n = start = 0
     for idx, ln in enumerate(lines):
         if not cur:
             start = idx
@@ -42,9 +46,10 @@ def split(lines: list[str], target: int, overlap: int) -> list[tuple[int, list[s
         if n >= target:
             segs.append((start, cur))
             cur = cur[-overlap:] if overlap else []
+            carried = len(cur)
             start = idx - len(cur) + 1
             n = sum(len(x) + 1 for x in cur)
-    rest = cur[overlap:] if segs and overlap else cur
+    rest = cur[carried:] if segs else cur
     if rest:
         if segs and sum(len(x) + 1 for x in rest) < target // 3:
             segs[-1] = (segs[-1][0], segs[-1][1] + rest)

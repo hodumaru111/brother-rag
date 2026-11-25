@@ -57,3 +57,18 @@ def test_split_overlaps_and_full_path_header():
 def test_tiny_tail_is_merged_into_previous():
     segs = bs.split(["가" * 200, "나" * 200, "다" * 10], 400, 1)
     assert len(segs) == 1 and segs[0][1][-1] == "다" * 10
+
+
+def test_tail_kept_when_previous_segment_shorter_than_overlap():
+    """앞 조각이 겹침 줄 수보다 짧아도 마지막 새 줄을 잃지 않는다 (#121 A 리뷰 1)."""
+    lines = ["가" * 500, "a", "b", "c"]
+    segs = bs.split(lines, 400, 3)
+    body = [ln for _, seg in segs for ln in seg]
+    assert all(x in body for x in lines)
+
+
+def test_no_line_lost_with_repeated_and_long_lines():
+    lines = ["반복 줄"] * 20 + ["가" * 700] + [f"줄 {i}" for i in range(30)] + ["끝"]
+    segs = bs.split(lines, 400, 3)
+    body = [ln for _, seg in segs for ln in seg]
+    assert set(body) == set(lines) and body[-1] == "끝"

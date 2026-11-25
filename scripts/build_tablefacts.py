@@ -13,6 +13,7 @@ python scripts/build_tablefacts.py --chunks data/processed/chunks.jsonl --out da
 import argparse
 import json
 import re
+import sys
 from pathlib import Path
 
 import pymupdf
@@ -29,6 +30,10 @@ ap.add_argument(
     "--clean-items",
     action="store_true",
     help="항목 이름의 '( >' 같은 추출 찌꺼기 정리 (#118 C 개선판)",
+)
+ap.add_argument(
+    "--audit-csv",
+    help="원문 대조용 표 (chunk_id, 문서, 쪽, 표, 모델, 항목, 값) — 파생 데이터, 커밋 금지",
 )
 args = ap.parse_args()
 root = Path(args.root)
@@ -122,7 +127,14 @@ for c in spec:
             for models, val in segments(value):
                 if re.sub(r"\s+", "", val) not in page_norm:
                     continue
-                scope = models if models else (item_models or None)
+                # 값 칸 모델 묶음과 항목 칸 모델 범위가 함께 있으면 교집합 (#121 A 리뷰 2)
+                if models and item_models:
+                    scope = [m for m in models if m in item_models]
+                    if not scope:
+                        stats["skipped_no_overlap"] = stats.get("skipped_no_overlap", 0) + 1
+                        continue
+                else:
+                    scope = models if models else (item_models or None)
                 fact = f"{title} > {item} | {val}"
                 if scope:
                     targets = [
@@ -166,3 +178,55 @@ with open(dst, "w", encoding="utf-8", newline="\n") as f:
     for d in out:
         f.write(json.dumps(d, ensure_ascii=False) + "\n")
 print(stats, "chunks", len(out))
+
+# ── 자동 검증 (#121 A 리뷰 2): 실패하면 종료 코드 1 ──
+from brag.schemas import Chunk  # noqa: E402
+
+errors: list[str] = []
+ids = [d["chunk_id"] for d in out]
+if len(ids) != len(set(ids)):
+    errors.append("사실 청크 chunk_id 중복")
+for d in out:
+    try:
+        Chunk(**d)
+    except Exception as e:  # noqa: BLE001
+        errors.append(f"{d['chunk_id']} 스키마 오류: {e}")
+    if int(d["chunk_id"].split(":")[2]) <= 200:
+        errors.append(f"{d['chunk_id']} 순번이 0201 미만 (조각 청크 순번과 겹칠 수 있음)")
+    page = pages[(d["document_id"], d["page_start"])]
+    page_norm = re.sub(r"\s+", "", page["text"])
+    if not set(d["applicable_models"]) <= set(page["applicable_models"]):
+        errors.append(f"{d['chunk_id']} 쪽 적용 모델 밖의 모델")
+    for line in d["text"].split("\n")[1:]:
+        value = line.rsplit(" | ", 1)[-1]
+        if re.sub(r"\s+", "", value) not in page_norm:
+            errors.append(f"{d['chunk_id']} 값이 쪽 원문에 없음: {value[:40]}")
+if args.audit_csv:
+    import csv
+
+    with open(args.audit_csv, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(
+            [
+                "chunk_id",
+                "document_id",
+                "pdf_page",
+                "table",
+                "model",
+                "item",
+                "value",
+                "원문 대조(일치?)",
+            ]
+        )
+        for d in out:
+            table = d["text"].split("\n")[0].removeprefix("§ 사양 > ").rsplit(" (", 1)[0]
+            for line in d["text"].split("\n")[1:]:
+                who, item_value = line.split(" | ", 1)
+                item, value = item_value.rsplit(" | ", 1)
+                w.writerow(
+                    [d["chunk_id"], d["document_id"], d["page_start"], table, who, item, value, ""]
+                )
+print("검증:", "통과" if not errors else f"오류 {len(errors)}건")
+for e in errors[:20]:
+    print(" ", e)
+sys.exit(1 if errors else 0)
