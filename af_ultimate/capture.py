@@ -62,8 +62,15 @@ def install_replay(lenient=False):
 
     import brag.generate.llm_steps as LS
 
-    qe = json.loads((WORK / "hybrid/query_embeddings.json").read_text(encoding="utf-8"))
-    rw = json.loads((WORK / "hybrid/rewrite_cache.json").read_text(encoding="utf-8"))
+    # 캐시 파일(비공개·승인 대상)이 없으면 lenient(mock) 모드에서만 빈 캐시로 진행(가짜 임베딩/분해 없음). 엄격 모드는 파일이 반드시 필요
+    def _load(name):
+        f = WORK / "hybrid" / name
+        if not f.is_file() and lenient:
+            return {}
+        return json.loads(f.read_text(encoding="utf-8"))
+
+    qe = _load("query_embeddings.json")
+    rw = _load("rewrite_cache.json")
     miss = []
 
     def emb(self, *a, **kw):
