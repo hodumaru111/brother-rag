@@ -1,0 +1,12 @@
+extends: B_hybrid_minmax_rerank_v10_sub400o3p_tf_k9.yaml
+# 구성 C + 로컬 cross-encoder 재정렬 (bge-reranker-v2-m3, LLM 호출 없음): Hybrid 후보 20개를 다시 줄 세워 근거 5개만 생성에 넣는다
+top_k_final: 5
+optimization:
+  local_rerank:
+    enabled: true
+    model: BAAI/bge-reranker-v2-m3
+    candidates: 20
+    max_chars: 1200
+    batch_size: 8
+    device: cpu
+    max_length: 512

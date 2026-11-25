@@ -187,6 +187,23 @@ class RagPipeline:
             if self.llm_rerank
             else None
         )
+        # 로컬 cross-encoder 재정렬 (optimization.local_rerank): LLM 호출 없이 후보 candidates 개를 다시 줄 세운다.
+        # LLM 리랭킹과 함께 켜지 않는다 (둘 다 최종 근거를 고르는 단계)
+        lc = opt.get("local_rerank") or {}
+        self.local_reranker = None
+        if lc.get("enabled"):
+            if self.llm_rerank:
+                raise ValueError("optimization.local_rerank 와 llm_rerank 는 함께 켤 수 없습니다")
+            from brag.retrieve.cross_rerank import CrossEncoderReranker
+
+            self.local_reranker = CrossEncoderReranker(
+                str(lc["model"]),
+                candidate_k=int(lc.get("candidates", 20)),
+                max_chars=int(lc.get("max_chars", 1200)),
+                batch_size=int(lc.get("batch_size", 8)),
+                device=str(lc.get("device", "cpu")),
+                max_length=int(lc.get("max_length", 512)),
+            )
         # 문서별 후보 보장 (optimization.doc_coverage): 질문 모델에 맞는 문서마다 벡터 상위 per_doc 개를
         # LLM 리랭킹 후보에 넣는다. 빠른 설정 가이드처럼 쪽수가 적은 문서가 큰 설명서에 밀려 후보에서
         # 빠지지 않게 하려는 것이다. 질문 의도·문구로 분기하지 않고 모든 질문·문서에 같은 규칙을 쓴다.
@@ -199,7 +216,11 @@ class RagPipeline:
         if dc.get("enabled"):
             if self.doc_coverage < 1:
                 raise ValueError("optimization.doc_coverage.per_doc 는 1 이상이어야 합니다")
-            if self.reranker is None and not self.coverage_into_context:
+            if (
+                self.reranker is None
+                and self.local_reranker is None
+                and not self.coverage_into_context
+            ):
                 raise ValueError(
                     "optimization.doc_coverage 는 llm_rerank 가 켜져 있거나 into_context 일 때만 쓸 수 있습니다"
                 )
@@ -463,6 +484,8 @@ class RagPipeline:
 
         # LLM 리랭킹이 켜져 있으면 후보를 candidates 개까지 모은 뒤 LLM 이 top_k_final 개를 고른다
         limit = int(self.llm_rerank.get("candidates", 20)) if self.llm_rerank else k_final
+        if self.local_reranker is not None:
+            limit = max(self.local_reranker.candidate_k, k_final)
         if self.unit_select and not self.llm_rerank:
             limit = self.unit_select[1]  # 줄 묶음 선택은 더 많은 후보 조각에서 고른다
         chunks: list[Chunk] = []
@@ -534,6 +557,23 @@ class RagPipeline:
             retrieval[self.stage] = [
                 h.model_copy(update={"rank": n}) for n, h in enumerate(order, 1)
             ]
+        if self.local_reranker is not None and len(chunks) > k_final and not deadline.expired():
+            try:
+                chunks = self.local_reranker.rerank(question, chunks)
+                tr["local_rerank_ok"] = True
+            except Exception:  # noqa: BLE001 - 재정렬 실패는 검색 순위 그대로 진행
+                tr["local_rerank_ok"] = False
+            if tr["local_rerank_ok"]:
+                # 고른 근거를 최종 hits 맨 앞으로 (LLM 리랭킹 경로와 같은 규칙)
+                picked = [c.chunk_id for c in chunks[:k_final]]
+                final = retrieval[self.stage]
+                by_id = {h.chunk_id: h for h in final}
+                order = [by_id[i] for i in picked if i in by_id] + [
+                    h for h in final if h.chunk_id not in set(picked)
+                ]
+                retrieval[self.stage] = [
+                    h.model_copy(update={"rank": n}) for n, h in enumerate(order, 1)
+                ]
         if not self.unit_select:
             chunks = chunks[:k_final]
         if self.coverage_into_context and tr.get("coverage_added") and "llm_rerank_ok" not in tr:

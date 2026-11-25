@@ -31,6 +31,8 @@ generate = ["anthropic==2.5.0", "openai==3.45.0"]
 # 역할 C: 주최측 Runner 가 호출하는 Agent API 서버 (docs/API.md)
 api = ["fastapi==0.162.0", "uvicorn==0.54.0"]
 app = ["streamlit==1.66.1"]
+# 역할 B·C: 로컬 cross-encoder 재정렬 (optimization.local_rerank, 선택). torch 는 CPU 빌드를 따로 설치한다
+rerank = ["sentence-transformers==6.3.0", "torch==2.15.0"]
 all = ["brag[dev,ingest,retrieve,generate,api,app]"]
 
 [tool.setuptools.packages.find]
