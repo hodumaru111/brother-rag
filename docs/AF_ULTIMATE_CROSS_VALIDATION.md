@@ -1,6 +1,18 @@
-# AF Ultimate 및 #121 통합 후보 교차 성능 검증 (Draft)
+# AF Ultimate 및 #121 통합 후보 교차 성능 검증 (검증 전용 — main 병합·운영 배포 대상 아님)
 
 운영 코드(`src/`)·운영 설정·기존 색인은 **수정하지 않는다**. 모든 후보는 `af_ultimate/` 의 런타임 훅(`RagPipeline._search_queries`·`generate_answer`·`answer` 패치)과 실험 설정으로만 동작한다. 공식 평가 문항·정답은 어디에도 쓰지 않았고, 개발 검증셋(DEV40, 185문항 캡처) 진단값은 일반화 근거가 아니다.
+
+## 0. 한 번에 환경 구성 (권장)
+```powershell
+# PR #123 브랜치 체크아웃 루트에서. 데이터 패키지(ZIP 2개)는 팀 공유 드라이브에서 받아 폴더를 지정 (Git/Release 로 배포하지 않음: CONTRIBUTING §5)
+. .\scripts\setup_af_ultimate.ps1 -PackageDir "<팀 공유 드라이브 폴더>"
+```
+Python·의존성 확인 → 패키지 SHA256·내부 manifest 검증 → 정확한 경로에 설치(기존 파일과 SHA 가 다르면 **덮어쓰지 않고 중단**, 이미 정상이면 생략) → `AF_WORK`·`PYTHONPATH`·`PYTHONUTF8`·`AF_ULT_SESS_ROOT` 설정 → 10개 후보 계획 + 무료 mock. **API 0회·신규 임베딩 0회**, 키는 읽지 않음. 패키지: `BROTHER_RAG_PR123_TEAM_DATA_CORE.zip`(청크·색인·AF 데이터·설정), `…_OPTIONAL_CACHES.zip`(질의 캐시·캡처 — 팀 개발/모의 세트 질문 포함, 공식 세트와의 비혼입을 증명할 수 없어 **팀 승인 후에만** `-IncludeCaches`). 계획·mock 에는 캐시가 필요 없다. 이후 §3 의 실제 실행 명령은 그대로.
+
+## 0-1. 비교 기준 구분 (C 검토 반영)
+- **최종 제출 구성은 #122 `xrr20_k5_mx`(main `2072370`, 로컬 cross-encoder 리랭커)** 이며, 이 PR 의 10개 후보(AF 계열, 리랭커 전 #121 `6b4fa98` 기반 C0/C1/C2/C1C2)와 **다른 구성**이다. 표의 수치를 제출 구성과 직접 비교하지 않는다.
+- C 보고 기준(k5_mx): 문항당 약 2.57k tok(서버 로그 total_tokens, 회차당 약 77k), P95 약 14.9초. 이 PR 의 BAL 4,345/q·LITE 3,912/q 는 이보다 토큰이 많아(약 +69%/+52%) Answer 상승분이 토큰 가감점을 넘는지는 **같은 DEV40·같은 채점으로 k5_mx 를 측정한 뒤** 판단한다. k5_mx 기준선 평가는 C 담당자가 수행한다(이 PR·환경 자동화는 중복 실행하지 않음).
+- 이 PR 은 교차 검증 전용이며 main 병합·운영 배포 대상이 아니다. 로컬 리랭커 통합·실험 코드의 `src/` 전환은 범위 밖.
 
 ## 1. 후보 10개 (같은 모델 gpt-6-luna · 같은 평가셋 · 같은 호출 상한, 의도한 설정만 다름)
 | # | 팔 이름 | 내용 | 청크·색인 | 신규 임베딩 |
@@ -97,3 +109,10 @@ DEV30 과 ADD10(draft Gold, 잠정)은 분리해서 기입한다.
 
 ## 7. 알려진 결함
 오프라인 회귀 0 ≠ 실제 정확도 회귀 0 · 중간 집계 표본 불균형 · 소스 트리 불일치(위) · U1 잔여 회귀 1문항(사실 줄이 예산 밖) · C0 재현은 캐시된 질문 분해 사용 · #121 표 사실 청크의 모델 오귀속·각주 부재(AF 표 사실로 보완, 검색 효과 미측정) · `tests/` 와 `af_ultimate/tests` 동시 실행 시 상호 오염 · 실제 공급자 응답 형식 변화는 실행기가 감지 시 중단.
+
+## 8. 운영 전환 전 후속 개선 항목 (C 검토, 이번 PR 범위 밖)
+1. **런타임 몽키패치**: `hook.installed()`/`live.py` 가 `generate_answer`·`_search_queries`·`answer` 를 프로세스 전체에서 교체 → 서버 경로에는 켤 방법이 없음. 운영하려면 `src/` 의 `optimization.*` 옵션(기본 꺼짐)으로 이동.
+2. **동시 요청 안전성**: `Recorder`(last_ids·assembled)와 `live.py` 의 `cur` 상태가 프로세스 단위 공유 → 요청이 겹치면 후보·인용 매핑이 섞일 수 있음. 요청 단위 상태(지역 변수·trace)로 이동 필요.
+3. **usage 계약**: `capture.py`·`live.py` 가 openai SDK 메서드를 감싸는 부분은 실험 전용. 운영 경로는 `call_with_retry` → `LLMCall` 기록만 거쳐야 함(AGENTS 규칙) — 확인 필요.
+4. **인용 계약**: `citation.finalize`(근거 전용 ID·관계 청크 → 원본 청크·쪽, hits 끝 덧붙임)가 API `evidence`·`retrieved_chunk_ids`·Hit@5 계산과 맞는지 서버 경로 테스트 필요.
+5. **데이터 재현**: AF-07d 청크·색인 SHA 와 생성 스크립트(`af_pkg`)를 서버 PC 에서 재현 가능하게 정리.
