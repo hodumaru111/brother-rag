@@ -89,7 +89,8 @@ def _replace_keeping_docs(chunks: list[Chunk], added: list[Chunk], limit: int) -
 def find_tokenizer(retriever: Any) -> Any | None:
     """검색기 안의 BM25 토큰화 함수(Kiwi)를 찾는다. 없으면 None (context_select 는 대체 토큰화를 쓴다).
 
-    Kiwi 를 새로 만들지 않고 검색 단계 인스턴스를 재사용한다 (1GB VM 메모리).
+    Kiwi 를 새로 만들지 않고 검색 단계 인스턴스를 재사용한다 (1GB VM 메모리). B 의 BM25Retriever 비공개
+    메서드(_tokenize)를 쓰므로, 이름이 바뀌면 대체 토큰화(simple_tokenize)로 넘어간다.
     """
     todo, seen = [retriever], set()
     while todo:
@@ -236,7 +237,8 @@ class RagPipeline:
         )
         if self.context_select and self.context_select["max_chars"] < 1:
             raise ValueError("optimization.context_select.max_chars 는 1 이상이어야 합니다")
-        # 질문별 근거 수 (optimization.adaptive_k): 하위 검색어 수 x per_query 를 [min, max] 로 (Adaptive-RAG 방식)
+        # 질문별 근거 수 (optimization.adaptive_k): 하위 검색어 수 x per_query 를 [min, max] 로 (Adaptive-RAG 방식).
+        # LLM 리랭킹이 없는 구성용 (리랭커는 top_k_final 개를 고른 뒤 이 값으로 자른다)
         ak = opt.get("adaptive_k") or {}
         self.adaptive_k = (
             (
@@ -275,6 +277,10 @@ class RagPipeline:
         """검색기를 연결한다. doc_coverage 가 켜져 있으면 그 안의 벡터 검색기를 찾고, 없으면 시작 실패."""
         self._retriever = retriever
         self._tokenizer = find_tokenizer(retriever) if retriever is not None else None
+        if self.unit_select and retriever is not None and find_vector_index(retriever) is None:
+            raise ValueError(
+                "optimization.unit_select 에 쓸 벡터 검색기(질문 임베딩)를 찾지 못했습니다"
+            )
         if self.doc_coverage and retriever is not None:
             index = find_vector_index(retriever)
             if index is None:
