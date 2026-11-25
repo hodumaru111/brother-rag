@@ -23,7 +23,7 @@ from brag.generate.store import ChunkStore
 from brag.generate.units import UnitIndex
 from brag.models import extract_models, in_scope_codes
 from brag.retrieve.base import Retriever
-from brag.retrieve.cross_rerank import ensure_models
+from brag.retrieve.cross_rerank import ensure_models, expand_neighbors
 from brag.retrieve.llm_rerank import LLMReranker, RerankError
 from brag.runtime import Deadline
 from brag.schemas import (
@@ -210,8 +210,12 @@ class RagPipeline:
             )
             # 질문 모델이 2개 이상이면 모델마다 본문에 그 모델 이름이 나오는 근거를 per_model 개 남긴다 (0=끔)
             self.local_per_model = int(lc.get("per_model", 0))
-            if self.local_per_model < 0:
-                raise ValueError("optimization.local_rerank.per_model 은 0 이상이어야 합니다")
+            # 같은 쪽 이웃 조각 넣기 (small-to-big): 질문당 최대 neighbors 개 (0=끔)
+            self.local_neighbors = int(lc.get("neighbors", 0))
+            if self.local_per_model < 0 or self.local_neighbors < 0:
+                raise ValueError(
+                    "optimization.local_rerank.per_model·neighbors 는 0 이상이어야 합니다"
+                )
         # 문서별 후보 보장 (optimization.doc_coverage): 질문 모델에 맞는 문서마다 벡터 상위 per_doc 개를
         # LLM 리랭킹 후보에 넣는다. 빠른 설정 가이드처럼 쪽수가 적은 문서가 큰 설명서에 밀려 후보에서
         # 빠지지 않게 하려는 것이다. 질문 의도·문구로 분기하지 않고 모든 질문·문서에 같은 규칙을 쓴다.
@@ -588,8 +592,14 @@ class RagPipeline:
                 chunks = [c for c in chunks if c.chunk_id in chosen_ids] + [
                     c for c in chunks if c.chunk_id not in chosen_ids
                 ]
+        pool = chunks
         if not self.unit_select:
             chunks = chunks[:k_final]
+        if self.local_reranker is not None and self.local_neighbors:
+            # 같은 쪽 조각이 2개 이상 뽑혔으면 이어지는 조각을 후보에서 더 넣는다 (근거 수 밖, 최대 neighbors 개)
+            added = expand_neighbors(chunks, pool, self.local_neighbors)
+            chunks = chunks + added
+            tr["neighbors_added"] = [c.chunk_id for c in added]
         if (
             self.local_reranker is None
             and self.coverage_into_context

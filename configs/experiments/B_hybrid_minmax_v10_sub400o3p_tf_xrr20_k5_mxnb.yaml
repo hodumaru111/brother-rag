@@ -1,0 +1,5 @@
+extends: B_hybrid_minmax_v10_sub400o3p_tf_xrr20_k5_mx.yaml
+# k5_mx + 같은 쪽 이웃 조각 넣기: 같은 쪽 조각이 2개 이상 뽑히면 사이·다음 조각을 후보에서 최대 2개 더 넣는다
+optimization:
+  local_rerank:
+    neighbors: 2

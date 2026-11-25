@@ -113,3 +113,43 @@ def ensure_models(chunks: list[Chunk], models: list[str], k: int, per_model: int
             top.append(add)
             rest.append(drop)
     return [chunks[i] for i in sorted(top)] + [chunks[i] for i in sorted(rest)]
+
+
+def _page_seq(chunk_id: str) -> tuple[str, int] | None:
+    """'문서:p0555:0004' -> ('문서:p0555', 4). 형식이 다르면 None."""
+    head, sep, seq = chunk_id.rpartition(":")
+    return (head, int(seq)) if sep and seq.isdigit() else None
+
+
+def expand_neighbors(
+    selected: list[Chunk], pool: list[Chunk], max_add: int, max_seq: int = 200
+) -> list[Chunk]:
+    """같은 쪽 이웃 조각 넣기 (small-to-big). 반환: selected 뒤에 붙일 청크 (최대 max_add 개).
+
+    선택 근거에 같은 쪽 조각(순번 max_seq 이하 = 조각 청크, 표 사실 문장 제외)이 2개 이상이면 그 쪽은 내용이
+    여러 조각으로 이어지는 것으로 보고, 선택된 순번 사이의 빈 조각과 마지막 다음 조각을 pool(재정렬 후보)에서
+    찾아 넣는다. 쪽 순서는 선택 근거 안에서 가장 먼저 나온 순서, 같은 쪽 안에서는 순번 순서다.
+    질문 문구가 아니라 chunk_id 의 쪽·순번만 본다.
+    """
+    if max_add < 1:
+        return []
+    have = {c.chunk_id for c in selected}
+    by_id = {c.chunk_id: c for c in pool}
+    pages: dict[str, list[int]] = {}
+    for c in selected:
+        ps = _page_seq(c.chunk_id)
+        if ps and ps[1] <= max_seq:
+            pages.setdefault(ps[0], []).append(ps[1])
+    out: list[Chunk] = []
+    for page, seqs in pages.items():
+        if len(seqs) < 2:
+            continue
+        lo, hi = min(seqs), max(seqs)
+        for s in [*range(lo + 1, hi), hi + 1]:
+            cid = f"{page}:{s:04d}"
+            if cid in by_id and cid not in have:
+                out.append(by_id[cid])
+                have.add(cid)
+                if len(out) >= max_add:
+                    return out
+    return out

@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from brag.retrieve.cross_rerank import CrossEncoderReranker, ensure_models
+from brag.retrieve.cross_rerank import CrossEncoderReranker, ensure_models, expand_neighbors
 from brag.schemas import Chunk
 
 
@@ -93,3 +93,24 @@ def test_ensure_models_single_model_or_off_is_noop():
     chunks = [_chunk(1, "a"), _chunk(2, "MFC-T930DW")]
     assert ensure_models(chunks, ["MFC-T930DW"], k=1, per_model=1) == chunks
     assert ensure_models(chunks, ["DCP-T530DW", "MFC-T930DW"], k=1, per_model=0) == chunks
+
+
+def _sub(page: int, seq: int) -> Chunk:
+    c = _chunk(page, f"p{page} s{seq}")
+    return c.model_copy(update={"chunk_id": f"sample:p{page:04d}:{seq:04d}"})
+
+
+def test_expand_neighbors_adds_next_and_gap_of_same_page():
+    selected = [_sub(5, 1), _sub(5, 3), _sub(9, 1)]
+    pool = [*selected, _sub(5, 2), _sub(5, 4), _sub(9, 2), _sub(5, 5)]
+    out = expand_neighbors(selected, pool, max_add=5)
+    # 쪽 5: 빈 조각 2 + 다음 조각 4. 쪽 9 는 조각이 하나뿐이라 넣지 않는다
+    assert [c.chunk_id for c in out] == ["sample:p0005:0002", "sample:p0005:0004"]
+
+
+def test_expand_neighbors_respects_limit_pool_and_fact_rows():
+    selected = [_sub(5, 1), _sub(5, 2)]
+    assert expand_neighbors(selected, selected, max_add=2) == []  # 후보에 없으면 넣지 않는다
+    assert expand_neighbors(selected, [*selected, _sub(5, 3)], max_add=0) == []
+    facts = [_sub(5, 201), _sub(5, 202)]  # 표 사실 문장 순번(>200)은 이어지는 조각으로 보지 않는다
+    assert expand_neighbors(facts, [*facts, _sub(5, 203)], max_add=2) == []
