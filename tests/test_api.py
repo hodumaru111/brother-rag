@@ -6,14 +6,15 @@ import json
 import logging
 import os
 import time
-from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
 from brag.app.contract import MAX_EVIDENCE, MAX_RESPONSE_BYTES, MAX_RETRIEVED_CHUNK_IDS
 from brag.app.convert import to_internal_chunk_id, to_response_chunk_id
-from brag.app.runner_archive import RunnerArchive
+from brag.app.runner_archive import ArchiveCapacityExceeded, RunnerArchive
 from brag.app.server import create_app
 from brag.config import load_config
 from brag.runtime import Deadline
@@ -215,6 +216,33 @@ def test_runner_archive_error_preserves_the_server_response(tmp_path, caplog, mo
         "error": "OSError",
     }
     assert "fixture content" not in caplog.text
+
+
+def test_runner_archive_budget_under_concurrent_writes_and_across_days(tmp_path):
+    tmp_path.chmod(0o700)
+    day = datetime(2026, 11, 25, tzinfo=UTC)
+    body = b'{"answer":"public test answer"}'
+    question = "Public test question"
+    RunnerArchive(tmp_path).append(day, "r-one", question, body)
+    first_day = tmp_path / "2026-11-25.jsonl"
+    line_size = first_day.stat().st_size
+    archive = RunnerArchive(tmp_path, max_bytes=2 * line_size)
+    next_day = day + timedelta(days=1)
+
+    def try_append(request_id):
+        try:
+            archive.append(next_day, request_id, question, body)
+        except ArchiveCapacityExceeded:
+            return False
+        return True
+
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        accepted = list(workers.map(try_append, ("r-two", "r-003", "r-004", "r-005")))
+    assert sum(accepted) == 1
+    assert first_day.stat().st_size == line_size
+    lines = (tmp_path / "2026-11-26.jsonl").read_text("utf-8").splitlines()
+    assert len(lines) == 1
+    assert json.loads(lines[0])["response"] == json.loads(body)
 
 
 def test_health():

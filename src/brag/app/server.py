@@ -42,7 +42,7 @@ from brag.app.convert import (
     to_response,
     usage_is_complete,
 )
-from brag.app.runner_archive import RunnerArchive, is_runner_request_id
+from brag.app.runner_archive import DEFAULT_MAX_BYTES, RunnerArchive, is_runner_request_id
 from brag.config import load_config
 from brag.pipeline import Pipeline, RagPipeline, answer_with_timeout, build_pipeline
 from brag.run import git_sha as current_git_sha
@@ -183,7 +183,8 @@ def main() -> None:
     archive_dir = os.environ.get("BRAG_RUNNER_ARCHIVE_DIR")
     if archive_dir:
         try:
-            runner_archive = RunnerArchive(Path(archive_dir))
+            max_bytes = int(os.environ.get("BRAG_RUNNER_ARCHIVE_MAX_BYTES", DEFAULT_MAX_BYTES))
+            runner_archive = RunnerArchive(Path(archive_dir), max_bytes=max_bytes)
         except (OSError, ValueError) as exc:
             _log_event(event="runner_archive_disabled", error=type(exc).__name__)
     app = create_app(cfg, runner_archive=runner_archive)

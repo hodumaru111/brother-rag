@@ -12,6 +12,8 @@ from threading import Lock
 
 KST = timezone(timedelta(hours=9), "KST")
 RUNNER_ID = re.compile(r"r-[A-Za-z0-9_.-]{1,62}\Z")
+DAILY_ARCHIVE = re.compile(r"\d{4}-\d{2}-\d{2}\.jsonl\Z")
+DEFAULT_MAX_BYTES = 64 * 1024 * 1024
 
 
 def is_runner_request_id(request_id: str | None) -> bool:
@@ -22,13 +24,20 @@ def is_runner_request_id(request_id: str | None) -> bool:
     )
 
 
+class ArchiveCapacityExceeded(OSError):
+    """The private archive has reached its storage budget."""
+
+
 class RunnerArchive:
-    def __init__(self, directory: Path) -> None:
+    def __init__(self, directory: Path, max_bytes: int = DEFAULT_MAX_BYTES) -> None:
         info = directory.lstat()
         if not directory.is_absolute() or not stat.S_ISDIR(info.st_mode):
             raise ValueError("Runner archive needs an absolute directory path")
+        if max_bytes <= 0:
+            raise ValueError("Runner archive requires a positive storage limit")
         self._require_private(info)
         self.directory = directory
+        self.max_bytes = max_bytes
         self._lock = Lock()
 
     @staticmethod
@@ -50,6 +59,14 @@ class RunnerArchive:
         path = self.directory / f"{timestamp.date()}.jsonl"
         flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
         with self._lock:
+            with os.scandir(self.directory) as entries:
+                used_bytes = sum(
+                    entry.stat(follow_symlinks=False).st_size
+                    for entry in entries
+                    if DAILY_ARCHIVE.fullmatch(entry.name) and entry.is_file(follow_symlinks=False)
+                )
+            if used_bytes + len(line) > self.max_bytes:
+                raise ArchiveCapacityExceeded("Runner archive storage limit reached")
             fd = os.open(path, flags, 0o600)
             try:
                 info = os.fstat(fd)
