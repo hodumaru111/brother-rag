@@ -1,0 +1,6 @@
+extends: B_hybrid_minmax_rerank_v10_k6_page_tf2.yaml
+# Answer 개선 후보 A2: 후보 A(쪽 단위 근거 6 + 표 사실 문장 보충 2 + v10 + 질문 분해 none)에서
+# 표 사실 문장을 --merge-common 으로 (같은 표의 공통 값을 모델별 사실 청크에 함께). 로컬 파생물(커밋 금지)
+data:
+  chunks: data/processed/chunks_page_tfmc.jsonl
+  index_dir: data/index.page_tfmc

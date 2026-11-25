@@ -32,6 +32,11 @@ ap.add_argument(
     help="항목 이름의 '( >' 같은 추출 찌꺼기 정리 (#118 C 개선판)",
 )
 ap.add_argument(
+    "--merge-common",
+    action="store_true",
+    help="같은 쪽·표의 공통 값을 모델별 사실 청크에도 함께 넣기 (#121 후속, Answer 개선 실험)",
+)
+ap.add_argument(
     "--audit-csv",
     help="원문 대조용 표 (chunk_id, 문서, 쪽, 표, 모델, 항목, 값) — 파생 데이터, 커밋 금지",
 )
@@ -151,6 +156,21 @@ for c in spec:
                         f"{args.common_label} | {fact}"
                     )
                     stats["common_facts"] += 1
+
+if args.merge_common:
+    # 같은 쪽·표의 공통 값을 그 표의 모델별 청크에도 함께 넣는다 (ADF 최대 매수처럼 모델 구분 없이 적힌
+    # 수치가 모델별 청크와 함께 근거에 들어오게). 모델별 청크가 없는 표는 공통 청크를 그대로 둔다
+    for key in [k for k in groups if k[3] == "공통"]:
+        doc, no, title, _ = key
+        owners = [k for k in groups if k[:3] == (doc, no, title) and k[3] != "공통"]
+        if not owners:
+            continue
+        common = groups.pop(key)
+        for k in owners:
+            groups[k] = groups[k] + [
+                ln.replace(f"{args.common_label} | ", f"{k[3]} | (공통 값) ") for ln in common
+            ]
+        stats["merged_common_tables"] = stats.get("merged_common_tables", 0) + 1
 
 out, seq = [], {}
 for (doc, no, title, who), facts in sorted(groups.items()):
