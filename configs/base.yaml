@@ -73,6 +73,11 @@ optimization:
     enabled: false
     prompt: cite_repair_v1
     min_remaining_s: 8      # 남은 시간이 이 이하면 복구하지 않음 (시간 초과로 P95 를 늘리지 않게)
+  unit_select:             # 임베딩 기반 줄 묶음 선택: 후보 조각 candidates 개에서 질문과 가까운 줄 묶음만 max_chars 안에서 (C)
+    enabled: false
+    path: null              # 색인할 때 만든 units.npz
+    candidates: 14
+    max_chars: 2400
   extra_rows:              # chunk_type=table_row 청크를 근거 자리 밖 보충 칸으로 (질문 관련 행만, C)
     enabled: false
     max_chunks: 1

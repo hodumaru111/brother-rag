@@ -1,0 +1,5 @@
+extends: B_hybrid_minmax_rerank_v10_sub400o3_tf.yaml
+# 결합: 표 좌표 사실 문장 보충 칸 + 프롬프트 v11(사양표 읽는 법) + 근거 7개 (#118)
+top_k_final: 7
+generation:
+  prompt_version: v11

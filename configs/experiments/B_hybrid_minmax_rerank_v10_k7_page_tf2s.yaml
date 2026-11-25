@@ -1,0 +1,5 @@
+extends: B_hybrid_minmax_rerank_v10_k7_page_tf2.yaml
+# 4~5k 후보 B: 쪽 단위 근거 7 + 사양 행 보충 칸 2(각 150자) + v10 + 질문 분해 none
+optimization:
+  extra_rows:
+    max_chars: 150

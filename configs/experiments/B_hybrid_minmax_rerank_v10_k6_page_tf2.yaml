@@ -1,0 +1,5 @@
+extends: B_hybrid_minmax_rerank_v10_k6_page_tf.yaml
+# 4~5k 후보 A: 쪽 단위 근거 6 + 사양 행 보충 칸 2 + v10 + 질문 분해 none
+optimization:
+  extra_rows:
+    max_chunks: 2

@@ -20,6 +20,7 @@ from brag.generate.llm import MAX_ERROR_CHARS, LLMClient
 from brag.generate.prompt import load_template
 from brag.generate.select import select_lines, simple_tokenize
 from brag.generate.store import ChunkStore
+from brag.generate.units import UnitIndex
 from brag.models import extract_models, in_scope_codes
 from brag.retrieve.base import Retriever
 from brag.retrieve.llm_rerank import LLMReranker, RerankError
@@ -204,6 +205,14 @@ class RagPipeline:
         # 검색 전용 맥락 줄 빼기 (optimization.context_strip_prefix): 색인할 때 조각 본문 첫 줄에 붙인 맥락 문장
         # (예: "⟦맥락⟧ ...", Contextual Retrieval)은 검색에만 쓰고 답변 생성 입력에서는 뺀다 (평가 토큰 증가 없음)
         self.context_strip_prefix = str(opt.get("context_strip_prefix") or "")
+        # 임베딩 기반 줄 묶음 선택 (optimization.unit_select): 후보 조각 candidates 개를 모은 뒤, 질문과 의미가 가까운
+        # 줄 묶음만 max_chars 안에서 고른다. 묶음 벡터 파일은 색인할 때 만든다 (없으면 시작 실패)
+        us = opt.get("unit_select") or {}
+        self.unit_select = (
+            (UnitIndex(us["path"]), int(us.get("candidates", 14)), int(us.get("max_chars", 2400)))
+            if us.get("enabled")
+            else None
+        )
         # 사양 행 보충 칸 (optimization.extra_rows): chunk_type=table_row 청크(모델·항목·값 행)는 근거 자리를
         # 차지하지 않게 따로 모으고, 생성 근거 뒤에 max_chunks 개까지 질문 관련 행만 max_chars 안에서 덧붙인다
         er = opt.get("extra_rows") or {}
@@ -448,6 +457,8 @@ class RagPipeline:
 
         # LLM 리랭킹이 켜져 있으면 후보를 candidates 개까지 모은 뒤 LLM 이 top_k_final 개를 고른다
         limit = int(self.llm_rerank.get("candidates", 20)) if self.llm_rerank else k_final
+        if self.unit_select and not self.llm_rerank:
+            limit = self.unit_select[1]  # 줄 묶음 선택은 더 많은 후보 조각에서 고른다
         chunks: list[Chunk] = []
         rows_found: list[Chunk] = []
         seen: set[str] = set()
@@ -517,7 +528,8 @@ class RagPipeline:
             retrieval[self.stage] = [
                 h.model_copy(update={"rank": n}) for n, h in enumerate(order, 1)
             ]
-        chunks = chunks[:k_final]
+        if not self.unit_select:
+            chunks = chunks[:k_final]
         if self.coverage_into_context and tr.get("coverage_added") and "llm_rerank_ok" not in tr:
             # 리랭킹 없이 보강 근거를 넣었으면 생성 근거를 최종 hits 맨 앞으로 (리랭킹 경로와 같은 규칙):
             # 응답 retrieved_chunk_ids(최대 20)와 Hit@5 가 실제로 생성에 쓴 근거를 반영하게 한다
@@ -564,6 +576,12 @@ class RagPipeline:
                 for n, c in enumerate(chunks)
             ]
 
+        if self.unit_select:
+            units, _, max_chars = self.unit_select
+            vec = find_vector_index(self.retriever)
+            qvecs = [vec.embed_query(q) for q in queries]
+            chunks = units.select(chunks, qvecs, max_chars)
+            tr["context"] = [c.chunk_id for c in chunks]
         if self.extra_rows and rows_found:
             n_rows, n_chars = self.extra_rows
             tokenize = self._tokenizer or simple_tokenize
