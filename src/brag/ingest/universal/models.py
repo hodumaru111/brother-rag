@@ -28,7 +28,10 @@ class Status(StrEnum):
     """문서 처리 최종 상태. 실패·복구를 성공으로 위장하지 않는다."""
 
     OK = "OK"  # 기본 파서 성공
-    RECOVERED = "RECOVERED"  # 대체 파서로 복구
+    RECOVERED = "RECOVERED"  # 대체 파서로 복구, 필요한 구조도 보존
+    DEGRADED = "DEGRADED"  # 텍스트는 복구했으나 구조(표·제목 등) 손실 → 기본 색인 보류
+    REVIEW_REQUIRED = "REVIEW_REQUIRED"  # 민감정보·권한·인코딩 미확정 등 사람 검수 필요
+    NEEDS_OCR = "NEEDS_OCR"  # 텍스트 레이어가 없어 OCR 이 필요(이번 단계 범위 밖)
     FAILED = "FAILED"  # 모든 파서 실패 또는 차단 오류 → 색인 제외
     UNSUPPORTED = "UNSUPPORTED"  # 아직 구현되지 않았거나 지원하지 않는 형식
     SKIPPED = "SKIPPED"  # 빈 파일 등 처리할 내용이 없음
@@ -151,6 +154,8 @@ class SourceDocument:
     exclusion_reasons: list[str] = field(default_factory=list)
     fallback_used: bool = False
     fallback_reason: str | None = None
+    # 복구 정보: 원래 파서·대체 파서·사유·손실된 구조(정상 파서 성공이면 빈 dict)
+    recovery: dict[str, Any] = field(default_factory=dict)
     validation_status: str = "NOT_RUN"
     problems: list[dict[str, Any]] = field(default_factory=list)
     duplicate_of: str | None = None

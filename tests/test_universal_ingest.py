@@ -70,8 +70,14 @@ def doc_events(events, doc_id):
 
 
 class FailingParser:
-    def __init__(self, name="failing", error="csv_malformed", terminal=False):
-        self.name, self.version = name, "0"
+    def __init__(
+        self,
+        name="failing",
+        error="csv_malformed",
+        terminal=False,
+        structure=frozenset({"rows", "columns"}),
+    ):
+        self.name, self.version, self.structure = name, "0", structure
         self._error, self._terminal = error, terminal
         self.calls = 0
 
@@ -157,7 +163,7 @@ def test_csv_delimiters(text, delimiter):
 
 
 def test_csv_quoted_newline_cell_keeps_line_range():
-    text = 'name,note\nA,"line1\nline2"\nB,plain\n'
+    text = 'id,note\n1,"line1\nline2"\n2,plain\n'
     p = CsvParser().parse(text, ParseContext("d", Limits()))
     row = [b for b in p.blocks if b.kind == "table_row"][0]
     assert (row.locator.line_start, row.locator.line_end) == (2, 3)
@@ -238,7 +244,9 @@ def test_csv_content_in_txt_is_flagged_but_processed(tmp_path):
 def test_encodings(tmp_path, text, encoding):
     s, _ = run(tmp_path, {"e.txt": text.encode(encoding)})
     r = by_name(s, "e.txt")
-    assert r.status is Status.OK
+    assumed = encoding in ("cp949", "utf-16-le")  # 확정이 아닌 추정 인코딩은 검수 대상
+    assert r.status is (Status.REVIEW_REQUIRED if assumed else Status.OK)
+    assert ("encoding_unverified" in r.document.exclusion_reasons) == assumed
     assert " ".join(c.text for c in r.chunks).replace("\n", " ") == text.replace("\n", " ")
     expect = {
         "utf-8-sig": "utf-8-sig",
@@ -303,11 +311,11 @@ def test_malformed_csv_recovers_via_text_parser(tmp_path):
     bad = 'a,b\n1,"unterminated\n2,3\n'
     s, events = run(tmp_path, {"m.csv": bad})
     r = by_name(s, "m.csv")
-    assert r.status is Status.RECOVERED and r.document.fallback_used
+    assert r.status is Status.DEGRADED and r.document.fallback_used
     assert r.document.effective_format == "txt" and r.document.parser["name"] == "text"
     assert r.document.fallback_reason == "csv_malformed"
     assert [a["status"] for a in r.attempts] == ["failed", "ok"]
-    assert r.chunks and r.document.status == "RECOVERED"
+    assert r.chunks and r.document.status == "DEGRADED"
 
 
 def test_ragged_csv_and_prose_csv_fall_back(tmp_path):
@@ -317,7 +325,7 @@ def test_ragged_csv_and_prose_csv_fall_back(tmp_path):
     s, _ = run(tmp_path, {"r.csv": ragged, "p.csv": prose})
     assert by_name(s, "r.csv").document.fallback_reason == "inconsistent_columns"
     assert by_name(s, "p.csv").document.fallback_reason == "not_tabular"
-    assert s.counts == {"RECOVERED": 2}
+    assert s.counts == {"DEGRADED": 2}
     mild = "a,b,c\n" + "1,2,3\n" * 20 + "4,5\n"  # 일부 행만 어긋나면 경고만, 파서는 성공
     s2, _ = run(tmp_path, {"mild.csv": mild}, out=tmp_path / "o2")
     r = by_name(s2, "mild.csv")
@@ -327,18 +335,20 @@ def test_ragged_csv_and_prose_csv_fall_back(tmp_path):
 def test_unclosed_code_fence_recovers_markdown(tmp_path):
     s, events = run(tmp_path, {"f.md": "# 제목\n\n```py\nprint(1)\n\n본문\n"})
     r = by_name(s, "f.md")
-    assert r.status is Status.RECOVERED and r.document.fallback_reason == "unclosed_code_fence"
+    assert r.status is Status.DEGRADED and r.document.fallback_reason == "unclosed_code_fence"
     names = [(e["event"], e["status"]) for e in events if e["stage"] == "parse"]
     assert names == [
         ("attempt", "failed"),
         ("fallback_switch", "switch"),
         ("attempt", "ok"),
-        ("recovered", "RECOVERED"),
+        ("degraded", "DEGRADED"),
     ]
 
 
 def test_quality_failure_triggers_fallback_and_is_revalidated(tmp_path):
-    reg = registry_with("txt", EmptyBlocksParser("hollow"), TextParser())
+    reg = registry_with(
+        "txt", EmptyBlocksParser("hollow", structure=frozenset({"paragraphs"})), TextParser()
+    )
     s, events = run(tmp_path, {"q.txt": "내용이 있는 파일"}, PipelineConfig(registry=reg))
     r = by_name(s, "q.txt")
     assert r.status is Status.RECOVERED and r.document.fallback_reason == "quality:EMPTY_BODY"
@@ -390,7 +400,9 @@ def test_max_attempts_bounds_retries(tmp_path):
 
 
 def test_parser_crash_does_not_stop_batch(tmp_path):
-    reg = registry_with("txt", CrashingParser("crash"), TextParser())
+    reg = registry_with(
+        "txt", CrashingParser("crash", structure=frozenset({"paragraphs"})), TextParser()
+    )
     s, events = run(tmp_path, {"a.txt": "첫째", "b.txt": "둘째"}, PipelineConfig(registry=reg))
     assert s.counts == {"RECOVERED": 2}
     assert all(r.attempts[0]["error_type"] == "parser_exception" for r in s.results)
@@ -440,7 +452,7 @@ def test_event_order_and_status_consistency(tmp_path):
         ("parse", "attempt"),
         ("parse", "fallback_switch"),
         ("parse", "attempt"),
-        ("parse", "recovered"),
+        ("parse", "degraded"),
         ("validate", "source"),
     ]
     assert doc_events(events, by_name(s, "pdf.txt").document.doc_id) == [

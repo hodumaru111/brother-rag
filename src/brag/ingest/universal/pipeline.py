@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import uuid
 from collections import Counter
 from dataclasses import asdict, dataclass, field
@@ -25,6 +24,13 @@ from brag.ingest.universal.dedup import mark_exact_duplicates
 from brag.ingest.universal.detector import read_and_detect
 from brag.ingest.universal.event_log import EventLog, Stopwatch, sanitize_message
 from brag.ingest.universal.fallback import FallbackPolicy, run_chain
+from brag.ingest.universal.guard import (  # noqa: F401  (OutputGuardError·find_repo_root 재노출)
+    OutputGuardError,
+    assert_output_safe,
+    ensure_subdir,
+    find_repo_root,
+    safe_write,
+)
 from brag.ingest.universal.limits import Limits
 from brag.ingest.universal.models import (
     Detection,
@@ -44,12 +50,7 @@ from brag.ingest.universal.validator import (
     validation_status,
 )
 
-PROTECTED = ("data/raw", "data/processed", "data/index", "configs", "src", "eval", ".git")
 REPORT_SCHEMA = "universal-ingest-report/1"
-
-
-class OutputGuardError(Exception):
-    pass
 
 
 @dataclass
@@ -58,6 +59,9 @@ class PipelineConfig:
     policy: ChunkPolicy = field(default_factory=ChunkPolicy)
     fallback: FallbackPolicy = field(default_factory=FallbackPolicy)
     allow_unknown_permission: bool = False
+    allow_degraded: bool = False  # 구조 손실(DEGRADED) 복구본도 indexable 로 허용(기본 보류)
+    accept_guessed_encoding: bool = False  # 추정 인코딩(CP949 등)을 확정으로 받아들임(기본 검수)
+    csv_header: str = "auto"  # auto | yes | no
     manifest: dict[str, dict[str, dict[str, Any]]] | None = None
     registry: ParserRegistry = field(default_factory=default_registry)
 
@@ -70,25 +74,7 @@ class BatchSummary:
     log_path: Path | None
     counts: dict[str, int]
     chunks_sha256: str
-
-
-def find_repo_root() -> Path | None:
-    for parent in Path(__file__).resolve().parents:
-        if (parent / "pyproject.toml").is_file():
-            return parent
-    return None
-
-
-def assert_output_safe(out_dir: Path, repo_root: Path | None = None) -> None:
-    """운영 데이터·설정·소스 경로에 쓰는 것을 거부한다."""
-    root = repo_root if repo_root is not None else find_repo_root()
-    if root is None:
-        return
-    target = out_dir.resolve()
-    for rel in PROTECTED:
-        guarded = (root / rel).resolve()
-        if target == guarded or guarded in target.parents:
-            raise OutputGuardError(f"보호된 경로에는 출력할 수 없음: {rel}")
+    log_violations: int = 0  # 로그 필드 허용값 위반 수(정상 실행은 0)
 
 
 _STATUS_FOR_DETECT = {
@@ -118,23 +104,41 @@ def _finish(
     fallback_reason: str | None,
     v_status: str,
     sw: Stopwatch,
+    recovery: dict[str, Any] | None = None,
+    degraded: bool = False,
 ) -> DocResult:
     sha = detection.sha256 if detection else None
     entry = meta.lookup(cfg.manifest, name, sha)
     doc: SourceDocument = meta.build_source_document(
         file_name=name, detection=detection, text=text, parsed=parsed, entry=entry, status=status
     )
-    reasons: list[str] = []
-    if status not in (Status.OK, Status.RECOVERED):
-        reasons.append(f"status_{status.value.lower()}")
     codes = {p.code for p in problems}
+    perm = doc.permission["status"]
+    encoding_unverified = "ENCODING_ASSUMED" in codes and not cfg.accept_guessed_encoding
+    review = (
+        bool(codes & {"PII_SUSPECTED", "SECRET_SUSPECTED"})
+        or perm == "restricted"
+        or encoding_unverified
+    )
+    if review and status in (Status.OK, Status.RECOVERED, Status.DEGRADED):
+        status = Status.REVIEW_REQUIRED  # 사람 검수 필요: 색인 보류, 사유는 exclusion_reasons
+    doc.status = status.value
+    reasons: list[str] = []
+    if status in (Status.FAILED, Status.UNSUPPORTED, Status.SKIPPED, Status.NEEDS_OCR):
+        reasons.append(f"status_{status.value.lower()}")
+    if degraded and not cfg.allow_degraded:
+        reasons.append("structure_degraded")
     if "PII_SUSPECTED" in codes:
         reasons.append("pii_suspected")
     if "SECRET_SUSPECTED" in codes:
         reasons.append("secret_suspected")
-    if doc.permission["status"] != "permitted" and not cfg.allow_unknown_permission:
-        reasons.append(f"permission_{doc.permission['status']}")
+    if encoding_unverified:
+        reasons.append("encoding_unverified")
+    if perm == "restricted" or (perm != "permitted" and not cfg.allow_unknown_permission):
+        reasons.append(f"permission_{perm}")
     doc.exclusion_reasons = reasons
+    if recovery:
+        doc.recovery = {**recovery, "review_required": status is Status.REVIEW_REQUIRED}
     doc.indexable = not reasons
     doc.fallback_used = fallback_used
     doc.fallback_reason = fallback_reason
@@ -162,6 +166,13 @@ def _finish(
         validation_status=v_status,
     )
     return DocResult(name, status, detection, doc, chunks, error_type, attempts)
+
+
+def _hints(det: Detection, cfg: PipelineConfig) -> dict[str, str]:
+    hints = {"csv_header": cfg.csv_header}
+    if det.declared_ext == ".tsv":
+        hints["delimiter"] = "\t"  # 선언된 TSV 는 탭만 검사(다른 구분자로 추정하지 않음)
+    return hints
 
 
 def process_file(path: str | Path, cfg: PipelineConfig, log: EventLog) -> DocResult:
@@ -223,6 +234,10 @@ def process_file(path: str | Path, cfg: PipelineConfig, log: EventLog) -> DocRes
         warning_count=1 if det.ext_mismatch else 0,
     )
     problems: list[Problem] = []
+    if any(r.startswith("encoding_assumed") for r in det.reasons):
+        problems.append(
+            Problem("ENCODING_ASSUMED", "warning", "인코딩이 확정이 아닌 추정(검수 필요)")
+        )
     if det.ext_mismatch:
         problems.append(
             Problem(
@@ -271,7 +286,7 @@ def process_file(path: str | Path, cfg: PipelineConfig, log: EventLog) -> DocRes
     outcome = run_chain(
         chain,
         text,
-        ParseContext(doc_id, cfg.limits),
+        ParseContext(doc_id, cfg.limits, _hints(det, cfg)),
         cfg.fallback,
         log,
         document_id=doc_id,
@@ -294,6 +309,24 @@ def process_file(path: str | Path, cfg: PipelineConfig, log: EventLog) -> DocRes
         )
     parsed = outcome.parsed
     empty["parsed"] = parsed
+    recovery: dict[str, Any] = {}
+    if outcome.fallback_used:
+        recovery = {
+            "original_parser": outcome.original_parser,
+            "fallback_parser": outcome.fallback_parser,
+            "reason": outcome.fallback_reason,
+            "structure_loss": outcome.structure_loss,
+        }
+        if outcome.structure_loss:
+            problems.append(
+                Problem(
+                    "STRUCTURE_LOSS",
+                    "warning",
+                    "대체 파서로 텍스트는 복구했으나 구조 손실: "
+                    + ",".join(outcome.structure_loss),
+                    len(outcome.structure_loss),
+                )
+            )
 
     sw_val = Stopwatch()
     problems += validate_source(text, parsed.blocks, parsed.format_used)
@@ -354,7 +387,15 @@ def process_file(path: str | Path, cfg: PipelineConfig, log: EventLog) -> DocRes
             c.flags = sorted({*c.flags, *extra})
     empty["chunks"] = chunks
     return _finish(
-        log, cfg, name=name, status=outcome.status, detection=det, error_type=None, **empty
+        log,
+        cfg,
+        name=name,
+        status=outcome.status,
+        detection=det,
+        error_type=None,
+        recovery=recovery,
+        degraded=outcome.status is Status.DEGRADED,
+        **empty,
     )
 
 
@@ -368,13 +409,6 @@ def collect_inputs(inputs: list[Path], recursive: bool = False) -> list[Path]:
         else:
             found.append(item)
     return sorted(found, key=lambda p: (p.name, str(p)))
-
-
-def _write_atomic(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + f".tmp-{os.getpid()}")
-    tmp.write_bytes(data)
-    os.replace(tmp, path)
 
 
 def _jsonl(rows: list[dict[str, Any]]) -> bytes:
@@ -393,6 +427,9 @@ def process_paths(
     repo_root: Path | None = None,
 ) -> BatchSummary:
     assert_output_safe(out_dir, repo_root)
+    out_dir = out_dir.resolve()
+    ensure_subdir(out_dir, "artifacts")
+    ensure_subdir(out_dir, "logs")
     run_id = run_id or datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:6]
     log_path = out_dir / "logs" / f"events-{run_id}.jsonl"
     log = EventLog(log_path, run_id, clock)
@@ -467,11 +504,12 @@ def process_paths(
         "documents_sha256": hashlib.sha256(docs_bytes).hexdigest(),
     }
     art = out_dir / "artifacts"
-    _write_atomic(art / "chunks.jsonl", chunks_bytes)
-    _write_atomic(art / "documents.jsonl", docs_bytes)
-    _write_atomic(
+    safe_write(art / "chunks.jsonl", chunks_bytes, out_dir)
+    safe_write(art / "documents.jsonl", docs_bytes, out_dir)
+    safe_write(
         art / "report.json",
         (json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode(),
+        out_dir,
     )
 
     log.emit(
@@ -486,12 +524,18 @@ def process_paths(
         "started_at": started,
         "ended_at": (clock or (lambda: datetime.now(UTC)))().isoformat(),
         "events": log.events[-1]["seq"],
+        "log_violations": len(log.violations),
         "artifacts_sha256": {
             "chunks": report["chunks_sha256"],
             "documents": report["documents_sha256"],
         },
     }
-    _write_atomic(
-        out_dir / "logs" / f"run-{run_id}.json", (json.dumps(run_info, indent=2) + "\n").encode()
+    safe_write(
+        out_dir / "logs" / f"run-{run_id}.json",
+        (json.dumps(run_info, indent=2) + "\n").encode(),
+        out_dir,
+        overwrite=False,  # 이전 실행 기록을 덮어쓰지 않는다
     )
-    return BatchSummary(run_id, results, art, log_path, dict(counts), report["chunks_sha256"])
+    return BatchSummary(
+        run_id, results, art, log_path, dict(counts), report["chunks_sha256"], len(log.violations)
+    )

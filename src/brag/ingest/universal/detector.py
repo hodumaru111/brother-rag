@@ -21,7 +21,13 @@ from brag.ingest.universal.models import Detection, DetectStatus
 from brag.ingest.universal.normalizer import detect_eol
 from brag.ingest.universal.parsers.csv import detect_delimiter
 
-EXT_FORMAT = {".txt": "txt", ".md": "markdown", ".markdown": "markdown", ".csv": "csv"}
+EXT_FORMAT = {
+    ".txt": "txt",
+    ".md": "markdown",
+    ".markdown": "markdown",
+    ".csv": "csv",
+    ".tsv": "csv",
+}
 SUPPORTED_FORMATS = frozenset(EXT_FORMAT.values())
 # 형식 이름 → 정상 확장자(불일치 판단용)
 FORMAT_EXTS = {
@@ -68,10 +74,34 @@ def _sniff_binary(data: bytes) -> tuple[str, str | None]:
     return "", None
 
 
+# BOM·UTF-8 엄격 디코딩으로 확인된 인코딩. 그 외(CP949, BOM 없는 UTF-16)는 **추정**이다.
+CERTAIN_ENCODINGS = frozenset({"utf-8", "utf-8-sig", "utf-16", "utf-32"})
+
+
+def _plausible_cp949(text: str) -> bool:
+    """CP949 로 디코딩은 되지만 한글이 아닌 문자 위주면 오추정으로 본다(바이너리·다른 인코딩 방지)."""
+    non_ascii = [ch for ch in text if ord(ch) > 127]
+    if not non_ascii:
+        return True
+    hangul = sum(1 for ch in non_ascii if "가" <= ch <= "힣")
+    private = sum(1 for ch in non_ascii if "\ue000" <= ch <= "\uf8ff")
+    return private == 0 and hangul / len(non_ascii) >= 0.6
+
+
+def _plausible_utf16(text: str) -> bool:
+    controls = sum(1 for ch in text if ord(ch) < 32 and ch not in "\n\r\t")
+    return controls / max(len(text), 1) < 0.02
+
+
 def decode_bytes(data: bytes) -> tuple[str, str] | None:
-    """BOM → UTF-16/32(BOM 없음 휴리스틱) → UTF-8 엄격 → CP949 엄격. 실패하면 None(깨진 인코딩)."""
+    """BOM → UTF-16/32(BOM 없음 휴리스틱) → UTF-8 엄격 → CP949 엄격+한글 타당성. 실패하면 None.
+
+    BOM 이 있는데 본문이 그 인코딩으로 디코딩되지 않으면 다른 인코딩으로 추정하지 않고 None 이다."""
     if data.startswith(b"\xef\xbb\xbf"):
-        return data.decode("utf-8-sig"), "utf-8-sig"
+        try:
+            return data.decode("utf-8-sig"), "utf-8-sig"
+        except UnicodeDecodeError:
+            return None
     for bom, enc in ((b"\xff\xfe\x00\x00", "utf-32"), (b"\x00\x00\xfe\xff", "utf-32")):
         if data.startswith(bom):
             try:
@@ -91,16 +121,20 @@ def decode_bytes(data: bytes) -> tuple[str, str] | None:
         for ratio, enc in ((odd / half, "utf-16-le"), (even / half, "utf-16-be")):
             if ratio > 0.3:
                 try:
-                    return data.decode(enc), enc
+                    decoded = data.decode(enc)
                 except UnicodeDecodeError:
                     return None
+                return (decoded, enc) if _plausible_utf16(decoded) else None
         return None  # NUL 이 많은데 UTF-16 도 아님 → 바이너리
-    for enc in ("utf-8", "cp949"):
-        try:
-            return data.decode(enc), enc
-        except UnicodeDecodeError:
-            continue
-    return None
+    try:
+        return data.decode("utf-8"), "utf-8"
+    except UnicodeDecodeError:
+        pass
+    try:
+        guessed = data.decode("cp949")
+    except UnicodeDecodeError:
+        return None
+    return (guessed, "cp949") if _plausible_cp949(guessed) else None
 
 
 def _mk(
@@ -208,4 +242,6 @@ def read_and_detect(path: Path, limits: Limits) -> tuple[Detection, str | None]:
         if _MD_STRONG.search(text) and detect_delimiter(text)[0] is None:
             mismatch = True
             reasons.append("content_looks_like_markdown")
+    if encoding not in CERTAIN_ENCODINGS:
+        reasons.append(f"encoding_assumed:{encoding}")  # 확정이 아닌 추정 인코딩 → 검수 대상
     return _mk(DetectStatus.OK, fmt, ext, mismatch, size, sha, reasons, encoding, eol), text

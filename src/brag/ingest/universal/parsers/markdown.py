@@ -42,6 +42,7 @@ def _is_block_start(lines: list[str], i: int) -> bool:
 class MarkdownParser:
     name = "markdown"
     version = "1"
+    structure = frozenset({"paragraphs", "headings", "code", "tables", "lists"})
 
     def parse(self, text: str, ctx: ParseContext) -> ParsedDocument:
         if not text.strip():

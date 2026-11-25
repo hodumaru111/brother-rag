@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 from brag.ingest.universal.limits import Limits
@@ -23,11 +23,13 @@ class ParseError(Exception):
 class ParseContext:
     doc_id: str
     limits: Limits
+    hints: dict[str, str] = field(default_factory=dict)  # 예: delimiter=탭, csv_header=auto
 
 
 class Parser(Protocol):
     name: str
     version: str
+    structure: frozenset[str]  # 이 파서가 보존하는 구조 요소(대체 파서와 비교해 손실을 판정)
 
     def parse(self, text: str, ctx: ParseContext) -> ParsedDocument: ...
 

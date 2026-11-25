@@ -25,11 +25,13 @@ MIN_CONSISTENCY = 0.6  # 감지 표본에서 같은 열 수를 가진 줄의 비
 MAX_RAGGED_RATIO = 0.3  # 전체에서 최빈 열 수와 다른 행의 비율 상한
 
 
-def detect_delimiter(text: str) -> tuple[str | None, float, int]:
-    """(구분자, 일관성, 최빈 열 수). 표로 보이지 않으면 구분자 None."""
+def detect_delimiter(text: str, prefer: str | None = None) -> tuple[str | None, float, int]:
+    """(구분자, 일관성, 최빈 열 수). 표로 보이지 않으면 구분자 None.
+
+    `prefer`(예: .tsv 의 탭)가 있으면 그 구분자만 검사한다 — 선언과 다르면 다른 구분자로 추정하지 않는다."""
     sample = [line for line in text.split("\n") if line.strip()][:50]
     best: tuple[str, float, int] | None = None
-    for d in CANDIDATES:
+    for d in (prefer,) if prefer in CANDIDATES else CANDIDATES:
         try:
             counts = [len(r) for r in csv.reader(sample, delimiter=d)]
         except csv.Error:
@@ -47,19 +49,41 @@ def detect_delimiter(text: str) -> tuple[str | None, float, int]:
     return best
 
 
+def _numeric(cell: str) -> bool:
+    try:
+        float(cell.replace(",", ""))
+        return True
+    except ValueError:
+        return False
+
+
 def looks_like_header(cells: list[str]) -> bool:
     stripped = [c.strip() for c in cells]
     if len(stripped) < 2 or any(not c for c in stripped) or len(set(stripped)) != len(stripped):
         return False
+    return not all(_numeric(c) for c in stripped)
 
-    def numeric(c: str) -> bool:
-        try:
-            float(c.replace(",", ""))
-            return True
-        except ValueError:
-            return False
 
-    return not all(numeric(c) for c in stripped)
+def decide_header(records: list[list[str]], columns: int, hint: str = "auto") -> tuple[bool, bool]:
+    """(헤더 여부, 불확실 여부). 문자열뿐인 표에서 첫 데이터 행을 헤더로 오인하지 않는다.
+
+    auto: 첫 행이 헤더 모양이고 **어떤 열이 나머지 행에서 숫자 위주**일 때만 헤더로 본다(근거 있음).
+    그런 근거가 없으면 헤더가 아니라고 보고 `uncertain=True`(경고)로 남긴다. yes/no 는 사용자 지정."""
+    if hint == "yes":
+        return True, False
+    if hint == "no":
+        return False, False
+    first = records[0]
+    if len(first) != columns or not looks_like_header(first):
+        return False, False
+    data = records[1:]
+    if not data:
+        return False, True
+    for j in range(columns):
+        vals = [r[j].strip() for r in data if j < len(r) and r[j].strip()]
+        if vals and sum(_numeric(v) for v in vals) / len(vals) >= 0.8:
+            return True, False
+    return False, True
 
 
 def _flat(cell: str) -> str:
@@ -69,12 +93,13 @@ def _flat(cell: str) -> str:
 class CsvParser:
     name = "csv"
     version = "1"
+    structure = frozenset({"rows", "columns", "header"})
 
     def parse(self, text: str, ctx: ParseContext) -> ParsedDocument:
         if not text.strip():
             raise ParseError("empty_text", "본문이 비어 있음")
         split_lines(text, ctx)  # 줄 수 한도
-        delimiter, _, _ = detect_delimiter(text)
+        delimiter, _, _ = detect_delimiter(text, ctx.hints.get("delimiter"))
         if delimiter is None:
             raise ParseError("not_tabular", "일정한 열 구조를 찾지 못함")
 
@@ -118,9 +143,12 @@ class CsvParser:
         header: list[str] | None = None
         blocks: list[Block] = []
         warnings: list[str] = []
-        first_cells = records[0][0]
-        if looks_like_header(first_cells) and len(first_cells) == mode:
-            header = first_cells
+        cells_only = [r for r, _, _ in records]
+        is_header, uncertain = decide_header(cells_only, mode, ctx.hints.get("csv_header", "auto"))
+        if is_header:
+            header = records[0][0]
+        if uncertain:
+            warnings.append("header_uncertain")
         for number, (cells, a, b) in enumerate(records, start=1):
             order = len(blocks)
             is_header = header is not None and number == 1
@@ -149,6 +177,7 @@ class CsvParser:
             "delimiter": delimiter,
             "columns": mode,
             "header_detected": header is not None,
+            "header_uncertain": uncertain,
             "records": len(records),
         }
         return ParsedDocument(self.name, self.version, "csv", blocks, warnings, meta)

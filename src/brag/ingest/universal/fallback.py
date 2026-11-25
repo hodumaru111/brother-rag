@@ -6,7 +6,9 @@
   이미 끝나 파서에 도달하지 않는다. 즉 제한을 우회하기 위한 Fallback 은 없다.
 - 최대 시도 횟수(`max_attempts`)로 무한 재시도를 막는다. 파서마다 한 번만 시도한다.
 - 대체 파서 결과도 같은 품질 게이트를 통과해야 한다.
-- 상태: 기본 파서 성공 = OK, 대체 파서 성공 = RECOVERED, 전부 실패 = FAILED(색인 제외).
+- 상태: 기본 파서 성공 = OK, 대체 파서 성공 = RECOVERED(원래 파서의 구조 요소를 모두 보존) 또는
+  DEGRADED(텍스트는 복구했으나 표·행·제목 같은 구조가 손실됨 → 기본 색인 보류), 전부 실패 = FAILED(색인 제외).
+  텍스트 추출 성공이 구조 복구를 뜻하지 않는다: 손실은 `parser.structure` 집합 차이로 계산해 기록한다.
 - LLM API Failover 와 무관하다(C 담당·후속 통합 범위).
 """
 
@@ -46,6 +48,9 @@ class ChainOutcome:
     fallback_used: bool = False
     fallback_reason: str | None = None
     error_type: str | None = None
+    original_parser: dict[str, str] | None = None  # 처음 시도해 실패한 파서(이름·버전)
+    fallback_parser: dict[str, str] | None = None  # 복구에 성공한 대체 파서
+    structure_loss: list[str] = field(default_factory=list)
 
 
 def run_chain(
@@ -113,11 +118,12 @@ def run_chain(
             }
         )
         if ok:
-            status = Status.RECOVERED if used else Status.OK
+            lost = sorted(chain[0].structure - parser.structure) if used else []
+            status = (Status.DEGRADED if lost else Status.RECOVERED) if used else Status.OK
             if used:
                 log.emit(
                     "parse",
-                    "recovered",
+                    "degraded" if lost else "recovered",
                     status=status.value,
                     document_id=document_id,
                     source_sha256=sha,
@@ -127,7 +133,17 @@ def run_chain(
                     fallback_used=True,
                     fallback_reason=first_failure,
                 )
-            return ChainOutcome(status, parsed, attempts, used, first_failure if used else None)
+            return ChainOutcome(
+                status,
+                parsed,
+                attempts,
+                used,
+                first_failure if used else None,
+                None,
+                {"name": chain[0].name, "version": chain[0].version} if used else None,
+                {"name": parser.name, "version": parser.version} if used else None,
+                lost,
+            )
 
         first_failure = first_failure or error_type
         last_error = error_type

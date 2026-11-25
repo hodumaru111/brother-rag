@@ -41,7 +41,22 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="권한 미확인 문서도 indexable 로 표시(로컬 실험 전용)",
     )
-    p.add_argument("--strict", action="store_true", help="UNSUPPORTED·SKIPPED 도 실패로 종료")
+    p.add_argument(
+        "--allow-degraded",
+        action="store_true",
+        help="구조 손실(DEGRADED) 복구본도 indexable 로 표시(기본은 보류)",
+    )
+    p.add_argument(
+        "--accept-guessed-encoding",
+        action="store_true",
+        help="추정 인코딩(CP949 등)을 확정으로 받아들임(기본은 REVIEW_REQUIRED)",
+    )
+    p.add_argument("--csv-header", choices=["auto", "yes", "no"], default="auto")
+    p.add_argument(
+        "--strict",
+        action="store_true",
+        help="UNSUPPORTED·SKIPPED·DEGRADED·REVIEW_REQUIRED·NEEDS_OCR 도 실패로 종료",
+    )
     return p
 
 
@@ -63,6 +78,9 @@ def main(argv: list[str] | None = None) -> int:
         policy=policy,
         fallback=FallbackPolicy(max_attempts=args.max_attempts),
         allow_unknown_permission=args.allow_unknown_permission,
+        allow_degraded=args.allow_degraded,
+        accept_guessed_encoding=args.accept_guessed_encoding,
+        csv_header=args.csv_header,
         manifest=manifest,
     )
     try:
@@ -76,5 +94,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"산출물: {summary.artifacts_dir}  로그: {summary.log_path}")
     bad = counts.get("FAILED", 0)
     if args.strict:
-        bad += counts.get("UNSUPPORTED", 0) + counts.get("SKIPPED", 0)
+        bad += sum(
+            counts.get(k, 0)
+            for k in ("UNSUPPORTED", "SKIPPED", "DEGRADED", "REVIEW_REQUIRED", "NEEDS_OCR")
+        )
     return 1 if bad else 0

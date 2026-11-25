@@ -16,6 +16,7 @@ from brag.ingest.universal.parsers.base import (
 class TextParser:
     name = "text"
     version = "1"
+    structure = frozenset({"paragraphs"})
 
     def parse(self, text: str, ctx: ParseContext) -> ParsedDocument:
         if not text.strip():
