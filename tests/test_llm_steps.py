@@ -651,6 +651,52 @@ def test_doc_coverage_into_context_without_llm_rerank_replaces_lowest():
     assert trace["search_ranked"] == [C1.chunk_id, C2.chunk_id]  # 보강·재정렬 전 순수 검색 순위
 
 
+@pytest.mark.parametrize(
+    "into_context,fail,expected_first",
+    [(True, False, C2), (True, True, C1), (False, False, C2)],
+)
+def test_local_rerank_coverage_matches_final_context(
+    monkeypatch, into_context, fail, expected_first
+):
+    from brag.retrieve import cross_rerank
+
+    class FakeLocalReranker:
+        def __init__(self, model, *, candidate_k, **kwargs):
+            self.candidate_k = candidate_k
+
+        def rerank(self, question, chunks):
+            if fail:
+                raise RuntimeError("local ranking failed")
+            return [chunks[1], chunks[2], chunks[0], chunks[3]]
+
+    monkeypatch.setattr(cross_rerank, "CrossEncoderReranker", FakeLocalReranker)
+    qsg = _qsg_chunk()
+    row = C3.model_copy(update={"chunk_id": C3.chunk_id[:-4] + "0101", "chunk_type": "table_row"})
+    index = FakeVectorIndex([C1, qsg, C2, C3])
+    retr = CoverageRetriever({Q: [_hit(c, n) for n, c in enumerate((row, C1, C2, C3), 1)]}, index)
+    cfg = _llm_cfg(
+        local_rerank={"enabled": True, "model": "fixture", "candidates": 4},
+        doc_coverage={"enabled": True, "per_doc": 1, "into_context": into_context},
+        extra_rows={"enabled": True, "max_chunks": 1, "max_chars": 200},
+    )
+    cfg["top_k_final"] = 2
+    pipe, _, backend = _pipe(
+        ("두 번째 근거를 인용합니다 [2].",), cfg=cfg, retriever=retr, store=_cov_store(qsg, row)
+    )
+    trace = {}
+    result = pipe.answer(Q, Deadline(5), trace)
+
+    expected_second = qsg if into_context else C3
+    expected = [expected_first.chunk_id, expected_second.chunk_id, row.chunk_id]
+    assert trace["local_rerank_ok"] is not fail
+    assert qsg.chunk_id in trace["candidates"]
+    assert trace["coverage_added"] == ([qsg.chunk_id] if into_context else [])
+    assert trace["extra_rows"] == [row.chunk_id]
+    assert trace["context"] == expected
+    assert [h.chunk_id for h in result.retrieval[pipe.stage]][:3] == expected
+    assert result.citations == [expected_second.chunk_id] and len(backend.calls) == 1
+
+
 def test_b2_config():
     from brag.config import load_config
 

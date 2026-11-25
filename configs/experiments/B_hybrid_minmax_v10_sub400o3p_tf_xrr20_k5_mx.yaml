@@ -1,0 +1,6 @@
+extends: B_hybrid_minmax_v10_sub400o3p_tf_xrr20_k5.yaml
+# xrr20_k5 + 검색 순위 섞기(재정렬 0.7 : 검색 0.3) + 질문 모델이 2개 이상이면 모델마다 이름이 나오는 근거 1개 보장
+optimization:
+  local_rerank:
+    search_weight: 0.3
+    per_model: 1

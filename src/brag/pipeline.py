@@ -23,6 +23,7 @@ from brag.generate.store import ChunkStore
 from brag.generate.units import UnitIndex
 from brag.models import extract_models, in_scope_codes
 from brag.retrieve.base import Retriever
+from brag.retrieve.cross_rerank import ensure_models, expand_neighbors
 from brag.retrieve.llm_rerank import LLMReranker, RerankError
 from brag.runtime import Deadline
 from brag.schemas import (
@@ -187,6 +188,34 @@ class RagPipeline:
             if self.llm_rerank
             else None
         )
+        # 로컬 cross-encoder 재정렬 (optimization.local_rerank): LLM 호출 없이 후보 candidates 개를 다시 줄 세운다.
+        # LLM 리랭킹과 함께 켜지 않는다 (둘 다 최종 근거를 고르는 단계)
+        lc = opt.get("local_rerank") or {}
+        self.local_reranker = None
+        if lc.get("enabled"):
+            if self.llm_rerank:
+                raise ValueError("optimization.local_rerank 와 llm_rerank 는 함께 켤 수 없습니다")
+            # 모듈 속성으로 찾는다 (테스트에서 가짜 재정렬기로 바꿈)
+            from brag.retrieve import cross_rerank
+
+            self.local_reranker = cross_rerank.CrossEncoderReranker(
+                str(lc["model"]),
+                candidate_k=int(lc.get("candidates", 20)),
+                max_chars=int(lc.get("max_chars", 1200)),
+                batch_size=int(lc.get("batch_size", 8)),
+                device=str(lc.get("device", "cpu")),
+                max_length=int(lc.get("max_length", 512)),
+                search_weight=float(lc.get("search_weight", 0.0)),
+                cache_dir=lc.get("cache_dir"),
+            )
+            # 질문 모델이 2개 이상이면 모델마다 본문에 그 모델 이름이 나오는 근거를 per_model 개 남긴다 (0=끔)
+            self.local_per_model = int(lc.get("per_model", 0))
+            # 같은 쪽 이웃 조각 넣기 (small-to-big): 질문당 최대 neighbors 개 (0=끔)
+            self.local_neighbors = int(lc.get("neighbors", 0))
+            if self.local_per_model < 0 or self.local_neighbors < 0:
+                raise ValueError(
+                    "optimization.local_rerank.per_model·neighbors 는 0 이상이어야 합니다"
+                )
         # 문서별 후보 보장 (optimization.doc_coverage): 질문 모델에 맞는 문서마다 벡터 상위 per_doc 개를
         # LLM 리랭킹 후보에 넣는다. 빠른 설정 가이드처럼 쪽수가 적은 문서가 큰 설명서에 밀려 후보에서
         # 빠지지 않게 하려는 것이다. 질문 의도·문구로 분기하지 않고 모든 질문·문서에 같은 규칙을 쓴다.
@@ -199,7 +228,11 @@ class RagPipeline:
         if dc.get("enabled"):
             if self.doc_coverage < 1:
                 raise ValueError("optimization.doc_coverage.per_doc 는 1 이상이어야 합니다")
-            if self.reranker is None and not self.coverage_into_context:
+            if (
+                self.reranker is None
+                and self.local_reranker is None
+                and not self.coverage_into_context
+            ):
                 raise ValueError(
                     "optimization.doc_coverage 는 llm_rerank 가 켜져 있거나 into_context 일 때만 쓸 수 있습니다"
                 )
@@ -463,6 +496,8 @@ class RagPipeline:
 
         # LLM 리랭킹이 켜져 있으면 후보를 candidates 개까지 모은 뒤 LLM 이 top_k_final 개를 고른다
         limit = int(self.llm_rerank.get("candidates", 20)) if self.llm_rerank else k_final
+        if self.local_reranker is not None:
+            limit = max(self.local_reranker.candidate_k, k_final)
         if self.unit_select and not self.llm_rerank:
             limit = self.unit_select[1]  # 줄 묶음 선택은 더 많은 후보 조각에서 고른다
         chunks: list[Chunk] = []
@@ -534,9 +569,43 @@ class RagPipeline:
             retrieval[self.stage] = [
                 h.model_copy(update={"rank": n}) for n, h in enumerate(order, 1)
             ]
+        if self.local_reranker is not None and len(chunks) > k_final and not deadline.expired():
+            try:
+                chunks = self.local_reranker.rerank(question, chunks)
+                tr["local_rerank_ok"] = True
+            except Exception:  # noqa: BLE001 - 재정렬 실패는 검색 순위 그대로 진행
+                tr["local_rerank_ok"] = False
+            if self.local_per_model:
+                before = {c.chunk_id for c in chunks[:k_final]}
+                chunks = ensure_models(chunks, models, k_final, self.local_per_model)
+                tr["model_slots_added"] = [
+                    c.chunk_id for c in chunks[:k_final] if c.chunk_id not in before
+                ]
+        if self.local_reranker is not None and self.coverage_into_context:
+            coverage_ids = set(tr.get("coverage_added", ()))
+            if coverage_ids:
+                # into_context 보장은 재정렬이나 fallback 뒤에도 유지한다. 나머지 청크는 재정렬 순서대로 둔다.
+                covered = [c for c in chunks if c.chunk_id in coverage_ids][:k_final]
+                regular = [c for c in chunks[:k_final] if c.chunk_id not in coverage_ids]
+                chosen = _replace_keeping_docs(regular, covered, k_final)
+                chosen_ids = {c.chunk_id for c in chosen}
+                chunks = [c for c in chunks if c.chunk_id in chosen_ids] + [
+                    c for c in chunks if c.chunk_id not in chosen_ids
+                ]
+        pool = chunks
         if not self.unit_select:
             chunks = chunks[:k_final]
-        if self.coverage_into_context and tr.get("coverage_added") and "llm_rerank_ok" not in tr:
+        if self.local_reranker is not None and self.local_neighbors:
+            # 같은 쪽 조각이 2개 이상 뽑혔으면 이어지는 조각을 후보에서 더 넣는다 (근거 수 밖, 최대 neighbors 개)
+            added = expand_neighbors(chunks, pool, self.local_neighbors)
+            chunks = chunks + added
+            tr["neighbors_added"] = [c.chunk_id for c in added]
+        if (
+            self.local_reranker is None
+            and self.coverage_into_context
+            and tr.get("coverage_added")
+            and "llm_rerank_ok" not in tr
+        ):
             # 리랭킹 없이 보강 근거를 넣었으면 생성 근거를 최종 hits 맨 앞으로 (리랭킹 경로와 같은 규칙):
             # 응답 retrieved_chunk_ids(최대 20)와 Hit@5 가 실제로 생성에 쓴 근거를 반영하게 한다
             ctx = [c.chunk_id for c in chunks]
@@ -603,6 +672,22 @@ class RagPipeline:
             ]
             chunks = chunks + add
             tr["extra_rows"] = [c.chunk_id for c in add]
+
+        if self.local_reranker is not None:
+            context_ids = [c.chunk_id for c in chunks]
+            tr["context"] = context_ids
+            if "coverage_added" in tr:
+                offered = set(tr["coverage_added"])
+                tr["coverage_added"] = [cid for cid in context_ids if cid in offered]
+            final = retrieval[self.stage]
+            by_id = {h.chunk_id: h for h in final}
+            selected = set(context_ids)
+            order = [by_id[cid] for cid in context_ids if cid in by_id] + [
+                h for h in final if h.chunk_id not in selected
+            ]
+            retrieval[self.stage] = [
+                h.model_copy(update={"rank": n}) for n, h in enumerate(order, 1)
+            ]
 
         gen = generate_answer(
             question,
