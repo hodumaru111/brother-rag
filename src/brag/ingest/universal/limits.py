@@ -12,3 +12,5 @@ class Limits:
     max_block_chars: int = 200_000  # 블록 하나의 글자 수
     max_csv_field_chars: int = 131_072
     max_csv_columns: int = 1_000
+    max_pages: int = 2_000  # PDF 쪽 수
+    max_page_chars: int = 500_000  # PDF 한 쪽에서 추출한 글자 수

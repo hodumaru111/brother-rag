@@ -131,7 +131,12 @@ def validate_source(text: str, blocks: list[Block], effective_format: str) -> li
     return problems
 
 
-def validate_chunks(blocks: list[Block], chunks: list[UChunk], max_chars: int) -> list[Problem]:
+def validate_chunks(
+    blocks: list[Block],
+    chunks: list[UChunk],
+    max_chars: int,
+    exclude_kinds: frozenset[str] | set[str] = frozenset({"header"}),
+) -> list[Problem]:
     problems: list[Problem] = []
     by_id = {b.block_id: b for b in blocks}
     uids = Counter(c.chunk_uid for c in chunks)
@@ -191,7 +196,7 @@ def validate_chunks(blocks: list[Block], chunks: list[UChunk], max_chars: int) -
         )
 
     missing = unintended = bad_overlap = 0
-    for b in content_blocks(blocks):
+    for b in (b for b in blocks if b.kind not in exclude_kinds):
         spans = sorted(spans_by_block.get(b.block_id, []), key=lambda t: (t[0], t[1]))
         if not spans:
             missing += 1
@@ -233,6 +238,75 @@ def validation_status(problems: list[Problem]) -> str:
     if any(p.code in ("PII_SUSPECTED", "SECRET_SUSPECTED") for p in problems):
         return "REVIEW_REQUIRED"
     return "WARN" if problems else "PASS"
+
+
+def validate_pdf_source(parsed, page_count: int) -> list[Problem]:
+    """PDF 추출 결과 검증: 쪽 번호·순서·위치·블록과 쪽 본문의 일치, 깨진 글자, 민감정보 의심(개수만 기록)."""
+    from brag.ingest.universal.parsers.pdf import clean_text  # noqa: F401  (정제 규칙 동일성 보장용 import)
+
+    problems: list[Problem] = []
+    records = parsed.meta.get("pages", [])
+    numbers = [r["page"] for r in records]
+    if numbers != list(range(1, page_count + 1)):
+        problems.append(Problem("PAGE_ORDER", "error", "쪽 번호가 1..N 순서가 아님"))
+    bad_loc = out_of_order = empty = 0
+    last_page = 0
+    for b in parsed.blocks:
+        ps, pe, box = b.locator.page_start, b.locator.page_end, b.locator.bbox
+        if ps is None or pe is None or not (1 <= ps <= pe <= page_count):
+            bad_loc += 1
+        elif box is not None and (box[2] < box[0] or box[3] < box[1]):
+            bad_loc += 1
+        if ps is not None:
+            if ps < last_page:
+                out_of_order += 1
+            last_page = max(last_page, ps)
+        if not b.text.strip():
+            empty += 1
+    if bad_loc:
+        problems.append(
+            Problem("LOCATOR_INVALID", "error", "쪽 번호·bbox 가 유효하지 않음", bad_loc)
+        )
+    if out_of_order:
+        problems.append(Problem("PAGE_ORDER", "error", "블록이 쪽 순서를 거스름", out_of_order))
+    if empty:
+        problems.append(Problem("BLOCK_EMPTY", "error", "빈 블록", empty))
+    texts: dict[int, str] = parsed.meta.get("page_texts", {})
+    norm = lambda t: " ".join(t.split())  # noqa: E731
+    mismatch = 0
+    for b in parsed.blocks:
+        if b.kind in ("table", "page"):
+            continue
+        page_text = norm(texts.get(int(b.locator.page_start or 0), ""))
+        if norm(b.text) not in page_text:
+            mismatch += 1
+    if mismatch:
+        problems.append(
+            Problem(
+                "BLOCK_NOT_IN_PAGE_TEXT",
+                "warning",
+                "블록 본문이 쪽 전체 본문에서 발견되지 않음",
+                mismatch,
+            )
+        )
+    joined = "\n".join(texts.values())
+    repl = joined.count("\ufffd")
+    if repl:
+        level = "error" if repl / max(len(joined), 1) > REPLACEMENT_ERROR_RATIO else "warning"
+        problems.append(Problem("REPLACEMENT_CHAR", level, "깨진 문자(U+FFFD)", repl))
+    names = {
+        "pii_suspected": ("PII_SUSPECTED", "개인정보 의심 패턴"),
+        "secret_suspected": ("SECRET_SUSPECTED", "비밀·인증정보 의심 패턴"),
+        "suspicious_instruction": (
+            "SUSPICIOUS_INSTRUCTION",
+            "파일 안 지시문 의심(데이터로만 취급)",
+        ),
+    }
+    for key, n in scan_flags(joined).items():
+        if n:
+            code, msg = names[key]
+            problems.append(Problem(code, "warning", msg, n))
+    return problems
 
 
 def validate_batch_uids(chunks: list[UChunk]) -> None:
