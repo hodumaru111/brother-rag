@@ -1,0 +1,8 @@
+extends: B_hybrid_minmax_rerank_v5_k8_llm.yaml
+# A 실험: 사양표 직접 근거 우선 인용. 검색·리랭킹·Gold는 변경하지 않는다.
+# PR #86의 QSG doc_coverage/v6 실험과 별도 기준선. 통합 효과는 이후 별도 측정.
+generation:
+  prompt_version: v5_spec
+optimization:
+  verify:
+    prompt: verify_v2_spec
