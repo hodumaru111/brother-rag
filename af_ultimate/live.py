@@ -196,6 +196,16 @@ def main():
         cur["arm"] = self.cfg["name"].replace("live_", "", 1)
         cur["units"] = None
         cur["rr_order"] = None
+        want_rr = (
+            cur["arm"] == "R0-K5MX"
+            or cur["arm"] in R_TOPK
+            or cur["arm"] in R_ADAPT
+            or (cur["arm"] in R_SPEC and R_SPEC[cur["arm"]][1])
+        )
+        if (cur["arm"] in R_SPEC or want_rr) and want_rr != (self.local_reranker is not None):
+            raise RerankAbort(
+                f"[중단] {cur['arm']}: 리랭커 상태가 후보 정의와 다름(기대 {want_rr})"
+            )
         r = orig_answer(self, question, deadline, trace)
         if cur["units"] is not None:
             r, cmap = (
@@ -274,8 +284,14 @@ def main():
         CR.CrossEncoderReranker = FakeCrossEncoderReranker
     rr_target = CR.CrossEncoderReranker
 
+    class RerankAbort(BaseException):  # pipeline 의 except Exception 을 통과해 실행 전체를 멈춘다
+        pass
+
     def rr_spy(self, question, chunks):
-        out = _rr_orig(self, question, chunks)
+        try:
+            out = _rr_orig(self, question, chunks)
+        except Exception as e:  # 하이브리드 순위로 조용히 대체하지 않는다
+            raise RerankAbort(f"[중단] 로컬 리랭커 실행 실패: {type(e).__name__}: {e}") from e
         cur["rr_order"] = [
             c.chunk_id for c in out
         ]  # 재정렬 순서(후보 전체)를 조립기 후보 순서로 전달

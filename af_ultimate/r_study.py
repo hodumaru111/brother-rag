@@ -120,6 +120,10 @@ def run_variant(kind, k, rerank, items, shared):
     for it in items:
         tr = {}
         res = pipe.answer(it["question"], Deadline(900), tr)
+        if rerank and tr.get("local_rerank_ok") is not True:  # 하이브리드로 조용히 대체 금지
+            raise SystemExit(
+                f"[중단] 로컬 리랭커 미적용(local_rerank_ok={tr.get('local_rerank_ok')}) qid={it['qid']}"
+            )
         final = next(
             (
                 res.retrieval[s]
@@ -230,13 +234,15 @@ def run(out):
         ("AF_k8", "AF", 8, True),
         ("AF_nr_k5", "AF", 5, False),
     ):
-        t0 = time.perf_counter()
+        t0, c0_ = time.perf_counter(), time.process_time()
         rows, _, secs = run_variant(kind, k, rr and not hybrid_only, items, shared)
         if shared:
             shared.save()
         runs[name] = rows
         meta[name] = {
             "wall_s": round(time.perf_counter() - t0),
+            "cpu_s": round(time.process_time() - c0_),
+            "rss_mb": round(rss_mb()),
             "rerank_calls": len(secs),
             "rerank_ms_mean": round(1000 * sum(secs) / max(1, len(secs)), 1),
             "rerank_ms_p95": round(1000 * sorted(secs)[int(0.95 * len(secs))], 1) if secs else None,
@@ -274,6 +280,15 @@ def units_c0(r, store, S):
     return us
 
 
+DEFINITIONS = {
+    "hybrid_Hit@K/Full@K": "검색 단계: 하이브리드 검색 순위(search_ranked) 상위 K개 청크의 정답 쪽(page) 포함 여부(조립·압축 전). Hit=정답 그룹 중 하나라도, Full=모두",
+    "after_rerank_Hit@K": "리랭커 순서(rr_order) 상위 K개 기준 같은 정의. 하이브리드 전용 모드에서는 리랭커가 아니라 최종 단계 재배치 효과",
+    "variants.hit/full/fact/key_fact/steps": "최종 컨텍스트 단계: 조립(AF)·압축·인용 앵커 반영 후 실제 모델에 전달되는 근거 단위 기준. 검색 단계 값과 다를 수 있다(쪽 단위 근거 합치기·dedup·모델 슬롯 때문)",
+    "gold_drop_rate_full": "후보 Hit@20 대비 최종 컨텍스트에서 Full을 잃은 비율",
+    "주의": "위 지표는 내부 근거 지표이며 공식 Evidence 점수가 아니다. 최신 평가 기준에서는 근거가 있는 문항의 부당 거부는 Evidence 0점으로 따로 채점해야 한다",
+}
+
+
 def analyze(out):
     from brag.generate.store import ChunkStore
 
@@ -299,7 +314,7 @@ def analyze(out):
     for ln_ in open(WORK / "D0-baseline/chunks.jsonl", encoding="utf-8"):
         c = json.loads(ln_)
         d0[(c["document_id"], c["page_start"])] = c["text"]
-    res = {"decomposition": {}, "variants": {}}
+    res = {"decomposition": {}, "variants": {}, "definitions": DEFINITIONS}
     # --- 요인 분해(검색 후보 → 재정렬 → Top K 절단), 데이터별 ---
     for data, _base, rr in (
         ("C0(조각 청크)", "C0_nr_k5", "C0_k5"),
@@ -324,6 +339,14 @@ def analyze(out):
             mrr_a += 1 / fa if fa else 0
             moved_out5 += bool(fb and fb <= 5 and (not fa or fa > 5))
             moved_in5 += bool(fa and fa <= 5 and (not fb or fb > 5))
+        for k in (5, 8):
+            h = f = 0
+            for q in rows_r:
+                pages = [page(c) for c in (q["rr_order"] or q["ranked"])[:k]]
+                sat = [any(p in {(g[0], g[1]) for g in grp} for p in pages) for grp in q["groups"]]
+                h += any(sat)
+                f += all(sat)
+            dec[f"after_rerank_Hit@{k}"], dec[f"after_rerank_Full@{k}"] = h, f
         dec.update(
             {
                 "MRR@20_before_rerank": round(mrr_b / n, 4),

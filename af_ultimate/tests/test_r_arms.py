@@ -129,3 +129,40 @@ if __name__ == "__main__":
     unittest.main()
 
 # ruff: noqa: E402  (sys.path 설정 뒤 import)
+
+
+@unittest.skipUnless(HAVE, "데이터 패키지 없음")
+class StrictRerank(unittest.TestCase):
+    def test_rerank_failure_aborts_not_hybrid_fallback(self):
+        with tempfile.TemporaryDirectory() as d:
+            env = dict(
+                os.environ,
+                AF_ULT_SESS_ROOT=d,
+                AF_FAKE_RR_FAIL="1",
+                PYTHONPATH=f"{REPO / 'src'}{os.pathsep}{REPO}",
+                PYTHONIOENCODING="utf-8",
+            )
+            env.pop("OPENAI_API_KEY", None)
+            p = subprocess.run(
+                [sys.executable, "-m", "af_ultimate.live_run", "--mock", "--approve-live",
+                 "--session", "F", "--arms", "R1-BAL-RR", "--qids", "T-023",
+                 "--max-usd", "0.05", "--max-calls", "100"],
+                cwd=REPO, env=env, capture_output=True, text=True, encoding="utf-8",
+            )  # fmt: skip
+            self.assertNotEqual(p.returncode, 0)
+            self.assertIn("RerankAbort", p.stdout + p.stderr)
+            self.assertIn("완료 0/1", p.stdout + p.stderr)
+
+
+class Preflight(unittest.TestCase):
+    def test_import_block_is_explicit_fail(self):
+        code = (
+            "import sys; sys.modules['torch']=None; "
+            "from af_ultimate.rr_preflight import main; sys.exit(main())"
+        )
+        p = subprocess.run(
+            [sys.executable, "-c", code], cwd=REPO, capture_output=True, text=True,
+            encoding="utf-8", env=dict(os.environ, PYTHONPATH=f"{REPO / 'src'}{os.pathsep}{REPO}"),
+        )  # fmt: skip
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("RERANKER_PREFLIGHT_FAIL", p.stdout)

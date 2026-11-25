@@ -116,3 +116,10 @@ DEV30 과 ADD10(draft Gold, 잠정)은 분리해서 기입한다.
 3. **usage 계약**: `capture.py`·`live.py` 가 openai SDK 메서드를 감싸는 부분은 실험 전용. 운영 경로는 `call_with_retry` → `LLMCall` 기록만 거쳐야 함(AGENTS 규칙) — 확인 필요.
 4. **인용 계약**: `citation.finalize`(근거 전용 ID·관계 청크 → 원본 청크·쪽, hits 끝 덧붙임)가 API `evidence`·`retrieved_chunk_ids`·Hit@5 계산과 맞는지 서버 경로 테스트 필요.
 5. **데이터 재현**: AF-07d 청크·색인 SHA 와 생성 스크립트(`af_pkg`)를 서버 PC 에서 재현 가능하게 정리.
+
+## 부록 R. 로컬 리랭커 통합 후보 (exp/A-af-ultimate-local-rerank-integration, main 2072370 기준)
+
+데이터는 위 CORE 패키지를 그대로 쓴다(신규 데이터·임베딩 없음). 리랭커 모델(BAAI/bge-reranker-v2-m3)은 각자 로컬 HF 캐시에 있어야 하며 실행 중 내려받지 않는다(`local_files_only`).
+순서: ① `python -m af_ultimate.rr_preflight` (실패=중단, 하이브리드 대체 없음) → ② `r_study --stage run/analyze`(API 0) → ③ `R3-ADAPT-RR` → ④ BAL/LITE/ACC `-RR` vs `-K5` → ⑤ 승인 후 `--approve-live`.
+`R0-K5MX` 기준선은 C 담당자가 실행하므로 중복 실행하지 않는다. 리랭커 실패 시 `live_run` 은 `RerankAbort` 로 중단·`--resume` 가능하다.
+`hybrid_Hit@K`=검색 단계(조립 전) 정답 쪽 포함, `variants.hit/full`=최종 컨텍스트(조립·압축 후) 기준이며 서로 다를 수 있다(`r_study.json` 의 `definitions` 참고). 내부 지표는 공식 Evidence 점수가 아니다(근거 있는 문항의 부당 거부는 Evidence 0점으로 별도 채점).

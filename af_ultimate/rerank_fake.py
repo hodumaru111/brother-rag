@@ -1,6 +1,7 @@
 """시험 전용 가짜 cross-encoder(모델 아님): 질문·청크 토큰 겹침으로 점수를 매겨 통합(훅·인용·순서 전달)만 점검한다. 재정렬 '효과'는 측정하지 않는다.
 실제 모델은 sentence-transformers + BAAI/bge-reranker-v2-m3 로컬 캐시가 필요(미설치 환경에서 mock/오프라인 검증용)."""
 
+import os
 import re
 
 from brag.retrieve import cross_rerank as CR
@@ -40,3 +41,8 @@ class FakeCrossEncoderReranker(CR.CrossEncoderReranker):
             search_weight,
         )
         self.model = FakeModel()
+
+    def rerank(self, question, chunks):
+        if os.environ.get("AF_FAKE_RR_FAIL") == "1":  # 실패 주입(명시적 중단 시험용)
+            raise RuntimeError("injected rerank failure")
+        return super().rerank(question, chunks)
