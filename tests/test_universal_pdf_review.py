@@ -136,3 +136,15 @@ def test_changed_pdf_bytes_change_content_document_identity():
     assert make_doc_id(hashlib.sha256(first).hexdigest(), "same.pdf") != make_doc_id(
         hashlib.sha256(second).hexdigest(), "same.pdf"
     )
+
+
+def test_bench_does_not_combine_values_from_different_table_rows():
+    from brag.ingest.universal import bench
+
+    ex, _ = extract(make_pdf(["M500 45\n175 other row"]))
+    chunk = chunk_document("d", ex.parsed, ChunkPolicy(pdf_strategy="page"))[0]
+    assert not bench._contains_fact(
+        chunk, "M500 | 45 | 175", [(1, "M500 | 45"), (1, "175 | other row")]
+    )
+    assert not bench._contains_fact(chunk, "M500 | 45 | 175", [])
+    assert bench._contains_fact(chunk, "M500 | 45 | 175", [(1, "M500 | 45 | 175")])

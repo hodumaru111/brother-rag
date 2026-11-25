@@ -41,6 +41,20 @@ def _norm(text: str) -> str:
     return " ".join(text.replace("|", " ").split())
 
 
+def _contains_fact(chunk: UChunk, answer: str, table_rows: list[tuple[int, str]]) -> bool:
+    normalized = _norm(answer)
+    if normalized not in _norm(chunk.text):
+        return False
+    if "|" not in answer:
+        return True
+    # A page's concatenated text cannot prove that model/value cells share a row.
+    return any(
+        normalized == _norm(row)
+        and any(loc.page_start <= page <= loc.page_end for loc in chunk.locators)
+        for page, row in table_rows
+    )
+
+
 def _sentences(topic: str, n: int, start: int = 1) -> str:
     """결정적 합성 문장(같은 입력 → 같은 문장)."""
     return " ".join(
@@ -180,6 +194,7 @@ def analyze(
     gold: list[Gold],
     top_k: int,
     max_chars: int,
+    table_rows: list[tuple[int, str]] | None = None,
 ) -> dict[str, Any]:
     retrieval = [c for c in chunks if c.role != "parent"]  # 검색 단위(부모는 문맥용)
     sizes = [c.char_count for c in retrieval]
@@ -217,14 +232,13 @@ def analyze(
             joined += 1
     tables = [b for b in blocks if b.kind == "table"]
     split = sum(1 for t in tables if len(owners.get(t.block_id, ())) > 1)
-    texts = [(c, _norm(c.text)) for c in retrieval]
+    table_rows = table_rows or []
     hits = 0
     min_containing: list[int] = []
     topk_chars: list[int] = []
     topk_hit = 0
     for g in gold:
-        ans = _norm(g.answer)
-        holders = [c for c, t in texts if ans in t]
+        holders = [c for c in retrieval if _contains_fact(c, g.answer, table_rows)]
         if holders:
             hits += 1
             min_containing.append(min(c.char_count for c in holders))
@@ -237,7 +251,7 @@ def analyze(
             ),
         )[:top_k]
         topk_chars.append(sum(c.char_count for c in ranked))
-        if any(ans in _norm(c.text) for c in ranked):
+        if any(_contains_fact(c, g.answer, table_rows) for c in ranked):
             topk_hit += 1
     est = sum(int(c.est_tokens["value"]) for c in retrieval)  # type: ignore[call-overload]
     return {
@@ -259,6 +273,7 @@ def analyze(
         "proxy_effective_k": min(top_k, len(retrieval)),
         "proxy_low_discrimination": len(retrieval) <= top_k,
         "proxy_is_actual_retrieval": False,
+        "table_fact_scope_unverified": sum("|" in g.answer and not table_rows for g in gold),
         "headings_with_body": f"{joined}/{len(headings)}",
         "tables_split_across_chunks": split,
         "tables_total": len(tables),
@@ -298,6 +313,12 @@ def compare_strategies(
     base = base or ChunkPolicy()
     extraction_seconds = time.perf_counter() - extraction_started
     out: dict[str, dict[str, Any]] = {}
+    table_rows = [
+        (b.locator.page_start, b.text[a:z])
+        for b in ex.parsed.blocks
+        if b.kind == "table"
+        for a, z in b.attrs.get("row_ranges", [])
+    ]
     for strategy in strategies:
         if strategy not in PDF_STRATEGIES:
             raise ValueError("Unknown PDF benchmark strategy")
@@ -311,7 +332,9 @@ def compare_strategies(
         chunks = chunk_document("doc-bench", ex.parsed, policy)
         chunking_seconds = time.perf_counter() - chunking_started
         blocks, exclude = blocks_for_validation(ex.parsed, policy)
-        out[strategy] = analyze(chunks, blocks, exclude, gold or [], top_k, policy.max_chars)
+        out[strategy] = analyze(
+            chunks, blocks, exclude, gold or [], top_k, policy.max_chars, table_rows
+        )
         out[strategy].update(
             extraction_seconds=extraction_seconds,
             chunking_seconds=chunking_seconds,
