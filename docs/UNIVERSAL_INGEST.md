@@ -106,3 +106,11 @@ python -m brag.ingest.universal --input <파일|폴더>... --out <출력 폴더>
 
 ## 후속
 P2(PDF 파서)는 이 P1 위에 쌓는 별도 PR 이다(기준 브랜치 `feat/A-universal-ingest-p1`). 운영 연동·`schemas.py` 변경은 #13 의 schema-change 합의 이후.
+# B 리뷰 보완 계약 (2026-11-25)
+
+- CSV/TSV `row_group`은 헤더 판정과 무관하게 LF 한 개로 행을 연결하며 청킹과 검증이 같은 직렬화 함수를 사용한다.
+- 동일 바이트 문서는 대표 청크 집합 한 개만 출력한다. 대표는 청크가 있는 문서 우선, 파일명, `source_instance_id` 순으로 결정한다. 모든 입력의 문서 행과 각자의 권한·출처를 보존하고 `duplicate_of_instance_id`로 대표 인스턴스를 가리킨다. 배치 UID 충돌이 남으면 산출물 쓰기 전에 거부한다.
+- `doc_id`는 기존 콘텐츠 SHA 계약이다. 별도 `source_instance_id`는 절대 경로의 SHA이며 동일 콘텐츠의 로컬 출처 인스턴스를 구분한다. 경로 원문은 기록하지 않으며 이 값은 머신 간 안정 ID가 아니다. 권한/상태/복구 정책이 다르면 대표 청크도 `duplicate_policy_blocked`로 색인 보류한다. ACL별 분리는 P5에서 합의한다.
+- Parent-Child의 부모는 원문·문맥 확장용으로 보존하되 기본 검색 색인에서 제외한다. 자식은 문서 권한/품질 게이트를 통과해야 검색 대상이 된다.
+- P5/P6: manifest 기반 안정 document_id와 content_sha256 분리, 운영 ID adapter, PDF 페이지별 매핑, TXT/MD/CSV locator(가짜 PDF 페이지 금지), applicable_models/document_type/source_url/권한, 증분 임베딩 재사용, #105 sidecar 연결을 합의한다. 운영 `schemas.py`는 변경하지 않는다.
+- 기존 CLI 호환성을 위해 실험 폴더의 `artifacts/chunks.jsonl` 명칭을 유지한다. UChunk namespace이며 운영 `data/processed/chunks.jsonl`로 복사하거나 운영 Chunk라고 간주하지 않는다.

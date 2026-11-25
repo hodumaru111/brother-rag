@@ -159,6 +159,8 @@ class SourceDocument:
     validation_status: str = "NOT_RUN"
     problems: list[dict[str, Any]] = field(default_factory=list)
     duplicate_of: str | None = None
+    source_instance_id: str | None = None
+    duplicate_of_instance_id: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

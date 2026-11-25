@@ -13,6 +13,7 @@ import hashlib
 import re
 from collections import Counter, defaultdict
 
+from brag.ingest.universal.chunker import serialize_segments
 from brag.ingest.universal.models import Block, Problem, UChunk
 
 PII_PATTERNS = {
@@ -165,10 +166,9 @@ def validate_chunks(blocks: list[Block], chunks: list[UChunk], max_chars: int) -
         if not ok:
             bad_span += 1
             continue
-        sep = "\n" if c.context_header is not None else "\n\n"
-        expected = sep.join(segs)
-        if c.context_header is not None:
-            expected = c.context_header + "\n" + expected
+        expected = serialize_segments(
+            segs, row_group=c.strategy == "row_group", context_header=c.context_header
+        )
         if expected != c.text:
             bad_text += 1
     for code, n, msg in (
@@ -233,3 +233,9 @@ def validation_status(problems: list[Problem]) -> str:
     if any(p.code in ("PII_SUSPECTED", "SECRET_SUSPECTED") for p in problems):
         return "REVIEW_REQUIRED"
     return "WARN" if problems else "PASS"
+
+
+def validate_batch_uids(chunks: list[UChunk]) -> None:
+    """Fail before writing artifacts if distinct documents still collide."""
+    if len(chunks) != len({c.chunk_uid for c in chunks}):
+        raise ValueError("DUPLICATE_CHUNK_ID")

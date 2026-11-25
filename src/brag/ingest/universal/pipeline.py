@@ -20,7 +20,7 @@ from typing import Any
 
 from brag.ingest.universal import metadata as meta
 from brag.ingest.universal.chunker import ChunkPolicy, chunk_document
-from brag.ingest.universal.dedup import mark_exact_duplicates
+from brag.ingest.universal.dedup import consolidate_documents, mark_exact_duplicates
 from brag.ingest.universal.detector import read_and_detect
 from brag.ingest.universal.event_log import EventLog, Stopwatch, sanitize_message
 from brag.ingest.universal.fallback import FallbackPolicy, run_chain
@@ -45,6 +45,7 @@ from brag.ingest.universal.parsers.base import ParseContext
 from brag.ingest.universal.registry import ParserRegistry, default_registry
 from brag.ingest.universal.validator import (
     scan_flags,
+    validate_batch_uids,
     validate_chunks,
     validate_source,
     validation_status,
@@ -145,7 +146,7 @@ def _finish(
     doc.validation_status = v_status
     doc.problems = _problem_dicts(problems)
     for c in chunks:
-        c.indexable = doc.indexable
+        c.indexable = doc.indexable and c.role != "parent"
     chars = sum(c.char_count for c in chunks if c.role != "parent")
     log.emit(
         "document",
@@ -437,7 +438,7 @@ def process_paths(
     log.emit("batch", "start", status="started", message=f"files={len(paths)}")
 
     results: list[DocResult] = []
-    for p in paths:
+    for p in sorted(paths, key=lambda p: (p.name, str(p.resolve()))):
         try:
             results.append(process_file(p, cfg, log))
         except Exception as exc:  # 한 파일의 예기치 않은 오류가 배치를 멈추지 않는다
@@ -458,17 +459,15 @@ def process_paths(
             )
             doc.exclusion_reasons = ["status_failed", "internal_error"]
             results.append(DocResult(Path(p).name, Status.FAILED, None, doc, [], "internal_error"))
+        if results[-1].document:
+            results[-1].document.source_instance_id = hashlib.sha256(
+                str(p.resolve()).encode("utf-8")
+            ).hexdigest()
 
     results.sort(key=lambda r: (r.file_name, r.document.source_sha256 if r.document else ""))
-    first_doc: dict[str, int] = {}
-    for idx, r in enumerate(results):
-        d = r.document
-        if d and d.source_sha256 and r.status in (Status.OK, Status.RECOVERED):
-            if d.source_sha256 in first_doc:
-                d.duplicate_of = results[first_doc[d.source_sha256]].document.doc_id  # type: ignore[union-attr]
-            else:
-                first_doc[d.source_sha256] = idx
+    consolidate_documents(results)
     all_chunks = [c for r in results for c in r.chunks]
+    validate_batch_uids(all_chunks)
     dup_chunks = mark_exact_duplicates(all_chunks)
 
     counts = Counter(r.status.value for r in results)
