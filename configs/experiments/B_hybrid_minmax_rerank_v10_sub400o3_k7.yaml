@@ -1,0 +1,3 @@
+extends: B_hybrid_minmax_rerank_v10_sub400o3.yaml
+# 실험 5: 조각 v2 + 근거 6 -> 7 (남는 토큰 예산 사용)
+top_k_final: 7

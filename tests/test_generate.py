@@ -185,6 +185,24 @@ def test_openai_reasoning_effort_from_config(monkeypatch, effort):
     assert ("reasoning_effort" in fake.kwargs) is (effort is not None)
 
 
+def test_reasoning_effort_by_purpose_overrides_default(monkeypatch):
+    """generation.reasoning_effort_by_purpose: 호출 목적별 추론 강도 (예: 질문 분해 low, 생성 high)."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key-not-real")
+    cfg = _cfg(**{MODEL: {"input": 1.0, "output": 2.0}})
+    cfg["generation"] = {
+        **cfg["generation"],
+        "provider": "openai",
+        "reasoning_effort": "medium",
+        "reasoning_effort_by_purpose": {"rewrite": "low", "generate": "high"},
+    }
+    client = LLMClient(cfg)
+    fake = _CapturingCompletions()
+    client.backend._client = type("C", (), {"chat": type("Ch", (), {"completions": fake})})()
+    for purpose, want in (("rewrite", "low"), ("generate", "high"), ("other", "medium")):
+        client.complete("q", Deadline(5), purpose=purpose)
+        assert fake.kwargs.get("reasoning_effort") == want
+
+
 def test_base_config_reasoning_effort_is_supported_value():
     """gpt-6-luna 실측 지원 값만 (minimal 은 400)."""
     effort = load_config("configs/base.yaml")["generation"]["reasoning_effort"]
@@ -217,11 +235,11 @@ def test_real_provider_requires_price(monkeypatch):
 
 
 # ───────────── 프롬프트 ─────────────
-@pytest.mark.parametrize("version", ["v1", "v2", "v4", "v5", "v6", "v7", "v8", "v9"])
+@pytest.mark.parametrize("version", ["v1", "v2", "v4", "v5", "v6", "v7", "v8", "v9", "v10"])
 def test_prompt_filled(version):
     p = build_prompt(version, Q, ["MFC-L2805DW"], CHUNKS)
     assert "<!--" not in p and "{" not in p
-    assert "질문의 모델: MFC-L2805DW" in p
+    assert ("질문의 모델: MFC-L2805DW" in p) or ("질문 모델: MFC-L2805DW" in p)  # v10 은 압축 표기
     assert "[1] 소비 전력 / 사양\n[적용 모델] MFC-L2805DW\n피크 약 920 W\n대기 약 50 W" in p
     assert "[2] 전원\n" in p
     assert p.rstrip().endswith(Q)
@@ -532,3 +550,18 @@ def test_prompt_v9_keeps_v8_rules_and_restores_88_conditions():
     assert len(keep) == 11 and all(r in v9 for r in keep)
     r12 = next(ln for ln in v9.splitlines() if ln.startswith("12. "))
     assert "모델·단위·조건" in r12 and "사실마다(모델마다)" in r12 and "사양표·사양 항목" in r12
+
+
+def test_prompt_v10_is_compact_and_keeps_core_rules():
+    v8 = load_template("v8")
+    v10 = load_template("v10")
+    rules = lambda t: t[: t.index("[근거]\n{context}")]  # noqa: E731
+    assert len(rules(v10)) < len(rules(v8)) * 0.5  # 규칙 압축 (토큰 효율 #106)
+    for must in (
+        "INSUFFICIENT_EVIDENCE",
+        "[근거 번호]",
+        "적용 모델",
+        "이 모델에는 해당 기능이 없습니다",
+    ):
+        assert must in v10
+    assert v10.count('"INSUFFICIENT_EVIDENCE"') == 2  # 값 없음·'알 수 있나요' 두 거부 규칙

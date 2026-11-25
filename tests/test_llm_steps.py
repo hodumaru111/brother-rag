@@ -682,3 +682,104 @@ def test_v9_and_v8_only_configs():
     assert bv8["generation"]["prompt_version"] == "v8"
     assert same(bv8, b)  # B 에서 프롬프트만 다름 (보강 없음)
     assert not bv8["optimization"]["doc_coverage"]["enabled"]
+
+
+def test_low_token_config():
+    from brag.config import load_config
+
+    c = load_config("configs/experiments/B_hybrid_minmax_rerank_v10_lowtok.yaml")
+    o = c["optimization"]
+    assert c["generation"]["prompt_version"] == "v10" and c["top_k_final"] == 5
+    assert c["generation"]["reasoning_effort_by_purpose"] == {"rewrite": "low"}
+    assert o["context_select"]["enabled"] and o["context_select"]["max_chars_by_rank"] == [
+        1200,
+        800,
+        500,
+    ]
+    assert o["adaptive_k"] == {"enabled": True, "per_query": 2, "min": 2, "max": 5}
+    assert o["doc_coverage"]["into_context"] and o["rewrite"]["enabled"]
+    assert not o["llm_rerank"]["enabled"] and not o["verify"]["enabled"]
+
+
+def test_adaptive_k_scales_with_subqueries():
+    """adaptive_k: 근거 수 = 하위 검색어 수 x per_query 를 [min, max] 로 (하위 검색어 2개 -> 근거 2개 x 2)."""
+    rw = {"enabled": True, "method": "llm", "max_queries": 3, "max_hits": 20}
+    ak = {"enabled": True, "per_query": 1, "min": 1, "max": 3}
+    cfg = _llm_cfg(rewrite=rw, adaptive_k=ak)
+    cfg["top_k_final"] = 3
+    retr = QueryRetriever(
+        {Q: [_hit(C1, 1), _hit(C2, 2)], "용지": [_hit(C3, 1)], "전원": [_hit(C2, 1)]}
+    )
+    trace: dict = {}
+    pipe, _, _ = _pipe(("용지\n전원", "피크 [1]."), cfg=cfg, retriever=retr)
+    pipe.answer(Q, Deadline(5), trace)
+    assert trace["k_final"] == 2 and len(trace["context"]) == 2
+    trace2: dict = {}
+    pipe2, _, _ = _pipe(("", "피크 [1]."), cfg=cfg, retriever=retr)
+    pipe2.answer(Q, Deadline(5), trace2)
+    assert trace2["k_final"] == 1 and len(trace2["context"]) == 1  # 하위 검색어 없음 -> min
+
+
+def test_context_select_trims_each_chunk_and_keeps_ids():
+    long = C1.model_copy(
+        update={"text": "\n".join(["표 제목", "머리"] + [f"줄 {i}" for i in range(200)])}
+    )
+    cfg = _llm_cfg(context_select={"enabled": True, "max_chars": 60})
+    retr = QueryRetriever({Q: [_hit(long, 1), _hit(C2, 2)]})
+    pipe, _, backend = _pipe(("피크 [1].",), cfg=cfg, retriever=retr, store=ChunkStore([long, C2]))
+    res = pipe.answer(Q, Deadline(5))
+    assert "줄 150" not in backend.calls[0] and "표 제목" in backend.calls[0]
+    assert res.citations == [long.chunk_id]
+
+
+def test_into_context_keeps_only_chunk_of_another_document():
+    """보강 근거는 같은 문서 근거가 2개 이상인 문서의 것부터 밀어낸다 (하나뿐인 다른 문서 근거 보존)."""
+    from brag.pipeline import _replace_keeping_docs
+
+    a1, a2 = C1, C2  # 같은 문서
+    qsg = _qsg_chunk()
+    extra = C3.model_copy(update={"chunk_id": "inkjet_ko:p0001:0001", "document_id": "inkjet_ko"})
+    out = _replace_keeping_docs([a1, qsg, a2], [extra], 3)
+    assert [c.chunk_id for c in out] == [a1.chunk_id, qsg.chunk_id, extra.chunk_id]  # a2 를 뺌
+    out2 = _replace_keeping_docs([a1, qsg], [extra], 2)  # 뺄 같은 문서 근거가 없으면 최하위부터
+    assert [c.chunk_id for c in out2] == [a1.chunk_id, extra.chunk_id]
+
+
+def test_context_select_budget_by_rank():
+    body = "\n".join(["표 제목", "머리"] + [f"줄 {i} 내용" for i in range(200)])
+    c1 = C1.model_copy(update={"text": body})
+    c2 = C2.model_copy(update={"text": body})
+    cfg = _llm_cfg(context_select={"enabled": True, "max_chars": 40, "max_chars_by_rank": [200]})
+    retr = QueryRetriever({Q: [_hit(c1, 1), _hit(c2, 2)]})
+    pipe, _, backend = _pipe(("피크 [1].",), cfg=cfg, retriever=retr, store=ChunkStore([c1, c2]))
+    pipe.answer(Q, Deadline(5))
+    prompt = backend.calls[0]
+    first, second = prompt.split("[2]")[0], prompt.split("[2]")[1]
+    assert len(first) > len(second) + 100  # 1위 근거 200자, 2위 40자
+
+
+def test_context_strip_prefix_removes_retrieval_only_lines():
+    """색인용 맥락 줄(⟦맥락⟧ ...)은 검색에만 쓰고 생성 입력에서는 뺀다."""
+    c1 = C1.model_copy(update={"text": "⟦맥락⟧ 일반 사양의 소비 전력 항목\n" + C1.text})
+    cfg = _llm_cfg(context_strip_prefix="⟦맥락⟧")
+    retr = QueryRetriever({Q: [_hit(c1, 1)]})
+    pipe, _, backend = _pipe(("피크 [1].",), cfg=cfg, retriever=retr, store=ChunkStore([c1, C2]))
+    res = pipe.answer(Q, Deadline(5))
+    assert "⟦맥락⟧" not in backend.calls[0] and C1.text in backend.calls[0]
+    assert res.citations == [c1.chunk_id]
+
+
+def test_extra_rows_do_not_take_context_slots():
+    """extra_rows: table_row 청크는 근거 자리를 차지하지 않고, 근거 뒤 보충 칸에 1개까지 붙는다."""
+    row = C3.model_copy(update={"chunk_id": C3.chunk_id[:-4] + "0101", "chunk_type": "table_row"})
+    cfg = _llm_cfg(extra_rows={"enabled": True, "max_chunks": 1, "max_chars": 200})
+    cfg["top_k_final"] = 2
+    retr = QueryRetriever({Q: [_hit(row, 1), _hit(C1, 2), _hit(C2, 3)]})
+    trace: dict = {}
+    pipe, _, backend = _pipe(
+        ("피크 [3].",), cfg=cfg, retriever=retr, store=ChunkStore([C1, C2, row])
+    )
+    res = pipe.answer(Q, Deadline(5), trace)
+    assert trace["context"] == [C1.chunk_id, C2.chunk_id]  # 사양 행은 근거 자리 밖
+    assert trace["extra_rows"] == [row.chunk_id] and "[3]" in backend.calls[0]
+    assert res.citations == [row.chunk_id]  # 보충 칸도 최종 hits 에 있어 인용 가능

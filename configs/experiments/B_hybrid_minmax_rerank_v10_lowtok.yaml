@@ -1,0 +1,22 @@
+extends: B_hybrid_minmax_rerank_v8_k8_lite_rw_cov.yaml
+# 저토큰 구성 (30문항 총 10만 미만 목표, Day-3 토큰 효율 가감점 #106). 팀 예상 문항 SIM-30: 문항당 약 2.6k (30문항 7.7만)
+# B2 에서 다음만 바꾼다.
+# - 질문별 근거 수(adaptive_k): 하위 검색어 수 x 2 를 2~5개로
+# - 줄 단위 추출 선택(context_select): 근거마다 질문 관련 줄만. 순위별 예산 1·2·3위 1,200·800·500자, 나머지 250자
+# - 규칙 압축 프롬프트 v10, 질문 분해 호출만 추론 low (MIX-100 에서 점수 변화 없이 토큰 감소)
+# 측정 기록: 근거당 400자 고정 발췌 60.9 / 쪽 전체 3개 67.7 (MIX-100) — 정답 쪽이 있어도 잘리거나 근거 수가 모자람
+top_k_final: 5
+generation:
+  prompt_version: v10
+  reasoning_effort_by_purpose:
+    rewrite: low
+optimization:
+  context_select:
+    enabled: true
+    max_chars: 250
+    max_chars_by_rank: [1200, 800, 500]
+  adaptive_k:
+    enabled: true
+    per_query: 2
+    min: 2
+    max: 5

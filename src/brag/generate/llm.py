@@ -193,6 +193,8 @@ class LLMClient:
         self.temperature: float | None = None if temp is None else float(temp)
         self.seed = cfg.get("seed")
         self.reasoning_effort: str | None = gen.get("reasoning_effort")
+        # 호출 목적(purpose)별 추론 강도 덮어쓰기 (예: {rewrite: low, generate: high}). 없으면 reasoning_effort
+        self.effort_by_purpose: dict[str, str] = dict(gen.get("reasoning_effort_by_purpose") or {})
         self.max_retries = int(cfg.get("max_retries", 1))
         self.pricing: Mapping[str, Any] = cfg.get("pricing") or {}
         if backend is None:
@@ -222,6 +224,7 @@ class LLMClient:
         """(응답 텍스트, 이번 호출의 LLMCall 목록) 반환. 실패하면 기록을 붙인 LLMError 를 던진다."""
         calls: list[LLMCall] = []
         started: dict[int, float] = {}
+        effort = self.effort_by_purpose.get(purpose, self.reasoning_effort)
 
         def attempt(remaining_s: float) -> Completion:
             started[len(started)] = time.perf_counter()
@@ -232,7 +235,7 @@ class LLMClient:
                 max_tokens=self.max_tokens,
                 temperature=self.temperature,
                 seed=self.seed,
-                reasoning_effort=self.reasoning_effort,
+                reasoning_effort=effort,
                 timeout_s=max(remaining_s, 0.001),
             )
 

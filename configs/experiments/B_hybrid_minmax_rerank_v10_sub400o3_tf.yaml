@@ -1,0 +1,6 @@
+extends: B_hybrid_minmax_rerank_v10_sub400o3_rows.yaml
+# 실험 2': 조각 v2 + 표 좌표 복원 사실 문장 보충 칸. 사양표 16쪽을 PDF 표 칸 위치로 복원해 '모델 | 표 > 항목 | 값'
+# 사실 문장으로 (LLM 없음, 값은 칸 영역 원문 그대로). 모델 묶음 없는 값은 '공통 표기'. 로컬 파생물(커밋 금지)
+data:
+  chunks: data/processed/chunks_sub400o3_tf.jsonl
+  index_dir: data/index.sub400o3tf

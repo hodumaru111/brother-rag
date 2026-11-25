@@ -1,0 +1,15 @@
+extends: B_hybrid_minmax_rerank_v10_sub400o3p_tf_k9.yaml
+# C1: C + 검색 튜닝 (벡터·BM25 0.5/0.5, 후보 40, 규칙 재정렬 상위 12). 오프라인: 정답 그룹 포함률 82.8 -> 85.0% (#118)
+retrieval:
+  vector:
+    top_k: 40
+  bm25:
+    top_k: 40
+  hybrid:
+    top_k: 40
+    weights:
+      vector: 0.5
+      bm25: 0.5
+  rerank:
+    candidate_k: 40
+    top_n: 12

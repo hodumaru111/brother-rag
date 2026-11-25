@@ -1,0 +1,6 @@
+extends: B_hybrid_minmax_rerank_v10_k6_page_tf.yaml
+# 답변 우선 중간 구간: 쪽 전체 근거 7개 + 사양 행 보충 칸 2개 (FMT-20 F05·F02 원인: 보충 칸 1개, 근거 6개에서 잘림)
+top_k_final: 7
+optimization:
+  extra_rows:
+    max_chunks: 2

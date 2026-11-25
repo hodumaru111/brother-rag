@@ -1,0 +1,9 @@
+extends: B_hybrid_minmax_rerank_v10_sub400o3.yaml
+# 실험 2(구조): 조각 v2 + 임베딩 기반 줄 묶음 선택 (RECOMP 추출형). 후보 조각 14개에서 질문·하위 검색어와 의미가 가까운
+# 4줄 묶음만 2,400자 안에서 고른다. 묶음 벡터는 색인할 때 만든 로컬 파일(커밋 금지)
+optimization:
+  unit_select:
+    enabled: true
+    path: data/index.sub400o3/units.npz
+    candidates: 14
+    max_chars: 2400

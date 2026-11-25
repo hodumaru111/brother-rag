@@ -1,0 +1,16 @@
+extends: B_hybrid_minmax_rerank_v8_k8_lite_rw_cov.yaml
+# 답변 우선 중간 구간: B2(쪽 단위 청크) + 표 좌표 사실 문장 보충 칸, 쪽 전체 근거 8 -> 6, 규칙 압축 v10,
+# 질문 분해 추론 none. 예상 문항당 약 4.9k. 사실 문장 청크·색인은 로컬 파생물(커밋 금지)
+data:
+  chunks: data/processed/chunks_page_tf.jsonl
+  index_dir: data/index.page_tf
+top_k_final: 6
+generation:
+  prompt_version: v10
+  reasoning_effort_by_purpose:
+    rewrite: none
+optimization:
+  extra_rows:
+    enabled: true
+    max_chunks: 1
+    max_chars: 200

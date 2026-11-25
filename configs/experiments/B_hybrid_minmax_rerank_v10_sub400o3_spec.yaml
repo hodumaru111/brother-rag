@@ -1,0 +1,6 @@
+extends: B_hybrid_minmax_rerank_v10_sub400o3.yaml
+# 실험 3: 조각 청크 v2 + 사양표 구조화 청크("모델 | 항목 | 값", 쪽 간 각주 포함, 모델별 청크). 로컬 파생물(커밋 금지)
+# 행은 색인할 때 LLM 1회로 뽑고, 값은 원문에 그대로 있는지·모델은 원문 모델 목록 줄로 다시 정해 검증 (A Trial v3 방향, #105)
+data:
+  chunks: data/processed/chunks_sub400o3_spec.jsonl
+  index_dir: data/index.sub400o3spec

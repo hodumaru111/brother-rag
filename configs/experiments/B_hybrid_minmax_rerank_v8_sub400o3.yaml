@@ -1,0 +1,4 @@
+extends: B_hybrid_minmax_rerank_v10_sub400o3.yaml
+# 실험 3b: 조각 v2 + 프롬프트 v8 (압축 전 규칙, 토큰 약 +550)
+generation:
+  prompt_version: v8

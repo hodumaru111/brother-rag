@@ -1,0 +1,12 @@
+extends: B_hybrid_minmax_rerank_v10_sub400o3_tf.yaml
+# 4~5k 후보 C: 조각 청크 v2(머리글에 절 경로 전체) + 표 좌표 사실 문장 보충 칸 2 + 근거 9 + v10 + 질문 분해 none
+data:
+  chunks: data/processed/chunks_sub400o3p_tf.jsonl
+  index_dir: data/index.sub400o3ptf
+top_k_final: 9
+generation:
+  reasoning_effort_by_purpose:
+    rewrite: none
+optimization:
+  extra_rows:
+    max_chunks: 2

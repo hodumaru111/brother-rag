@@ -45,6 +45,7 @@ generation:
   reasoning_effort: none   # none | low | medium | high | xhigh (null = 생략, 실측상 medium 과 같음).
                            # 실측(11/22, 3문항×3회): none 은 정답형 결과 동일, 근거 없는 질문 지연 6.2s→1.5s,
                            # 추론 토큰 381→0. 복합·구분 문항은 팀 평가셋으로 none vs low 비교 후 확정 (임시값)
+  reasoning_effort_by_purpose: {}  # 호출 목적별 추론 강도 (rewrite·rerank·generate·other). 비우면 reasoning_effort
   prompt_version: v2       # src/brag/generate/prompts/ 의 파일명과 일치. v2: 묻는 값 없으면 전체 거부, 복합 질문은 항목별 (PR #65 합의)
 
 optimization:
@@ -72,6 +73,27 @@ optimization:
     enabled: false
     prompt: cite_repair_v1
     min_remaining_s: 8      # 남은 시간이 이 이하면 복구하지 않음 (시간 초과로 P95 를 늘리지 않게)
+  unit_select:             # 임베딩 기반 줄 묶음 선택: 후보 조각 candidates 개에서 질문과 가까운 줄 묶음만 max_chars 안에서 (C)
+    enabled: false
+    path: null              # 색인할 때 만든 units.npz
+    candidates: 14
+    max_chars: 2400
+  extra_rows:              # chunk_type=table_row 청크를 근거 자리 밖 보충 칸으로 (질문 관련 행만, C)
+    enabled: false
+    max_chunks: 1
+    max_chars: 200
+  context_strip_prefix: ""  # 이 문자열로 시작하는 줄(색인용 맥락 문장)은 답변 생성 입력에서 뺌 (C)
+  context_select:          # 줄 단위 추출 선택: 근거 쪽마다 질문 관련 줄(BM25)과 앞뒤 window 줄을 max_chars 안에서 (C)
+    enabled: false
+    max_chars: 600
+    window: 1
+    head_lines: 2
+    max_chars_by_rank: []   # 순위별 글자 예산 (예: [1000, 700] -> 1·2위 근거, 나머지는 max_chars)
+  adaptive_k:              # 질문별 근거 수 = 하위 검색어 수 x per_query 를 [min, max] 로 (LLM 리랭킹 없는 구성용, C)
+    enabled: false
+    per_query: 2
+    min: 2
+    max: 6
   trace: false             # true 면 run.py 가 후보·선택 과정(chunk_id 만)을 runs/<id>/trace.jsonl 로 남김. 서버는 쓰지 않음
 
 api:                       # Runner 호출용 Agent API 서버 (docs/API.md, 역할 C)

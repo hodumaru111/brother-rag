@@ -1,0 +1,11 @@
+extends: B_hybrid_minmax_rerank_v10_sub400o3.yaml
+# 실험 2: 조각 v2 + 검증된 사양 행 보충 칸. 사양 행(chunk_type=table_row)은 원문 모델 목록 줄로 연결이 확인된 행만
+# (공통 행 펼치기 제외), 근거 6개 자리 밖에 1개까지 질문 관련 행 200자. 로컬 파생물(커밋 금지)
+data:
+  chunks: data/processed/chunks_sub400o3_rows.jsonl
+  index_dir: data/index.sub400o3rows
+optimization:
+  extra_rows:
+    enabled: true
+    max_chunks: 1
+    max_chars: 200

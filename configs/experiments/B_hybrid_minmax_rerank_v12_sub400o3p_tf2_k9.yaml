@@ -1,0 +1,11 @@
+extends: B_hybrid_minmax_rerank_v10_sub400o3p_tf_k9.yaml
+# C 개선 (#118 C 실패 분석): 프롬프트 v12(규칙 6 명확화: 기능이 확인되면 공통 수치 적용) + 표 사실 문장 라벨
+# '모델 구분 없는 공통 값'·항목 이름 정리 + 사양 행 보충 칸 2 -> 3
+data:
+  chunks: data/processed/chunks_sub400o3p_tf2.jsonl
+  index_dir: data/index.sub400o3ptf2
+generation:
+  prompt_version: v12
+optimization:
+  extra_rows:
+    max_chunks: 3
