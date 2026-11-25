@@ -2,7 +2,54 @@
 
 from __future__ import annotations
 
-from brag.ingest.universal.models import UChunk
+import json
+from collections import defaultdict
+
+from brag.ingest.universal.models import DocResult, UChunk
+
+
+def consolidate_documents(results: list[DocResult]) -> None:
+    """Emit one deterministic content set; retain every source document's own policy.
+
+    Mixed policy aliases remain blocked until an ACL-aware adapter can represent them.
+    No permissions or provenance attributes are copied from another source.
+    """
+    groups: dict[str, list[DocResult]] = defaultdict(list)
+    for result in results:
+        if result.document and result.document.source_sha256:
+            groups[result.document.source_sha256].append(result)
+    for group in groups.values():
+        if len(group) < 2:
+            continue
+        group.sort(
+            key=lambda r: (not bool(r.chunks), r.file_name, r.document.source_instance_id or "")
+        )
+        representative = group[0]
+        signatures = {
+            json.dumps(
+                [
+                    r.document.permission,
+                    r.document.status,
+                    r.document.exclusion_reasons,
+                    r.document.effective_format,
+                    r.document.recovery,
+                ],
+                sort_keys=True,
+            )
+            for r in group
+        }
+        if len(signatures) != 1 or not all(r.document.indexable for r in group):
+            for result in group:
+                result.document.indexable = False
+                result.document.exclusion_reasons = sorted(
+                    {*result.document.exclusion_reasons, "duplicate_policy_blocked"}
+                )
+                for chunk in result.chunks:
+                    chunk.indexable = False
+        for alias in group[1:]:
+            alias.document.duplicate_of = representative.document.doc_id
+            alias.document.duplicate_of_instance_id = representative.document.source_instance_id
+            alias.chunks = []
 
 
 def mark_exact_duplicates(chunks: list[UChunk]) -> int:

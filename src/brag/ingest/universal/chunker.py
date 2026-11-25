@@ -87,6 +87,14 @@ def _chunk_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def serialize_segments(
+    segments: list[str], *, row_group: bool = False, context_header: str | None = None
+) -> str:
+    """Row serialization is independent of whether a header was detected."""
+    body = ("\n" if row_group else "\n\n").join(segments)
+    return context_header + "\n" + body if context_header is not None else body
+
+
 def _merge_locators(blocks: list[Block], kind: str) -> Locator:
     first, last = blocks[0].locator, blocks[-1].locator
     path = first.heading_path
@@ -115,10 +123,7 @@ def _finalize(
     extra_flags: list[str] | None = None,
 ) -> UChunk:
     segs = [p.text for p in pieces]
-    if csv:
-        text = (header + "\n" if header is not None else "") + "\n".join(segs)
-    else:
-        text = "\n\n".join(segs)
+    text = serialize_segments(segs, row_group=csv, context_header=header if csv else None)
     blocks: list[Block] = []
     for p in pieces:
         if not blocks or blocks[-1].block_id != p.block.block_id:
