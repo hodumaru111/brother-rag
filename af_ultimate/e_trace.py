@@ -29,22 +29,44 @@ EP = {  # 후보 → (플래그, 프리셋). F14 는 같은 플래그 집합에 
     "EP4": BAL,
     "EP5": (BAL[0] | {"F14"}, "balanced"),
 }
-APPROVED = {
-    "DEV30",
-    "DEV_PUBLIC10",
-}  # 저장소 eval/ 의 팀 개발셋(출처 확인됨). 나머지(초안·홀드아웃·탐침·MOCK100)는 승인 상태 미확인 → 참고용으로만 분리 집계
+# 새 실행의 사용 범위: 팀 DEV30 중 정답 근거가 있는 27문항. DEV_PUBLIC10(8)·그 밖 150문항은 사용하지 않는다(docs 부록 F)
+APPROVED = {"DEV30"}
 KEYS = ("hit_any", "full_any", "kf_cov", "fact_hit", "steps_hit", "tok_est")
 
 
+def approved_meta():
+    """사용 승인이 확인된 범위(저장소 eval/dev_team.jsonl 의 팀 DEV30)만 읽는다. DEV_PUBLIC10 은 개발용 공개 문항이나 명시적 사용 승인 기록을 찾지 못해 새 실행에서 제외한다. 문항 유형·핵심 사실·정답 근거는 이 파일에서만 가져온다(초안·홀드아웃·탐침·MOCK100 파일은 열지 않음)."""
+    meta, text = {}, {}
+    for f, lab in (("dev_team.jsonl", "DEV30"),):
+        for ln_ in open(REPO / "eval" / f, encoding="utf-8"):
+            if not ln_.strip():
+                continue
+            r = json.loads(ln_)
+            if r.get("answerable", True) and r.get(
+                "gold_evidence"
+            ):  # 근거 없는 문항은 Hit/Full 분모에서 제외
+                meta[(lab, r["qid"])] = {"cat": r["category"], "facts": r.get("key_facts") or []}
+                text[(lab, r["qid"])] = r["question"]
+    return meta, text
+
+
 def load(out):
-    rows = json.loads((Path(out) / "run_AF_nr_k5.json").read_text(encoding="utf-8"))
+    """r_study 실행 결과(185문항 기록)에서 승인 문항만 남긴다. 기록 파일은 한 파일이라 통째로 읽히지만 승인 외 문항은 즉시 버리고 분석·집계하지 않는다."""
+    meta, text = approved_meta()
+    rows = [
+        r
+        for r in json.loads((Path(out) / "run_AF_nr_k5.json").read_text(encoding="utf-8"))
+        if (r["set"], r["qid"]) in meta
+    ]
     cap = json.load(open(WORK / "af_ultimate/capture/capture_AF-07d.json", encoding="utf-8"))
-    byq = {(r["set"], r["qid"]): r for r in cap["rows"]}
+    byq = {(r["set"], r["qid"]): r for r in cap["rows"] if (r["set"], r["qid"]) in meta}
+    bad = [k for k in meta if k not in byq or byq[k]["question"] != text[k]]
+    assert not bad, f"기록 문항 텍스트가 평가셋 파일과 다름: {bad[:3]}"  # 출처 일치 확인
     d0 = {}
     for ln_ in open(WORK / "D0-baseline/chunks.jsonl", encoding="utf-8"):
         c = json.loads(ln_)
         d0[(c["document_id"], c["page_start"])] = c["text"]
-    return rows, byq, d0, AB.load_meta()
+    return rows, byq, d0, meta
 
 
 def units_of(rel, ids):
@@ -205,7 +227,7 @@ def main():
         tab = stage_table(rel, d0, meta_all, byq, rows, flags, pre)
         tabs[nm] = tab
         c = {}
-        for scope, ks in (("approved(DEV30+DEV_PUBLIC10)", APPROVED), ("all185(참고)", None)):
+        for scope, ks in (("DEV30(answerable 27)", APPROVED),):
             c[scope] = {
                 f"{a}->{b}": transitions(tab, a, b, ks)
                 for a, b in (
@@ -231,7 +253,7 @@ def main():
         a, b = sys.argv[sys.argv.index("--compare") + 1].split(",")
         res["compare"] = {
             f"{a} vs {b} {sc}": compare(tabs[a], tabs[b], ks)
-            for sc, ks in (("approved", APPROVED), ("all185(참고)", None))
+            for sc, ks in (("approved", APPROVED),)
         }
         for k, v in res["compare"].items():
             print("##", k, json.dumps(v, ensure_ascii=False))

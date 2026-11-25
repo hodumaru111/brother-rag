@@ -125,11 +125,60 @@ HAVE = (WORK / "af_ultimate/capture/capture_AF-07d.json").is_file() and (
 
 
 @unittest.skipUnless(HAVE, "185문항 하이브리드 실행 결과·AF 데이터 없음")
+class KnownRisks(unittest.TestCase):
+    """특성화 시험: 현재 F14 가 '모델 커버리지'만 보고 판단하기 때문에 생기는 한계를 기록한다(좋은 동작이라는 뜻이 아님). 규칙을 바꾸면 이 시험도 함께 검토한다."""
+
+    def setUp(self):
+        self.core = [mk(f"000{i}", page=10 + i) for i in range(1, 5)]
+        self.disp = mk("0001", "다" * 100, page=20)
+        self.ranked = [c.chunk_id for c in self.core] + [self.disp.chunk_id]
+
+    def test_document_coverage_slot_removed_when_model_still_covered(self):
+        qsg = mk(
+            "0001", "나" * 100, doc="qsg_inkjet_ko", page=5
+        )  # 빠른 설정 가이드 슬롯(문서 커버리지 목적)
+        r = run({"F14"}, Q1, self.core + [qsg], [self.disp], self.ranked)
+        self.assertNotIn(
+            qsg.chunk_id, [u.id for u in r.units]
+        )  # 문서 커버리지(QSG)는 보존되지 않는다 → 위험
+
+    def test_footnote_or_condition_slot_not_recognized(self):
+        fn = mk("0001", "※ 단, 조건: " + "나" * 90, doc="qsg_inkjet_ko", page=5)
+        self.disp = mk("0001", "다" * 40, page=20)  # 예산 안(더 짧음)
+        self.ranked[-1] = self.disp.chunk_id
+        r = run({"F14"}, Q1, self.core + [fn], [self.disp], self.ranked)
+        self.assertNotIn(
+            fn.chunk_id, [u.id for u in r.units]
+        )  # 각주·조건 슬롯도 보호하지 않는다 → 위험
+
+    def test_compound_question_single_model_requirements_not_tracked(self):
+        q = "DCP-T830DW의 메모리 용량과 인쇄 속도는 각각 얼마인가요?"
+        sp = mk("0001", "인쇄 속도 " + "나" * 90, doc="qsg_inkjet_ko", page=5)
+        self.disp = mk("0001", "다" * 40, page=20)  # 예산 안(더 짧음)
+        self.ranked[-1] = self.disp.chunk_id
+        r = run({"F14"}, q, self.core + [sp], [self.disp], self.ranked)
+        self.assertNotIn(
+            sp.chunk_id, [u.id for u in r.units]
+        )  # 질문 요구사항(슬롯) 단위 보호 없음 → 위험
+
+    def test_displaced_duplicate_or_irrelevant_still_restored(self):
+        dup = mk("0001", self.core[0].text, page=11)  # 기존 근거와 같은 본문(중복)
+        qsg = mk("0001", "나" * 100, doc="qsg_inkjet_ko", page=5)
+        r = run(
+            {"F14"},
+            Q1,
+            self.core + [qsg],
+            [dup],
+            self.core and [c.chunk_id for c in self.core] + [dup.chunk_id],
+        )
+        self.assertIn(
+            dup.chunk_id, [u.id for u in r.units]
+        )  # 관련성·중복 판단 없음(F10 이 뒤에서 정리) → 위험
+
+
 class Invariants(unittest.TestCase):
     def test_lite_f14_invariants_on_recorded_contexts(self):
-        stub = Path(os.environ.get("AF_MOCK100_CSV") or "")
-        if not stub.is_file():
-            self.skipTest("AF_MOCK100_CSV 없음(빈 헤더 CSV 로 MOCK100 제외 가능)")
+        # 사용 범위: 팀 DEV30(정답 근거 있는 문항)만. 미승인·출처 불명 문항은 열지 않는다
         from af_ultimate import e_trace as T
         from af_ultimate.relidx import RelIndex
 
