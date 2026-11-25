@@ -152,12 +152,15 @@ class RagPipeline:
         dc = opt.get("doc_coverage") or {}
         self.doc_coverage = int(dc.get("per_doc", 2)) if dc.get("enabled") else 0
         self.coverage_index = None
+        # into_context: LLM 리랭킹 없이 생성 근거(top_k_final)에 직접 넣는다. 근거 수는 늘리지 않고 순위가
+        # 가장 낮은 근거 자리와 바꾼다 (저비용 구성, #98). 관련 없는 쪽은 생성 단계가 인용하지 않아야 한다
+        self.coverage_into_context = bool(dc.get("into_context"))
         if dc.get("enabled"):
             if self.doc_coverage < 1:
                 raise ValueError("optimization.doc_coverage.per_doc 는 1 이상이어야 합니다")
-            if self.reranker is None:
+            if self.reranker is None and not self.coverage_into_context:
                 raise ValueError(
-                    "optimization.doc_coverage 는 llm_rerank 가 켜져 있을 때만 쓸 수 있습니다"
+                    "optimization.doc_coverage 는 llm_rerank 가 켜져 있거나 into_context 일 때만 쓸 수 있습니다"
                 )
         vf = opt.get("verify") or {}
         self.verify_prompt = str(vf.get("prompt", "verify_v1")) if vf.get("enabled") else None
@@ -379,7 +382,10 @@ class RagPipeline:
             extra = extra[:limit]
             # 보강 후보는 LLM 리랭킹이 골라야만 생성에 들어간다. 후보가 top_k_final 이하라 리랭킹을 건너뛰면
             # 검증 없이 근거로 들어가므로 보강하지 않는다
-            if len(chunks[: max(limit - len(extra), 0)]) + len(extra) <= self.top_k_final:
+            if (
+                not self.coverage_into_context
+                and len(chunks[: max(limit - len(extra), 0)]) + len(extra) <= self.top_k_final
+            ):
                 extra = []
             if extra:
                 # 후보 상한(candidates)은 지키고, 검색 순위가 가장 낮은 후보 자리에 넣는다
@@ -409,6 +415,18 @@ class RagPipeline:
                 h.model_copy(update={"rank": n}) for n, h in enumerate(order, 1)
             ]
         chunks = chunks[: self.top_k_final]
+        if self.coverage_into_context and tr.get("coverage_added") and "llm_rerank_ok" not in tr:
+            # 리랭킹 없이 보강 근거를 넣었으면 생성 근거를 최종 hits 맨 앞으로 (리랭킹 경로와 같은 규칙):
+            # 응답 retrieved_chunk_ids(최대 20)와 Hit@5 가 실제로 생성에 쓴 근거를 반영하게 한다
+            ctx = [c.chunk_id for c in chunks]
+            final = retrieval[self.stage]
+            by_id = {h.chunk_id: h for h in final}
+            order = [by_id[i] for i in ctx if i in by_id] + [
+                h for h in final if h.chunk_id not in set(ctx)
+            ]
+            retrieval[self.stage] = [
+                h.model_copy(update={"rank": n}) for n, h in enumerate(order, 1)
+            ]
         tr["context"] = [c.chunk_id for c in chunks]  # 생성에 넣은 근거 (순서 = 프롬프트 번호)
 
         gen = generate_answer(

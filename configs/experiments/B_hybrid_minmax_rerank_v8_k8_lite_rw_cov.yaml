@@ -1,0 +1,11 @@
+extends: B_hybrid_minmax_rerank_v7_k8_lite_rw.yaml
+# 저비용 구성 B2 = B(#98, 문항당 약 6.6k) + 문서별 후보 보장(생성 근거에 직접, 문서당 1개) + 프롬프트 v8(사양표 우선 인용)
+# B 손실 12문항 진단: 정답 쪽이 근거 8개에 없음 7 (가이드·사양표), 정답 쪽이 있는데 다른 쪽 인용 5
+# 근거 수는 8개 그대로라 토큰은 거의 늘지 않는다 (보강 근거는 순위가 가장 낮은 근거 자리와 바뀜)
+generation:
+  prompt_version: v8
+optimization:
+  doc_coverage:
+    enabled: true
+    per_doc: 1
+    into_context: true

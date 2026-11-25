@@ -1,0 +1,12 @@
+extends: B_hybrid_minmax_rerank_v4_k8.yaml
+# 문항당 약 5,000 토큰 예산 구성 A (#94 비용-정확도 곡선의 저비용 점)
+# LLM 리랭킹·질문 분해·검증 없이 규칙 재정렬 + 생성 1회. 생성 프롬프트는 운영과 같은 v7 규칙(미지원 판정·근거 없음 거부·가이드 함께 인용)
+# 인용 형식 오류일 때만 복구 호출 1회 (#95). 추론 강도는 운영과 같은 medium
+generation:
+  prompt_version: v7
+  reasoning_effort: medium
+  max_output_tokens: 4096
+optimization:
+  citation_repair:
+    enabled: true
+  trace: true
