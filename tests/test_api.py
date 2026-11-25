@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import time
-from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
 from brag.app.contract import MAX_EVIDENCE, MAX_RESPONSE_BYTES, MAX_RETRIEVED_CHUNK_IDS
 from brag.app.convert import to_internal_chunk_id, to_response_chunk_id
+from brag.app.runner_archive import ArchiveCapacityExceeded, RunnerArchive
 from brag.app.server import create_app
 from brag.config import load_config
 from brag.runtime import Deadline
@@ -158,6 +161,90 @@ def _check_format(r) -> dict:
 
 
 # ───────────── /health ─────────────
+@pytest.mark.parametrize("status", [Status.ANSWERED, Status.TIMEOUT])
+def test_runner_archive_keeps_the_sent_response_in_a_private_file(tmp_path, caplog, status):
+    tmp_path.chmod(0o700)
+    archive = RunnerArchive(tmp_path)
+    sample = PipelineResult(answer="공개 테스트 답변", status=status)
+    app = create_app(_cfg(), FixedPipeline(sample), runner_archive=archive)
+    client = TestClient(app)
+    caplog.set_level(logging.INFO, logger="brag.app")
+    question = "보관 기능 확인용 공개 테스트 문항\n두 번째 줄"
+    for request_id in ("pf-test", "codex-test", "r-local-check-2", None, "r-" + "a" * 63):
+        client.post("/agent/invoke", json={"question": question, "request_id": request_id})
+    assert list(tmp_path.iterdir()) == []
+    response = client.post(
+        "/agent/invoke",
+        headers={"Authorization": "Bearer fake-test-value"},
+        json={"question": question, "request_id": "r-test", "ignored": "fake-extra-value"},
+    )
+    (path,) = tmp_path.glob("*.jsonl")
+    (line,) = path.read_text("utf-8").splitlines()
+    record = json.loads(line)
+    assert record == {
+        "request_id": "r-test",
+        "timestamp_kst": record["timestamp_kst"],
+        "question": question,
+        "response": _check_format(response),
+    }
+    assert path.stem == record["timestamp_kst"][:10]
+    assert record["timestamp_kst"].endswith("+09:00")
+    assert record["response"]["abstained"] == (status == Status.TIMEOUT)
+    if os.name == "posix":
+        assert path.stat().st_mode & 0o777 == 0o600
+    assert question not in caplog.text
+    assert "공개 테스트 답변" not in caplog.text
+    assert "fake-test-value" not in line
+    assert "fake-extra-value" not in line
+
+
+def test_runner_archive_error_preserves_the_server_response(tmp_path, caplog, monkeypatch):
+    tmp_path.chmod(0o700)
+    archive = RunnerArchive(tmp_path)
+
+    def failing_write(*args):
+        raise OSError("fixture content should not enter the journal")
+
+    monkeypatch.setattr(archive, "append", failing_write)
+    app = create_app(_cfg(), FixedPipeline(_answered()), runner_archive=archive)
+    caplog.set_level(logging.INFO, logger="brag.app")
+    response = TestClient(app).post("/agent/invoke", json={"question": Q, "request_id": "r-test"})
+    assert _check_format(response)["abstained"] is False
+    assert _events(caplog)[-1] == {
+        "event": "runner_archive_error",
+        "request_id": "r-test",
+        "error": "OSError",
+    }
+    assert "fixture content" not in caplog.text
+
+
+def test_runner_archive_budget_under_concurrent_writes_and_across_days(tmp_path):
+    tmp_path.chmod(0o700)
+    day = datetime(2026, 11, 25, tzinfo=UTC)
+    body = b'{"answer":"public test answer"}'
+    question = "Public test question"
+    RunnerArchive(tmp_path).append(day, "r-one", question, body)
+    first_day = tmp_path / "2026-11-25.jsonl"
+    line_size = first_day.stat().st_size
+    archive = RunnerArchive(tmp_path, max_bytes=2 * line_size)
+    next_day = day + timedelta(days=1)
+
+    def try_append(request_id):
+        try:
+            archive.append(next_day, request_id, question, body)
+        except ArchiveCapacityExceeded:
+            return False
+        return True
+
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        accepted = list(workers.map(try_append, ("r-two", "r-003", "r-004", "r-005")))
+    assert sum(accepted) == 1
+    assert first_day.stat().st_size == line_size
+    lines = (tmp_path / "2026-11-26.jsonl").read_text("utf-8").splitlines()
+    assert len(lines) == 1
+    assert json.loads(lines[0])["response"] == json.loads(body)
+
+
 def test_health():
     r = _client(FixedPipeline(_answered())).get("/health")
     assert r.status_code == 200
