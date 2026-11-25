@@ -563,20 +563,25 @@ class RagPipeline:
                 tr["local_rerank_ok"] = True
             except Exception:  # noqa: BLE001 - 재정렬 실패는 검색 순위 그대로 진행
                 tr["local_rerank_ok"] = False
-            if tr["local_rerank_ok"]:
-                # 고른 근거를 최종 hits 맨 앞으로 (LLM 리랭킹 경로와 같은 규칙)
-                picked = [c.chunk_id for c in chunks[:k_final]]
-                final = retrieval[self.stage]
-                by_id = {h.chunk_id: h for h in final}
-                order = [by_id[i] for i in picked if i in by_id] + [
-                    h for h in final if h.chunk_id not in set(picked)
-                ]
-                retrieval[self.stage] = [
-                    h.model_copy(update={"rank": n}) for n, h in enumerate(order, 1)
+        if self.local_reranker is not None and self.coverage_into_context:
+            coverage_ids = set(tr.get("coverage_added", ()))
+            if coverage_ids:
+                # into_context 보장은 재정렬이나 fallback 뒤에도 유지한다. 나머지 청크는 재정렬 순서대로 둔다.
+                covered = [c for c in chunks if c.chunk_id in coverage_ids][:k_final]
+                regular = [c for c in chunks[:k_final] if c.chunk_id not in coverage_ids]
+                chosen = _replace_keeping_docs(regular, covered, k_final)
+                chosen_ids = {c.chunk_id for c in chosen}
+                chunks = [c for c in chunks if c.chunk_id in chosen_ids] + [
+                    c for c in chunks if c.chunk_id not in chosen_ids
                 ]
         if not self.unit_select:
             chunks = chunks[:k_final]
-        if self.coverage_into_context and tr.get("coverage_added") and "llm_rerank_ok" not in tr:
+        if (
+            self.local_reranker is None
+            and self.coverage_into_context
+            and tr.get("coverage_added")
+            and "llm_rerank_ok" not in tr
+        ):
             # 리랭킹 없이 보강 근거를 넣었으면 생성 근거를 최종 hits 맨 앞으로 (리랭킹 경로와 같은 규칙):
             # 응답 retrieved_chunk_ids(최대 20)와 Hit@5 가 실제로 생성에 쓴 근거를 반영하게 한다
             ctx = [c.chunk_id for c in chunks]
@@ -643,6 +648,22 @@ class RagPipeline:
             ]
             chunks = chunks + add
             tr["extra_rows"] = [c.chunk_id for c in add]
+
+        if self.local_reranker is not None:
+            context_ids = [c.chunk_id for c in chunks]
+            tr["context"] = context_ids
+            if "coverage_added" in tr:
+                offered = set(tr["coverage_added"])
+                tr["coverage_added"] = [cid for cid in context_ids if cid in offered]
+            final = retrieval[self.stage]
+            by_id = {h.chunk_id: h for h in final}
+            selected = set(context_ids)
+            order = [by_id[cid] for cid in context_ids if cid in by_id] + [
+                h for h in final if h.chunk_id not in selected
+            ]
+            retrieval[self.stage] = [
+                h.model_copy(update={"rank": n}) for n, h in enumerate(order, 1)
+            ]
 
         gen = generate_answer(
             question,
