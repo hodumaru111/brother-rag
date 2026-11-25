@@ -124,24 +124,23 @@ try {
   $Q = @((Get-Content $sel -Raw -Encoding UTF8 | ConvertFrom-Json).qids)
   $AF = @("AF-07d", "AF-ULT-BAL", "AF-ULT-LITE", "AF-ULT-ACC", "AF-U1-LITE-SEL", "AF-U1-BAL-SEL")
   $CC = @("C0-121", "C2-121", "C1-121", "C1C2-121")
-  $results = @()
+  $script:results = @()
   function Run-Step($label, $argv) {
     $out = & $Python -m af_ultimate.live_run @argv 2>&1 | Out-String
     $okc = ($LASTEXITCODE -eq 0)
-    $results += [pscustomobject]@{ Step = $label; Result = $(if ($okc) { "PASS" } else { "FAIL" }) }
+    $script:results += [pscustomobject]@{ Step = $label; Result = $(if ($okc) { "PASS" } else { "FAIL" }) }
     if (-not $okc) { Write-Host $out.Substring([Math]::Max(0, $out.Length - 1200)) -ForegroundColor Red }
-    $script:results = $results
   }
   if (-not $SkipPlan) {
-    Run-Step "plan AF 6팔" (@("--arms") + $AF + @("--qids") + $Q + @("--max-usd", "0.05", "--max-calls", "250"))
-    Run-Step "plan C 4팔" (@("--arms") + $CC + @("--qids") + $Q + @("--max-usd", "0.05", "--max-calls", "250"))
+    Run-Step "plan AF 6팔" (@("--arms") + $AF + @("--qids") + $Q + @("--max-usd", "0.06", "--max-calls", "300"))
+    Run-Step "plan C 4팔" (@("--arms") + $CC + @("--qids") + $Q + @("--max-usd", "0.06", "--max-calls", "300"))
   }
   if (-not $SkipMock) {
     $ts = Get-Date -Format "yyyyMMddHHmmss"
-    Run-Step "mock AF 6팔" (@("--mock", "--approve-live", "--session", "SETUP-AF-$ts", "--arms") + $AF + @("--qids", $Q[0], $Q[1], "--max-usd", "0.05", "--max-calls", "150"))
-    Run-Step "mock C 4팔" (@("--mock", "--approve-live", "--session", "SETUP-C-$ts", "--arms") + $CC + @("--qids", $Q[0], $Q[1], "--max-usd", "0.05", "--max-calls", "150"))
+    Run-Step "mock AF 6팔" (@("--mock", "--approve-live", "--session", "SETUP-AF-$ts", "--arms") + $AF + @("--qids", $Q[0], $Q[1], "--max-usd", "0.05", "--max-calls", "200"))
+    Run-Step "mock C 4팔" (@("--mock", "--approve-live", "--session", "SETUP-C-$ts", "--arms") + $CC + @("--qids", $Q[0], $Q[1], "--max-usd", "0.05", "--max-calls", "200"))
   }
-  $results | Format-Table -AutoSize | Out-String | Write-Host
-  if ($results | Where-Object { $_.Result -eq "FAIL" }) { Fail "일부 단계 실패" }
+  $script:results | Format-Table -AutoSize | Out-String | Write-Host
+  if ($script:results | Where-Object { $_.Result -eq "FAIL" }) { Fail "일부 단계 실패" }
   Ok "초기화 완료 — 실제 실행은 docs/AF_ULTIMATE_CROSS_VALIDATION.md §3 (OPENAI_API_KEY 는 본인 환경에서만 설정)"
 } finally { Pop-Location }
