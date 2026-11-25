@@ -767,3 +767,19 @@ def test_context_strip_prefix_removes_retrieval_only_lines():
     res = pipe.answer(Q, Deadline(5))
     assert "⟦맥락⟧" not in backend.calls[0] and C1.text in backend.calls[0]
     assert res.citations == [c1.chunk_id]
+
+
+def test_extra_rows_do_not_take_context_slots():
+    """extra_rows: table_row 청크는 근거 자리를 차지하지 않고, 근거 뒤 보충 칸에 1개까지 붙는다."""
+    row = C3.model_copy(update={"chunk_id": C3.chunk_id[:-4] + "0101", "chunk_type": "table_row"})
+    cfg = _llm_cfg(extra_rows={"enabled": True, "max_chunks": 1, "max_chars": 200})
+    cfg["top_k_final"] = 2
+    retr = QueryRetriever({Q: [_hit(row, 1), _hit(C1, 2), _hit(C2, 3)]})
+    trace: dict = {}
+    pipe, _, backend = _pipe(
+        ("피크 [3].",), cfg=cfg, retriever=retr, store=ChunkStore([C1, C2, row])
+    )
+    res = pipe.answer(Q, Deadline(5), trace)
+    assert trace["context"] == [C1.chunk_id, C2.chunk_id]  # 사양 행은 근거 자리 밖
+    assert trace["extra_rows"] == [row.chunk_id] and "[3]" in backend.calls[0]
+    assert res.citations == [row.chunk_id]  # 보충 칸도 최종 hits 에 있어 인용 가능

@@ -204,6 +204,14 @@ class RagPipeline:
         # 검색 전용 맥락 줄 빼기 (optimization.context_strip_prefix): 색인할 때 조각 본문 첫 줄에 붙인 맥락 문장
         # (예: "⟦맥락⟧ ...", Contextual Retrieval)은 검색에만 쓰고 답변 생성 입력에서는 뺀다 (평가 토큰 증가 없음)
         self.context_strip_prefix = str(opt.get("context_strip_prefix") or "")
+        # 사양 행 보충 칸 (optimization.extra_rows): chunk_type=table_row 청크(모델·항목·값 행)는 근거 자리를
+        # 차지하지 않게 따로 모으고, 생성 근거 뒤에 max_chunks 개까지 질문 관련 행만 max_chars 안에서 덧붙인다
+        er = opt.get("extra_rows") or {}
+        self.extra_rows = (
+            (int(er.get("max_chunks", 1)), int(er.get("max_chars", 200)))
+            if er.get("enabled")
+            else None
+        )
         # 줄 단위 추출 선택 (optimization.context_select): 근거 쪽마다 질문 관련 줄만 max_chars 안에서 넣는다
         cs = opt.get("context_select") or {}
         self.context_select = (
@@ -441,6 +449,7 @@ class RagPipeline:
         # LLM 리랭킹이 켜져 있으면 후보를 candidates 개까지 모은 뒤 LLM 이 top_k_final 개를 고른다
         limit = int(self.llm_rerank.get("candidates", 20)) if self.llm_rerank else k_final
         chunks: list[Chunk] = []
+        rows_found: list[Chunk] = []
         seen: set[str] = set()
         for h in hits:
             c = self.store.get(h.chunk_id)
@@ -449,8 +458,14 @@ class RagPipeline:
             if self.model_filter and models and not set(models) & set(c.applicable_models):
                 continue  # 다른 모델 청크 -> 근거로 쓰지 않음 (model_filter 실험에서 끄면 그대로 둔다)
             seen.add(c.chunk_id)
-            chunks.append(c)
-            if len(chunks) == limit:
+            if self.extra_rows and c.chunk_type == "table_row":
+                rows_found.append(c)  # 사양 행은 근거 자리 밖 보충 칸으로
+                continue
+            if len(chunks) < limit:
+                chunks.append(c)
+            if len(chunks) == limit and (
+                not self.extra_rows or len(rows_found) >= self.extra_rows[0]
+            ):
                 break
         if self.coverage_index is not None and not deadline.expired():
             try:
@@ -459,6 +474,12 @@ class RagPipeline:
                 )
             except Exception:  # noqa: BLE001 - 보강 검색 실패는 보강 없이 진행 (질문 단위 오류로 만들지 않음)
                 extra = []
+            if self.extra_rows:  # 사양 행은 문서별 보강 근거로도 쓰지 않는다 (보충 칸 전용)
+                extra = [
+                    h
+                    for h in extra
+                    if getattr(self.store.get(h.chunk_id), "chunk_type", "") != "table_row"
+                ]
             extra = extra[:limit]
             # 보강 후보는 LLM 리랭킹이 골라야만 생성에 들어간다. 후보가 top_k_final 이하라 리랭킹을 건너뛰면
             # 검증 없이 근거로 들어가므로 보강하지 않는다
@@ -542,6 +563,22 @@ class RagPipeline:
                 )
                 for n, c in enumerate(chunks)
             ]
+
+        if self.extra_rows and rows_found:
+            n_rows, n_chars = self.extra_rows
+            tokenize = self._tokenizer or simple_tokenize
+            add = [
+                c.model_copy(
+                    update={
+                        "text": select_lines(
+                            c.text, queries, tokenize, max_chars=n_chars, head_lines=1
+                        )
+                    }
+                )
+                for c in rows_found[:n_rows]
+            ]
+            chunks = chunks + add
+            tr["extra_rows"] = [c.chunk_id for c in add]
 
         gen = generate_answer(
             question,
