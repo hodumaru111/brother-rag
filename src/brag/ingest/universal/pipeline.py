@@ -21,7 +21,7 @@ from typing import Any
 from brag.ingest.universal import metadata as meta
 from brag.ingest.universal.chunker import ChunkPolicy, chunk_document
 from brag.ingest.universal.dedup import mark_exact_duplicates
-from brag.ingest.universal.detector import read_and_detect
+from brag.ingest.universal.detector import read_and_detect, read_verified_bytes
 from brag.ingest.universal.event_log import EventLog, Stopwatch, sanitize_message
 from brag.ingest.universal.fallback import FallbackPolicy, run_chain
 from brag.ingest.universal.guard import (  # noqa: F401  (OutputGuardError·find_repo_root 재노출)
@@ -42,10 +42,13 @@ from brag.ingest.universal.models import (
 )
 from brag.ingest.universal.normalizer import normalize_text
 from brag.ingest.universal.parsers.base import ParseContext
+from brag.ingest.universal.pdf_chunker import blocks_for_validation
+from brag.ingest.universal.pdf_pipeline import PdfPolicy, extract_pdf
 from brag.ingest.universal.registry import ParserRegistry, default_registry
 from brag.ingest.universal.validator import (
     scan_flags,
     validate_chunks,
+    validate_pdf_source,
     validate_source,
     validation_status,
 )
@@ -64,6 +67,8 @@ class PipelineConfig:
     csv_header: str = "auto"  # auto | yes | no
     manifest: dict[str, dict[str, dict[str, Any]]] | None = None
     registry: ParserRegistry = field(default_factory=default_registry)
+    pdf: PdfPolicy = field(default_factory=PdfPolicy)
+    pdf_factories: Any = None  # 테스트용: (primary_factory, fallback_factory) 주입
 
 
 @dataclass
@@ -106,6 +111,8 @@ def _finish(
     sw: Stopwatch,
     recovery: dict[str, Any] | None = None,
     degraded: bool = False,
+    pdf: dict[str, Any] | None = None,
+    incomplete: list[str] | None = None,
 ) -> DocResult:
     sha = detection.sha256 if detection else None
     entry = meta.lookup(cfg.manifest, name, sha)
@@ -126,6 +133,9 @@ def _finish(
     reasons: list[str] = []
     if status in (Status.FAILED, Status.UNSUPPORTED, Status.SKIPPED, Status.NEEDS_OCR):
         reasons.append(f"status_{status.value.lower()}")
+    if incomplete:  # 일부 쪽을 얻지 못함: --allow-degraded 로도 풀리지 않는다
+        reasons.append("incomplete_pages")
+        reasons.extend(incomplete)
     if degraded and not cfg.allow_degraded:
         reasons.append("structure_degraded")
     if "PII_SUSPECTED" in codes:
@@ -137,6 +147,8 @@ def _finish(
     if perm == "restricted" or (perm != "permitted" and not cfg.allow_unknown_permission):
         reasons.append(f"permission_{perm}")
     doc.exclusion_reasons = reasons
+    if pdf:
+        doc.pdf = pdf
     if recovery:
         doc.recovery = {**recovery, "review_required": status is Status.REVIEW_REQUIRED}
     doc.indexable = not reasons
@@ -244,6 +256,8 @@ def process_file(path: str | Path, cfg: PipelineConfig, log: EventLog) -> DocRes
                 "EXT_MISMATCH", "warning", "확장자와 내용이 맞지 않음: " + ", ".join(det.reasons)
             )
         )
+    if det.status is DetectStatus.OK and det.format == "pdf":
+        return _process_pdf(path, name, det, doc_id, problems, cfg, log, sw)
     if det.status is not DetectStatus.OK or raw_text is None:
         status = _STATUS_FOR_DETECT.get(det.status, Status.FAILED)
         err = det.status.value.lower()
@@ -399,6 +413,160 @@ def process_file(path: str | Path, cfg: PipelineConfig, log: EventLog) -> DocRes
     )
 
 
+def _pdf_totals(results: list[DocResult]) -> dict[str, int]:
+    totals: Counter[str] = Counter()
+    for r in results:
+        for k, v in (r.document.pdf.get("page_stats", {}) if r.document else {}).items():
+            totals[k] += v
+    return dict(sorted(totals.items()))
+
+
+def _process_pdf(
+    path: Path,
+    name: str,
+    det: Detection,
+    doc_id: str,
+    problems: list[Problem],
+    cfg: PipelineConfig,
+    log: EventLog,
+    sw: Stopwatch,
+) -> DocResult:
+    """PDF: 쪽 단위 추출(Primary→Fallback) → 검증 → 전략별 청킹 → 검증. 쪽·구조 손실은 상태로 남긴다."""
+    base: dict[str, Any] = dict(
+        text=None,
+        parsed=None,
+        chunks=[],
+        problems=problems,
+        attempts=[],
+        fallback_used=False,
+        fallback_reason=None,
+        v_status="NOT_RUN",
+        sw=sw,
+    )
+    data = read_verified_bytes(path, det.sha256 or "")
+    if data is None:  # 감지 이후 파일이 바뀌었거나 읽을 수 없음
+        return _finish(
+            log,
+            cfg,
+            name=name,
+            status=Status.FAILED,
+            detection=det,
+            error_type="file_unreadable",
+            **base,
+        )
+    ex = extract_pdf(data, doc_id, det.sha256 or "", cfg.limits, cfg.pdf, log, cfg.pdf_factories)
+    if ex.parsed is None:
+        return _finish(
+            log,
+            cfg,
+            name=name,
+            status=Status.FAILED,
+            detection=det,
+            error_type=ex.error_type or "corrupt",
+            **base,
+        )
+    parsed = ex.parsed
+    texts = parsed.meta.get("page_texts", {})
+    base.update(
+        text="\n\n".join(texts.values()) or None,
+        parsed=parsed,
+        fallback_used=ex.stats["pages_fallback_attempted"] > 0,
+        fallback_reason=next((p.reason for p in ex.pages if p.fallback_attempted), None),
+    )
+    details = ex.details()
+    details["tables_enabled"] = cfg.pdf.detect_tables
+    recovery: dict[str, Any] = {}
+    if ex.stats["pages_fallback_attempted"]:
+        flags = sorted({f for p in ex.pages for f in p.flags if f != "fallback_page"})
+        recovery = {
+            "original_parser": {"name": parsed.parser_name, "version": parsed.parser_version},
+            "fallback_parser": {
+                "name": "pdfplumber",
+                "version": next(
+                    (
+                        p.extract.parser_version
+                        for p in ex.pages
+                        if p.extract and p.extract.parser == "pdfplumber"
+                    ),
+                    "",
+                ),
+            },
+            "reason": base["fallback_reason"],
+            "structure_loss": flags,
+        }
+    sw_val = Stopwatch()
+    page_count = ex.stats["pages_total"]
+    problems += validate_pdf_source(parsed, page_count)
+    for rec in details["pages"]:
+        if rec["status"] in ("NEEDS_OCR", "FAILED", "DEGRADED"):
+            problems.append(Problem("PAGE_" + rec["status"], "warning", "쪽 단위 추출 상태", 1))
+    log.emit(
+        "validate",
+        "source",
+        status=validation_status(problems),
+        document_id=doc_id,
+        source_sha256=det.sha256,
+        block_count=len(parsed.blocks),
+        warning_count=sum(1 for p in problems if p.level == "warning"),
+        latency_ms=sw_val.ms(),
+    )
+    base["problems"] = problems
+    common = dict(
+        detection=det,
+        recovery=recovery,
+        degraded=ex.degraded,
+        pdf=details,
+        incomplete=ex.incomplete_reasons,
+    )
+    if ex.status in (Status.NEEDS_OCR, Status.FAILED, Status.SKIPPED):
+        return _finish(
+            log, cfg, name=name, status=ex.status, error_type=ex.error_type, **{**base, **common}
+        )
+    sw_chunk = Stopwatch()
+    chunks = chunk_document(doc_id, parsed, cfg.policy)
+    log.emit(
+        "chunk",
+        "done",
+        status="ok",
+        document_id=doc_id,
+        source_sha256=det.sha256,
+        parser=parsed.parser_name,
+        parser_version=parsed.parser_version,
+        chunk_count=len(chunks),
+        character_count=sum(c.char_count for c in chunks if c.role != "parent"),
+        latency_ms=sw_chunk.ms(),
+    )
+    blocks, exclude = blocks_for_validation(parsed, cfg.policy)
+    problems += validate_chunks(blocks, chunks, cfg.policy.max_chars, exclude)
+    v_status = validation_status(problems)
+    log.emit(
+        "validate",
+        "chunks",
+        status=v_status,
+        document_id=doc_id,
+        source_sha256=det.sha256,
+        chunk_count=len(chunks),
+        warning_count=sum(1 for p in problems if p.level == "warning"),
+        validation_status=v_status,
+    )
+    base.update(problems=problems, v_status=v_status)
+    if v_status == "FAIL":
+        return _finish(
+            log,
+            cfg,
+            name=name,
+            status=Status.FAILED,
+            error_type="validation_failed",
+            **{**base, **common, "chunks": [], "recovery": {}},
+        )
+    for c in chunks:
+        extra = [k for k, n in scan_flags(c.text).items() if n]
+        if extra:
+            c.flags = sorted({*c.flags, *extra})
+    base["chunks"] = chunks
+    return _finish(log, cfg, name=name, status=ex.status, error_type=None, **{**base, **common})
+
+
 def collect_inputs(inputs: list[Path], recursive: bool = False) -> list[Path]:
     """파일은 그대로, 디렉터리는 하위 파일(재귀 옵션)을 모은다. 이름순으로 고정한다."""
     found: list[Path] = []
@@ -494,6 +662,7 @@ def process_paths(
         "chunks_indexable": sum(1 for c in all_chunks if c.indexable),
         "chars_total": sum(c.char_count for c in all_chunks if c.role != "parent"),
         "est_tokens_total": {"value": est, "method": "char_estimate_v1", "measured": False},
+        "pdf": _pdf_totals(results),
         "fallback": {
             "used": sum(1 for r in results if r.document and r.document.fallback_used),
             "recovered": counts.get(Status.RECOVERED.value, 0),

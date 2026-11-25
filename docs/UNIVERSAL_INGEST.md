@@ -8,7 +8,8 @@
 | TXT | 구현 | `line_range` | 빈 줄 문단 |
 | Markdown | 구현 | `line_range` + `heading_path` | 제목(ATX·Setext)·코드 펜스·표·목록·frontmatter |
 | CSV·TSV(`.csv` `.tsv`, 구분자 `,` `\t` `;` `\|`) | 구현 | `row_range`(+줄 범위, 헤더 행) | `.tsv` 는 **탭만** 검사(다른 구분자로 추정하지 않음) |
-| PDF·DOCX·XLSX·PPTX·HTML·이미지·구형 Office | **미구현**(PDF 는 P2) | — | 매직 바이트로 **감지만** 하고 `UNSUPPORTED` 로 기록, 성공으로 위장하지 않음 |
+| PDF | **구현(P2)** | `pdf_page`(PDF 1-based 쪽 + bbox) | 쪽 단위 Primary(PyMuPDF)→Fallback(pdfplumber), OCR 필요 쪽은 `NEEDS_OCR` → [`UNIVERSAL_INGEST_PDF.md`](UNIVERSAL_INGEST_PDF.md) |
+| DOCX·XLSX·PPTX·HTML·이미지·구형 Office | **미구현**(P3 이후) | — | 매직 바이트로 **감지만** 하고 `UNSUPPORTED` 로 기록, 성공으로 위장하지 않음 |
 
 ### 감지·인코딩 정책
 - 확장자를 믿지 않는다. 구조가 명백히 다른 지원 형식의 텍스트(CSV 내용의 `.txt`, 표 없는 Markdown 내용의 `.csv`)는 `ext_mismatch` 로 표시하고 선언한 확장자의 파서를 쓴다(표가 아니면 파서가 `not_tabular` 로 실패해 Fallback·DEGRADED).
@@ -35,7 +36,7 @@ python -m brag.ingest.universal --input <파일|폴더>... --out <출력 폴더>
 | `FAILED` | 모든 파서 실패·차단 오류·검증 실패 | 제외(청크 미출력) |
 | `UNSUPPORTED` | 미구현·미지원 형식 | 제외 |
 | `SKIPPED` | 빈 파일·공백만 | 제외 |
-| `NEEDS_OCR` | 텍스트 레이어가 없는 문서(P2 이후, OCR 은 범위 밖) | 제외 |
+| `NEEDS_OCR` | 텍스트 레이어가 없는 문서·쪽(P2 PDF, OCR 은 범위 밖) | 제외 |
 `REVIEW_REQUIRED` 는 `OK/RECOVERED/DEGRADED` 보다 우선한다(복구 정보는 `recovery.review_required` 로 함께 남음). 모든 상태는 `documents.jsonl` 에 기록되고, 색인 보류 사유는 `exclusion_reasons`(`structure_degraded`, `pii_suspected`, `secret_suspected`, `encoding_unverified`, `permission_*`, `status_*`)에 있다.
 
 **복구 정보(`SourceDocument.recovery`)**: `original_parser`(이름·버전), `fallback_parser`, `reason`(처음 실패 사유), `structure_loss`(손실된 구조 요소 목록), `review_required`. 구조 손실은 파서가 선언한 `structure` 집합의 차이로 계산한다(csv `{rows,columns,header}`, markdown `{paragraphs,headings,code,tables,lists}`, text `{paragraphs}`). 텍스트 추출 성공을 구조 복구로 간주하지 않는다.
@@ -105,4 +106,4 @@ python -m brag.ingest.universal --input <파일|폴더>... --out <출력 폴더>
 - 파일 구성: 설계서의 모듈에 더해 `limits.py`(한도), `dedup.py`(정확 중복), `guard.py`(경로 보호), `cli.py`/`__main__.py`(독립 실행), `parsers/base.py`(오류 모델)를 두었다.
 
 ## 후속
-P2(PDF 파서)는 이 P1 위에 쌓는 별도 PR 이다(기준 브랜치 `feat/A-universal-ingest-p1`). 운영 연동·`schemas.py` 변경은 #13 의 schema-change 합의 이후.
+P2(PDF 파서)는 P1 위에 쌓은 별도 PR 이다(기준 브랜치 `feat/A-universal-ingest-p1`, 구현 내용은 `UNIVERSAL_INGEST_PDF.md`). P3(DOCX·XLSX·PPTX·HTML)·운영 연동·`schemas.py` 변경은 #13 의 schema-change 합의 이후.

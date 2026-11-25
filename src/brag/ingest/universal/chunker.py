@@ -27,8 +27,11 @@ class ChunkPolicy:
     overlap_chars: int = 100
     parent_child: bool = False
     parent_max_chars: int = 8000
+    pdf_strategy: str = "section"  # page | section | table_row | parent_child (PDF 전용)
 
     def __post_init__(self) -> None:
+        if self.pdf_strategy not in ("page", "section", "table_row", "parent_child"):
+            raise ValueError("pdf_strategy 는 page|section|table_row|parent_child")
         if not (0 < self.target_chars <= self.max_chars):
             raise ValueError("0 < target_chars <= max_chars 이어야 함")
         if self.overlap_chars < 0:
@@ -290,6 +293,10 @@ def _chunk_csv(doc_id: str, parsed: ParsedDocument, policy: ChunkPolicy) -> list
 
 
 def chunk_document(doc_id: str, parsed: ParsedDocument, policy: ChunkPolicy) -> list[UChunk]:
+    if parsed.format_used == "pdf":
+        from brag.ingest.universal.pdf_chunker import chunk_pdf
+
+        return chunk_pdf(doc_id, parsed, policy)
     if parsed.format_used == "csv":
         return _chunk_csv(doc_id, parsed, policy)
     return _chunk_text_format(doc_id, parsed, policy)

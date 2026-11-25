@@ -190,13 +190,13 @@ def test_extension_disguise_is_detected(tmp_path):
     s, _ = run(
         tmp_path,
         {
-            "fake.txt": b"%PDF-1.7\n%binary",
+            "fake.txt": zip_bytes(["xl/workbook.xml"]),
             "doc.md": zip_bytes(["[Content_Types].xml", "word/document.xml"]),
             "page.csv": "<!DOCTYPE html><html><body>x</body></html>",
             "junk.txt": b"\x00\x01\x02\x03binary" * 50,
         },
     )
-    for name, fmt in (("fake.txt", "pdf"), ("doc.md", "docx"), ("page.csv", "html")):
+    for name, fmt in (("fake.txt", "xlsx"), ("doc.md", "docx"), ("page.csv", "html")):
         r = by_name(s, name)
         assert r.status is Status.UNSUPPORTED and r.detection.format == fmt
         assert r.detection.ext_mismatch and not r.chunks and not r.document.indexable
@@ -210,14 +210,14 @@ def test_unsupported_and_unknown_extension_are_explicit(tmp_path):
         tmp_path,
         {
             "data.json": '{"a": 1}',
-            "real.pdf": b"%PDF-1.4 x",
+            "slides.pptx": zip_bytes(["ppt/presentation.xml"]),
             "x.xlsx": zip_bytes(["xl/workbook.xml"]),
         },
     )
     assert s.counts == {"UNSUPPORTED": 3}
     assert by_name(s, "data.json").error_type == "unsupported"
     assert "extension_not_supported" in by_name(s, "data.json").detection.reasons
-    assert not by_name(s, "real.pdf").detection.ext_mismatch  # 올바른 확장자
+    assert not by_name(s, "slides.pptx").detection.ext_mismatch  # 올바른 확장자
     assert by_name(s, "x.xlsx").detection.format == "xlsx"
     finals = [e for e in events if e["event"] == "final"]
     assert all(e["status"] == "UNSUPPORTED" for e in finals)
@@ -418,7 +418,13 @@ def test_batch_survives_internal_error_and_partial_failures(tmp_path, monkeypatc
 
     monkeypatch.setattr(pipeline, "process_file", flaky)
     s, events = run(
-        tmp_path, {"ok.txt": "정상", "boom.txt": "x", "fake.txt": b"%PDF-1.4", "empty.txt": b""}
+        tmp_path,
+        {
+            "ok.txt": "정상",
+            "boom.txt": "x",
+            "fake.txt": zip_bytes(["word/document.xml"]),
+            "empty.txt": b"",
+        },
     )
     assert s.counts == {"OK": 1, "FAILED": 1, "UNSUPPORTED": 1, "SKIPPED": 1}
     assert by_name(s, "boom.txt").error_type == "internal_error"
@@ -430,7 +436,13 @@ def test_batch_survives_internal_error_and_partial_failures(tmp_path, monkeypatc
 # ───────────────────────── 로그 ─────────────────────────
 def test_event_order_and_status_consistency(tmp_path):
     s, events = run(
-        tmp_path, {"ok.md": MD, "rec.md": "# t\n\n```\nx\n", "pdf.txt": b"%PDF-1.4", "e.txt": b""}
+        tmp_path,
+        {
+            "ok.md": MD,
+            "rec.md": "# t\n\n```\nx\n",
+            "pdf.txt": zip_bytes(["word/document.xml"]),
+            "e.txt": b"",
+        },
     )
     assert [e["seq"] for e in events] == list(range(1, len(events) + 1))
     assert (events[0]["stage"], events[0]["event"]) == ("batch", "start")
@@ -724,7 +736,7 @@ def test_cli_exit_codes_and_outputs(tmp_path, capsys):
     assert (out / "artifacts" / "chunks.jsonl").is_file() and list(
         (out / "logs").glob("events-*.jsonl")
     )
-    write(tmp_path, "x.pdf", b"%PDF-1.4")
+    write(tmp_path, "x.docx", zip_bytes(["word/document.xml"]))
     assert cli.main(["-i", str(tmp_path / "in"), "-o", str(tmp_path / "o2")]) == 0
     assert cli.main(["-i", str(tmp_path / "in"), "-o", str(tmp_path / "o3"), "--strict"]) == 1
     write(tmp_path, "bad.txt", b"hello \xff\xfe\xfd\xfc")

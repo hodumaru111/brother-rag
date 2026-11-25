@@ -61,6 +61,10 @@ class Locator:
     row_end: int | None = None
     header_row: int | None = None
     heading_path: tuple[str, ...] = ()
+    # PDF: 쪽은 PDF 파일 기준 1부터(인쇄 쪽번호 아님), bbox 는 쪽 좌표 (x0, y0, x1, y1)
+    page_start: int | None = None
+    page_end: int | None = None
+    bbox: tuple[float, float, float, float] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -156,6 +160,7 @@ class SourceDocument:
     fallback_reason: str | None = None
     # 복구 정보: 원래 파서·대체 파서·사유·손실된 구조(정상 파서 성공이면 빈 dict)
     recovery: dict[str, Any] = field(default_factory=dict)
+    pdf: dict[str, Any] = field(default_factory=dict)  # PDF 쪽별 상태·집계(본문 없음)
     validation_status: str = "NOT_RUN"
     problems: list[dict[str, Any]] = field(default_factory=list)
     duplicate_of: str | None = None

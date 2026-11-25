@@ -151,6 +151,37 @@ def _mk(
     return Detection(status, fmt, ext, mismatch, encoding, eol, size, sha, tuple(reasons))
 
 
+def _detect_pdf(
+    data: bytes, ext: str, mismatch: bool, size: int, sha: str, limits: Limits
+) -> Detection:
+    """PDF 사전 점검: 열기·암호화·손상(복구된 파일 포함)·쪽 수. 본문은 읽지 않고 어떤 것도 우회하지 않는다."""
+    from brag.ingest.universal.parsers.pdf import probe_pdf
+
+    probe = probe_pdf(data, limits.max_pages)
+    extra = ["ext_mismatch"] if mismatch else []
+    if probe.status == "ok":
+        return _mk(
+            DetectStatus.OK, "pdf", ext, mismatch, size, sha, [f"pages={probe.page_count}", *extra]
+        )
+    table = {
+        "encrypted": (DetectStatus.ENCRYPTED, "encrypted_pdf"),
+        "corrupt": (DetectStatus.CORRUPT, probe.reason or "corrupt_pdf"),
+        "too_many_pages": (DetectStatus.TOO_LARGE, probe.reason),
+        "dependency_missing": (DetectStatus.UNSUPPORTED, f"dependency_missing:{probe.reason}"),
+    }
+    status, reason = table[probe.status]
+    return _mk(status, "pdf", ext, mismatch, size, sha, [reason, *extra])
+
+
+def read_verified_bytes(path: Path, sha: str) -> bytes | None:
+    """감지 이후 같은 파일이 바뀌지 않았는지 SHA 로 확인하며 바이트를 다시 읽는다(바뀌었으면 None)."""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    return data if hashlib.sha256(data).hexdigest() == sha else None
+
+
 def read_and_detect(path: Path, limits: Limits) -> tuple[Detection, str | None]:
     """파일을 읽어 (감지 결과, 디코딩된 텍스트 또는 None). 텍스트는 상태가 OK 일 때만 있다."""
     ext = path.suffix.lower()
@@ -184,6 +215,8 @@ def read_and_detect(path: Path, limits: Limits) -> tuple[Detection, str | None]:
             return _mk(
                 DetectStatus.CORRUPT, kind, ext, mismatch, size, sha, ["corrupt_archive"]
             ), None
+        if kind == "pdf":
+            return _detect_pdf(data, ext, mismatch, size, sha, limits), None
         reasons = [f"format_not_implemented:{kind}"]
         if mismatch:
             reasons.append("ext_mismatch")

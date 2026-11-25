@@ -14,6 +14,7 @@ from brag.ingest.universal.chunker import ChunkPolicy
 from brag.ingest.universal.fallback import FallbackPolicy
 from brag.ingest.universal.limits import Limits
 from brag.ingest.universal.metadata import ManifestError, load_manifest
+from brag.ingest.universal.pdf_pipeline import PdfPolicy
 from brag.ingest.universal.pipeline import (
     OutputGuardError,
     PipelineConfig,
@@ -53,6 +54,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--csv-header", choices=["auto", "yes", "no"], default="auto")
     p.add_argument(
+        "--pdf-strategy",
+        choices=["page", "section", "table_row", "parent_child"],
+        default="section",
+        help="PDF 청킹 전략",
+    )
+    p.add_argument("--max-pages", type=int, default=Limits().max_pages, help="PDF 쪽 수 한도")
+    p.add_argument("--no-pdf-tables", action="store_true", help="PDF 표 추출 끄기(느린 쪽 단축)")
+    p.add_argument(
+        "--no-pdf-fallback", action="store_true", help="PDF 쪽 단위 대체 파서(pdfplumber) 끄기"
+    )
+    p.add_argument(
         "--strict",
         action="store_true",
         help="UNSUPPORTED·SKIPPED·DEGRADED·REVIEW_REQUIRED·NEEDS_OCR 도 실패로 종료",
@@ -69,18 +81,22 @@ def main(argv: list[str] | None = None) -> int:
             max_chars=args.max_chars,
             overlap_chars=args.overlap_chars,
             parent_child=args.parent_child,
+            pdf_strategy=args.pdf_strategy,
         )
     except (ManifestError, ValueError) as exc:
         print(f"오류: {exc}", file=sys.stderr)
         return 2
     cfg = PipelineConfig(
-        limits=Limits(max_bytes=args.max_bytes),
+        limits=Limits(max_bytes=args.max_bytes, max_pages=args.max_pages),
         policy=policy,
         fallback=FallbackPolicy(max_attempts=args.max_attempts),
         allow_unknown_permission=args.allow_unknown_permission,
         allow_degraded=args.allow_degraded,
         accept_guessed_encoding=args.accept_guessed_encoding,
         csv_header=args.csv_header,
+        pdf=PdfPolicy(
+            fallback_enabled=not args.no_pdf_fallback, detect_tables=not args.no_pdf_tables
+        ),
         manifest=manifest,
     )
     try:

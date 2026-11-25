@@ -42,7 +42,9 @@ def sanitize_message(message: object) -> str:
 
 
 # ── 허용 어휘: 로그 값은 아래 고정 집합·형식만 허용한다(임의 문자열·예외 메시지·원문 금지) ──
-STAGES = frozenset({"batch", "detect", "normalize", "parse", "validate", "chunk", "document"})
+STAGES = frozenset(
+    {"batch", "detect", "normalize", "parse", "validate", "chunk", "document", "page", "extract"}
+)
 EVENTS = frozenset(
     {
         "start",
@@ -55,6 +57,7 @@ EVENTS = frozenset(
         "source",
         "chunks",
         "final",
+        "summary",
     }
 )
 STATUSES = frozenset(
@@ -94,6 +97,15 @@ ERROR_MESSAGES: dict[str, str] = {
     "parser_exception": "parser raised an unexpected error",
     "encoding_unverified": "text encoding could not be verified",
     "structure_degraded": "recovered with structure loss",
+    "page_error": "page extraction raised an error",
+    "empty_page": "page has no extractable text",
+    "text_garbled": "extracted text is garbled",
+    "table_extraction_failed": "table structure could not be extracted",
+    "image_only_page": "page has images but no text layer (OCR needed)",
+    "low_text_image_page": "page is mostly image with almost no text (OCR needed)",
+    "pdf_repaired": "pdf file was damaged and had to be repaired",
+    "too_many_pages": "pdf exceeds the page limit",
+    "pdf_dependency_missing": "pdf library is not installed",
 }
 QUALITY_CODES = frozenset({"EMPTY_BODY", "EXTRACTION_LOSS"})
 _SUFFIX = "|max_attempts_exhausted"
