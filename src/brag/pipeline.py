@@ -23,6 +23,7 @@ from brag.generate.store import ChunkStore
 from brag.generate.units import UnitIndex
 from brag.models import extract_models, in_scope_codes
 from brag.retrieve.base import Retriever
+from brag.retrieve.cross_rerank import ensure_models
 from brag.retrieve.llm_rerank import LLMReranker, RerankError
 from brag.runtime import Deadline
 from brag.schemas import (
@@ -194,16 +195,23 @@ class RagPipeline:
         if lc.get("enabled"):
             if self.llm_rerank:
                 raise ValueError("optimization.local_rerank 와 llm_rerank 는 함께 켤 수 없습니다")
-            from brag.retrieve.cross_rerank import CrossEncoderReranker
+            # 모듈 속성으로 찾는다 (테스트에서 가짜 재정렬기로 바꿈)
+            from brag.retrieve import cross_rerank
 
-            self.local_reranker = CrossEncoderReranker(
+            self.local_reranker = cross_rerank.CrossEncoderReranker(
                 str(lc["model"]),
                 candidate_k=int(lc.get("candidates", 20)),
                 max_chars=int(lc.get("max_chars", 1200)),
                 batch_size=int(lc.get("batch_size", 8)),
                 device=str(lc.get("device", "cpu")),
                 max_length=int(lc.get("max_length", 512)),
+                search_weight=float(lc.get("search_weight", 0.0)),
+                cache_dir=lc.get("cache_dir"),
             )
+            # 질문 모델이 2개 이상이면 모델마다 본문에 그 모델 이름이 나오는 근거를 per_model 개 남긴다 (0=끔)
+            self.local_per_model = int(lc.get("per_model", 0))
+            if self.local_per_model < 0:
+                raise ValueError("optimization.local_rerank.per_model 은 0 이상이어야 합니다")
         # 문서별 후보 보장 (optimization.doc_coverage): 질문 모델에 맞는 문서마다 벡터 상위 per_doc 개를
         # LLM 리랭킹 후보에 넣는다. 빠른 설정 가이드처럼 쪽수가 적은 문서가 큰 설명서에 밀려 후보에서
         # 빠지지 않게 하려는 것이다. 질문 의도·문구로 분기하지 않고 모든 질문·문서에 같은 규칙을 쓴다.
@@ -563,6 +571,12 @@ class RagPipeline:
                 tr["local_rerank_ok"] = True
             except Exception:  # noqa: BLE001 - 재정렬 실패는 검색 순위 그대로 진행
                 tr["local_rerank_ok"] = False
+            if self.local_per_model:
+                before = {c.chunk_id for c in chunks[:k_final]}
+                chunks = ensure_models(chunks, models, k_final, self.local_per_model)
+                tr["model_slots_added"] = [
+                    c.chunk_id for c in chunks[:k_final] if c.chunk_id not in before
+                ]
         if self.local_reranker is not None and self.coverage_into_context:
             coverage_ids = set(tr.get("coverage_added", ()))
             if coverage_ids:
