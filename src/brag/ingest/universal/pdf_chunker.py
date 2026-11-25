@@ -159,7 +159,7 @@ def _table_groups(block: Block, policy: ChunkPolicy) -> list[_Draft]:
 
 
 def _section_drafts(
-    parsed: ParsedDocument, policy: ChunkPolicy, table_rows: bool
+    parsed: ParsedDocument, policy: ChunkPolicy, table_rows: bool, carry_headings: bool = True
 ) -> tuple[list[_Draft], set[str]]:
     by_page: dict[int, list[Block]] = {}
     for b in parsed.blocks:
@@ -191,7 +191,8 @@ def _section_drafts(
         flush()
         last = page_drafts[-1] if page_drafts else None
         if (
-            last is not None
+            carry_headings
+            and last is not None
             and idx + 1 < len(page_numbers)
             and last.context is None
             and last.pieces[-1].block.kind == "heading"
@@ -237,7 +238,12 @@ def chunk_pdf(doc_id: str, parsed: ParsedDocument, policy: ChunkPolicy) -> list[
             )
         return chunks
 
-    drafts, carried = _section_drafts(parsed, policy, table_rows=strategy == "table_row")
+    drafts, carried = _section_drafts(
+        parsed,
+        policy,
+        table_rows=strategy == "table_row",
+        carry_headings=strategy != "parent_child",
+    )
     if strategy in ("section", "table_row"):
         for d in drafts:
             chunks.append(

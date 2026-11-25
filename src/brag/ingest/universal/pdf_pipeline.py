@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from brag.ingest.universal.event_log import EventLog, Stopwatch
@@ -234,6 +234,13 @@ def _extract_page(
             except Exception:
                 ex2, err2 = None, "page_error"
             reason2 = err2 or _gate(ex2, policy)
+            if reason1 == "table_extraction_failed" and reason2 is None:
+                if _norm(ex1.text) == _norm(ex2.text):
+                    # Retain primary text and coordinates; only table structure is recovered.
+                    ex2 = replace(ex1, tables=ex2.tables, table_error=False)
+                    res.flags.append("primary_body_preserved")
+                else:
+                    ex2, reason2 = None, "table_context_mismatch"
             res.attempts.append(
                 {
                     "parser": fallback.name,
@@ -276,6 +283,9 @@ def _extract_page(
             else:
                 res.status, final = _settle(res, ex1, ex2, reason1, reason2, candidates)
 
+    if reason1 == "table_extraction_failed" and res.status != "RECOVERED":
+        final, res.status = ex1, "DEGRADED"
+        res.flags.append("primary_body_preserved")
     res.extract = final
     if (
         res.status in USABLE
@@ -368,7 +378,16 @@ def _table_block(
     title: str | None,
 ) -> Block:
     columns = max(len(r) for r in table.rows)
-    is_header, uncertain = decide_header(table.rows, columns, "auto")
+    numeric_units = re.compile(
+        r"[-+]?\d+(?:[.,]\d+)?(?:\s*[×x]\s*\d+(?:[.,]\d+)?)*\s*(?:mm|cm|kg|g|ppm|dpi|매|장|%)",
+        re.IGNORECASE,
+    )
+    # Classification only: emitted rows, units and model names remain untouched.
+    evidence_rows = [
+        ["0" if numeric_units.fullmatch(cell.strip()) else cell for cell in row]
+        for row in table.rows
+    ]
+    is_header, uncertain = decide_header(evidence_rows, columns, "auto")
     lines = [" | ".join(row) for row in table.rows]
     header_line = lines[0] if is_header else None
     ranges: list[tuple[int, int]] = []

@@ -90,6 +90,9 @@ def write_pdf(tmp: Path, name: str, data: bytes) -> Path:
 
 def cfg(**kw) -> PipelineConfig:
     kw.setdefault("allow_unknown_permission", True)
+    # These original fixtures exercise structure extraction, explicitly opt in.
+    kw.setdefault("pdf", PdfPolicy(detect_tables=True))
+    kw.setdefault("policy", ChunkPolicy(pdf_strategy="section"))
     return PipelineConfig(**kw)
 
 
@@ -447,7 +450,7 @@ def test_primary_error_page_recovers_via_fallback_and_keeps_other_pages():
         and ev[-1][0] == "final"
     )
     assert log.violations == []
-    chunks = chunk_document("d", ex.parsed, ChunkPolicy())
+    chunks = chunk_document("d", ex.parsed, ChunkPolicy(pdf_strategy="section"))
     assert [("recovered_page" in c.flags) for c in chunks] == [False, True, False]
 
 
@@ -705,7 +708,7 @@ def test_section_strategy_stays_within_pages_and_splits_by_heading():
         [[1, "1절", 1], [1, "2절", 1]],
     )
     ex, _ = extract(data)
-    chunks = chunk_document("d", ex.parsed, ChunkPolicy())
+    chunks = chunk_document("d", ex.parsed, ChunkPolicy(pdf_strategy="section"))
     assert [c.heading_path for c in chunks] == [("1절",), ("2절",)]
     assert all(c.locators[0].page_start == c.locators[0].page_end for c in chunks)
     assert chunks[0].text.startswith("1절\n\n첫 절 본문")  # 제목과 본문이 분리되지 않음
@@ -720,12 +723,12 @@ def test_orphan_heading_at_page_end_is_carried_to_next_page():
         [[1, "다음 절", 1]],
     )
     ex, _ = extract(data)
-    chunks = chunk_document("d", ex.parsed, ChunkPolicy())
+    chunks = chunk_document("d", ex.parsed, ChunkPolicy(pdf_strategy="section"))
     carried = [c for c in chunks if "heading_carried" in c.flags]
     assert len(carried) == 1 and carried[0].text.startswith("다음 절\n\n다음 쪽 첫 본문")
     assert (carried[0].locators[0].page_start, carried[0].locators[0].page_end) == (1, 2)
     assert "다음 절" not in chunks[0].text  # 이전 쪽 청크에서 제목이 빠졌고 중복 없음
-    blocks, exclude = blocks_for_validation(ex.parsed, ChunkPolicy())
+    blocks, exclude = blocks_for_validation(ex.parsed, ChunkPolicy(pdf_strategy="section"))
     assert validate_chunks(blocks, chunks, 1500, exclude) == []
 
 
@@ -733,7 +736,7 @@ def test_missing_and_duplicate_detection_vs_intentional_overlap():
     para = " ".join(f"단어{i}" for i in range(260))
     data = make_pdf([{"blocks": [("p", para)]}, SIMPLE[1]])
     ex, _ = extract(data)
-    policy = ChunkPolicy(target_chars=200, max_chars=300, overlap_chars=40)
+    policy = ChunkPolicy(target_chars=200, max_chars=300, overlap_chars=40, pdf_strategy="section")
     chunks = chunk_document("d", ex.parsed, policy)
     blocks, exclude = blocks_for_validation(ex.parsed, policy)
     split = [c for c in chunks if "split_piece" in c.flags]
@@ -954,7 +957,7 @@ def test_bench_compares_four_strategies_without_claiming_real_tokens():
     )  # 헤더 반복 비용
     assert result["parent_child"]["parent_chunks"] == 5
     assert (
-        result["page"]["gold_contained"] == "4/5" and result["section"]["gold_contained"] == "5/5"
+        result["page"]["gold_contained"] == "5/5" and result["section"]["gold_contained"] == "5/5"
     )
     assert bench.main(["--synthetic"]) == 0
 

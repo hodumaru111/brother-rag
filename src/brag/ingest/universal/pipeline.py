@@ -68,7 +68,7 @@ class PipelineConfig:
     csv_header: str = "auto"  # auto | yes | no
     manifest: dict[str, dict[str, dict[str, Any]]] | None = None
     registry: ParserRegistry = field(default_factory=default_registry)
-    pdf: PdfPolicy = field(default_factory=PdfPolicy)
+    pdf: PdfPolicy = field(default_factory=lambda: PdfPolicy(detect_tables=False))
     pdf_factories: Any = None  # 테스트용: (primary_factory, fallback_factory) 주입
 
 
@@ -476,6 +476,7 @@ def _process_pdf(
     )
     details = ex.details()
     details["tables_enabled"] = cfg.pdf.detect_tables
+    details["chunk_strategy"] = cfg.policy.pdf_strategy
     recovery: dict[str, Any] = {}
     if ex.stats["pages_fallback_attempted"]:
         flags = sorted({f for p in ex.pages for f in p.flags if f != "fallback_page"})

@@ -14,6 +14,7 @@ from __future__ import annotations
 import io
 import re
 from dataclasses import dataclass, field
+from typing import Any
 
 # 운영 `brag.ingest.pipeline.clean_text` 와 동일: 제어문자만 제거하고 앞뒤 공백을 다듬는다
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -215,6 +216,12 @@ class PdfPlumberExtractor:
 
     def extract_page(self, index: int) -> PageExtract:
         page = self._pdf.pages[index]
+        try:
+            return self._extract_page(page, index)
+        finally:
+            page.close()  # release pdfplumber page caches even when extraction fails
+
+    def _extract_page(self, page: Any, index: int) -> PageExtract:
         text = clean_text(page.extract_text() or "")
         lines = page.extract_text_lines() or []
         blocks: list[tuple[BBox, str]] = []

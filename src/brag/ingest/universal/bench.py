@@ -15,6 +15,7 @@ import json
 import math
 import statistics
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -37,7 +38,7 @@ class Gold:
 
 
 def _norm(text: str) -> str:
-    return " ".join(text.split())
+    return " ".join(text.replace("|", " ").split())
 
 
 def _sentences(topic: str, n: int, start: int = 1) -> str:
@@ -189,7 +190,9 @@ def analyze(
             unique.update((s.block_id, i) for i in range(s.char_start, s.char_end))
     unique_chars = len(unique)
     total_all = sum(c.char_count for c in chunks)
+    validation_started = time.perf_counter()
     problems = validate_chunks(blocks, chunks, max_chars, exclude)
+    validation_seconds = time.perf_counter() - validation_started
     content = [b for b in blocks if b.kind not in exclude]
     content_chars = sum(1 for b in content for ch in b.text if not ch.isspace())  # 공백 제외
     covered = set()
@@ -251,6 +254,11 @@ def analyze(
         else 0.0,
         "source_coverage": round(len(covered) / content_chars, 4) if content_chars else 1.0,
         "validation_errors": sum(1 for p in problems if p.level == "error"),
+        "validation_seconds": validation_seconds,
+        "proxy_candidate_count": len(retrieval),
+        "proxy_effective_k": min(top_k, len(retrieval)),
+        "proxy_low_discrimination": len(retrieval) <= top_k,
+        "proxy_is_actual_retrieval": False,
         "headings_with_body": f"{joined}/{len(headings)}",
         "tables_split_across_chunks": split,
         "tables_total": len(tables),
@@ -267,24 +275,48 @@ def analyze(
 
 
 def compare_strategies(
-    data: bytes, gold: list[Gold] | None = None, *, top_k: int = 8, base: ChunkPolicy | None = None
+    data: bytes,
+    gold: list[Gold] | None = None,
+    *,
+    top_k: int = 8,
+    base: ChunkPolicy | None = None,
+    detect_tables: bool = True,
+    strategies: tuple[str, ...] = PDF_STRATEGIES,
 ) -> dict[str, dict[str, Any]]:
     """같은 PDF 추출 결과로 4가지 전략을 비교한다(재추출 없이 청킹만 바꿈)."""
-    ex = extract_pdf(data, "doc-bench", "0" * 64, Limits(), PdfPolicy(), EventLog(None, "bench"))
+    extraction_started = time.perf_counter()
+    ex = extract_pdf(
+        data,
+        "doc-bench",
+        "0" * 64,
+        Limits(),
+        PdfPolicy(detect_tables=detect_tables),
+        EventLog(None, "bench"),
+    )
     if ex.parsed is None:
         raise ValueError("PDF 를 추출하지 못함")
     base = base or ChunkPolicy()
+    extraction_seconds = time.perf_counter() - extraction_started
     out: dict[str, dict[str, Any]] = {}
-    for strategy in PDF_STRATEGIES:
+    for strategy in strategies:
+        if strategy not in PDF_STRATEGIES:
+            raise ValueError("Unknown PDF benchmark strategy")
         policy = ChunkPolicy(
             target_chars=base.target_chars,
             max_chars=base.max_chars,
             overlap_chars=base.overlap_chars,
             pdf_strategy=strategy,
         )
+        chunking_started = time.perf_counter()
         chunks = chunk_document("doc-bench", ex.parsed, policy)
+        chunking_seconds = time.perf_counter() - chunking_started
         blocks, exclude = blocks_for_validation(ex.parsed, policy)
         out[strategy] = analyze(chunks, blocks, exclude, gold or [], top_k, policy.max_chars)
+        out[strategy].update(
+            extraction_seconds=extraction_seconds,
+            chunking_seconds=chunking_seconds,
+            table_detection=detect_tables,
+        )
     return out
 
 
@@ -324,18 +356,37 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--synthetic", action="store_true", help="합성 설명서 PDF 로 비교")
     ap.add_argument("--pdf", nargs="*", type=Path, default=[], help="비교할 PDF(정답 구간 없음)")
     ap.add_argument("--top-k", type=int, default=8)
+    ap.add_argument("--strategy", choices=PDF_STRATEGIES, nargs="+", default=list(PDF_STRATEGIES))
     ap.add_argument("--target-chars", type=int, default=ChunkPolicy().target_chars)
     ap.add_argument("--max-chars", type=int, default=ChunkPolicy().max_chars)
     ap.add_argument("--overlap-chars", type=int, default=ChunkPolicy().overlap_chars)
     ap.add_argument("--json", type=Path, help="결과 JSON 저장 경로")
+    tables = ap.add_mutually_exclusive_group()
+    tables.add_argument("--pdf-tables", dest="pdf_tables", action="store_true")
+    tables.add_argument("--no-pdf-tables", dest="pdf_tables", action="store_false")
+    ap.set_defaults(pdf_tables=False)
     args = ap.parse_args(argv)
     runs: dict[str, dict[str, dict[str, Any]]] = {}
     base = ChunkPolicy(args.target_chars, args.max_chars, args.overlap_chars)
     if args.synthetic:
         data, gold = synthetic_manual_pdf()
-        runs["synthetic"] = compare_strategies(data, gold, top_k=args.top_k, base=base)
+        runs["synthetic"] = compare_strategies(
+            data,
+            gold,
+            top_k=args.top_k,
+            base=base,
+            detect_tables=args.pdf_tables,
+            strategies=tuple(args.strategy),
+        )
     for path in args.pdf:
-        runs[path.name] = compare_strategies(path.read_bytes(), None, top_k=args.top_k, base=base)
+        runs[path.name] = compare_strategies(
+            path.read_bytes(),
+            None,
+            top_k=args.top_k,
+            base=base,
+            detect_tables=args.pdf_tables,
+            strategies=tuple(args.strategy),
+        )
     if not runs:
         print("--synthetic 또는 --pdf 가 필요합니다", file=sys.stderr)
         return 2
@@ -346,7 +397,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     if args.json:
         args.json.write_text(
-            json.dumps(runs, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8"
+            json.dumps(runs, ensure_ascii=False, indent=2, sort_keys=True),
+            encoding="utf-8",
+            newline="\n",
         )
     return 0
 

@@ -27,7 +27,7 @@ class ChunkPolicy:
     overlap_chars: int = 100
     parent_child: bool = False
     parent_max_chars: int = 8000
-    pdf_strategy: str = "section"  # page | section | table_row | parent_child (PDF 전용)
+    pdf_strategy: str = "page"  # page | section | table_row | parent_child (PDF 전용)
 
     def __post_init__(self) -> None:
         if self.pdf_strategy not in ("page", "section", "table_row", "parent_child"):

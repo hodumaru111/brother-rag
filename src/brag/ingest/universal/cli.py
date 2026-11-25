@@ -56,11 +56,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--pdf-strategy",
         choices=["page", "section", "table_row", "parent_child"],
-        default="section",
+        default="page",
         help="PDF 청킹 전략",
     )
     p.add_argument("--max-pages", type=int, default=Limits().max_pages, help="PDF 쪽 수 한도")
-    p.add_argument("--no-pdf-tables", action="store_true", help="PDF 표 추출 끄기(느린 쪽 단축)")
+    tables = p.add_mutually_exclusive_group()
+    tables.add_argument(
+        "--pdf-tables", dest="pdf_tables", action="store_true", help="표 구조 추출 명시적 활성화"
+    )
+    tables.add_argument(
+        "--no-pdf-tables", dest="pdf_tables", action="store_false", help="PDF 표 추출 끄기"
+    )
+    p.set_defaults(pdf_tables=False)
     p.add_argument(
         "--no-pdf-fallback", action="store_true", help="PDF 쪽 단위 대체 파서(pdfplumber) 끄기"
     )
@@ -94,9 +101,7 @@ def main(argv: list[str] | None = None) -> int:
         allow_degraded=args.allow_degraded,
         accept_guessed_encoding=args.accept_guessed_encoding,
         csv_header=args.csv_header,
-        pdf=PdfPolicy(
-            fallback_enabled=not args.no_pdf_fallback, detect_tables=not args.no_pdf_tables
-        ),
+        pdf=PdfPolicy(fallback_enabled=not args.no_pdf_fallback, detect_tables=args.pdf_tables),
         manifest=manifest,
     )
     try:
