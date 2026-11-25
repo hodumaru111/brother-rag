@@ -1,0 +1,8 @@
+extends: B_hybrid_minmax_rerank_v10_sub400o3p_tf_k9.yaml
+# C1(개발용, 커밋 금지): C0 + AF 표 사실 청크(모델 범위·각주 본문·table_row). 청크·색인은 로컬 파생물
+data:
+  chunks: data/processed/chunks_c1.jsonl
+  index_dir: data/index.c1
+optimization:
+  extra_rows:
+    max_chars: 400
