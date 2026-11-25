@@ -1,0 +1,11 @@
+extends: B_hybrid_minmax_rerank_v8_k8_lite_rw_cov.yaml
+# 실험(로컬 색인): 쪽보다 작은 조각 청크(약 350자, 줄 경계, 1줄 겹침, '§ 절 이름' 머리글) + 근거 6개
+# 30문항 총 10만 토큰 미만 목표 (#106, #115). 조각 청크·색인은 로컬 파생물(커밋 금지), 만드는 방법은 A·B 와 정리
+data:
+  chunks: data/processed/chunks_sub350.jsonl
+  index_dir: data/index.sub350
+top_k_final: 6
+generation:
+  prompt_version: v10
+  reasoning_effort_by_purpose:
+    rewrite: low

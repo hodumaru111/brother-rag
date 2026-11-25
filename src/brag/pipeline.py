@@ -201,6 +201,9 @@ class RagPipeline:
                 raise ValueError(
                     "optimization.doc_coverage 는 llm_rerank 가 켜져 있거나 into_context 일 때만 쓸 수 있습니다"
                 )
+        # 검색 전용 맥락 줄 빼기 (optimization.context_strip_prefix): 색인할 때 조각 본문 첫 줄에 붙인 맥락 문장
+        # (예: "⟦맥락⟧ ...", Contextual Retrieval)은 검색에만 쓰고 답변 생성 입력에서는 뺀다 (평가 토큰 증가 없음)
+        self.context_strip_prefix = str(opt.get("context_strip_prefix") or "")
         # 줄 단위 추출 선택 (optimization.context_select): 근거 쪽마다 질문 관련 줄만 max_chars 안에서 넣는다
         cs = opt.get("context_select") or {}
         self.context_select = (
@@ -507,6 +510,18 @@ class RagPipeline:
                 h.model_copy(update={"rank": n}) for n, h in enumerate(order, 1)
             ]
         tr["context"] = [c.chunk_id for c in chunks]  # 생성에 넣은 근거 (순서 = 프롬프트 번호)
+        if self.context_strip_prefix:
+            pre = self.context_strip_prefix
+            chunks = [
+                c.model_copy(
+                    update={
+                        "text": "\n".join(ln for ln in c.text.split("\n") if not ln.startswith(pre))
+                    }
+                )
+                if pre in c.text
+                else c
+                for c in chunks
+            ]
         if self.context_select:
             sel = self.context_select
             tokenize = self._tokenizer or simple_tokenize

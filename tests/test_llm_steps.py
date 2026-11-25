@@ -756,3 +756,14 @@ def test_context_select_budget_by_rank():
     prompt = backend.calls[0]
     first, second = prompt.split("[2]")[0], prompt.split("[2]")[1]
     assert len(first) > len(second) + 100  # 1위 근거 200자, 2위 40자
+
+
+def test_context_strip_prefix_removes_retrieval_only_lines():
+    """색인용 맥락 줄(⟦맥락⟧ ...)은 검색에만 쓰고 생성 입력에서는 뺀다."""
+    c1 = C1.model_copy(update={"text": "⟦맥락⟧ 일반 사양의 소비 전력 항목\n" + C1.text})
+    cfg = _llm_cfg(context_strip_prefix="⟦맥락⟧")
+    retr = QueryRetriever({Q: [_hit(c1, 1)]})
+    pipe, _, backend = _pipe(("피크 [1].",), cfg=cfg, retriever=retr, store=ChunkStore([c1, C2]))
+    res = pipe.answer(Q, Deadline(5))
+    assert "⟦맥락⟧" not in backend.calls[0] and C1.text in backend.calls[0]
+    assert res.citations == [c1.chunk_id]
