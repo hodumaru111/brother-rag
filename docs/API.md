@@ -165,6 +165,8 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 | 11/23(월) 하루 | `usage` / `usage.embedding_model` 미반환은 **경고만**, 공식 제출 가능 |
 | 11/24(화) 09:00 | `usage`(model·input/output/total tokens)와 `usage.embedding_model` **필수**. 없거나 형식 오류면 Preflight **FAIL** |
 | Day-2 (공지 BROTHER10-PUBLIC-v2) | `usage.cache_hit`(bool) **필수**, QSG 2종 문서 ID(`QSG-INKJET-CVT830`·`QSG-LASER-CVL2480`) 인용 허용 |
+| Day-3 (11/25 공지) | 토큰 효율 가감점 적용(기본 점수 + 가감점). `usage` 누락은 0토큰으로 인정되지 않음. API 필드 변경은 없음 |
+| Day-4 (11/25 09:01:50 공지) | 11/26 도 `BROTHER10-PUBLIC-v2` 공식 PDF 4종 유지, 신규 자료 없음 |
 
 - **Preflight 다시 실행**: 11/23 09:00 이전 PASS 는 11/23 09:00 에, 11/24 09:00 이전 PASS 는 11/24 09:00 에 다시 받아야 한다.
 
@@ -173,7 +175,7 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 - `POST /agent/invoke`는 정상·거부·오류 응답에 `usage`를 반환한다. 리라이트·재시도를 포함해 SDK가 반환한 실측 LLM 토큰(`token_source="measured"`)을 합산한다. 캐시 적중과 추정 토큰은 제외하고, 임베딩 토큰은 현재 합산하지 않는다.
 - LLM 미호출 응답은 토큰을 0으로 반환한다. 호출 중 타임아웃이나 예외로 사용량을 받지 못하면 확인된 토큰만 반환하고 서버 로그의 `usage_complete=false`로 구분한다. 0이더라도 실제 사용량을 확인하지 못한 경우가 있다.
 - 위 응답 예시는 11/22 공식 모델 공지의 형식을 따른다. 미호출 거부·오류의 값, 재시도와 임베딩 토큰의 합산 범위, 사용량을 받지 못한 호출의 보고 방법은 별도 API v2 상세 공지로 다시 확인한다.
-- **공식 순위:** Answer Accuracy → Evidence Accuracy → P95 Latency → Abstention Accuracy → False Answer Rate. Hit@5는 내부 검색 진단 지표이며, 토큰·비용은 참고 지표다.
+- **공식 순위:** Answer Accuracy → Evidence Accuracy → P95 Latency → Abstention Accuracy → False Answer Rate. Hit@5는 내부 검색 진단 지표이며, 비용은 참고 지표이고, **토큰은 11/25(Day-3)부터 효율 가감점으로 공식 점수에 반영**된다(`docs/EVALUATION_GUIDE.md` §1.1). 공지에 따라 **usage 누락은 0토큰으로 인정되지 않는다**. 위 usage 합산 범위(임베딩 제외, 캐시 적중·추정 제외, 부분 실패 시 확인된 토큰만)가 공식 정의와 같은지는 C 가 공식 계약과 대조해 확인한다.
 
 **확인 필요 (운영진 Q&A 후보)**
 1. 발제문 "생성 모델 2개 이상 비교"와 이 공지(다른 생성 모델 금지)의 관계 — 공식 평가 밖 보고서용 실험에서는 다른 모델 비교가 허용되는지.
