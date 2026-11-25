@@ -50,7 +50,7 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 | `evidence[].document_id` | 문자열, 항목마다 필수 | 아래 "문서 ID" 표의 값 |
 | `evidence[].pdf_page` | 정수 또는 null, 선택 | **PDF 파일 기준 1부터** 센 페이지. 인쇄된 쪽번호 아님. 없으면 문서 일치만 인정 |
 | `evidence[].title/section/url` | 문자열 또는 null, 선택 | 참고용, 채점 미사용 |
-| `abstained` | bool, 기본 false | 근거 부족으로 거부하면 true |
+| `abstained` | **bool, 필수 필드**(11/24 공지, 누락 시 false 로 처리) | 정상 답변 `false`, 답변 불가·거부 `true` (JSON Boolean). 서버는 모든 경로에서 값을 명시한다 |
 | `retrieved_chunk_ids` | 문자열 배열, 최대 20 | 검색 상위 결과 순서(1위 먼저). 진단용(Hit@5)이며 순위에 영향 없음 |
 | `usage` | 객체 (**v2**, 11/23 경고·**11/24 09:00 Preflight 필수**) | `model`(생성, 공식 `gpt-6-luna`)·`input_tokens`·`output_tokens`·`total_tokens`(정수 ≥0, 합계 일치)·`embedding_model`(공식 `text-embedding-3-small`)·`cache_hit`(bool, **Day-2 필수**). 토큰은 **실제 API 반환값**만. `cache_hit` 은 생성형 호출 없이 캐시로 답한 경우에만 true (LLM 을 부르지 않은 거부·오류는 false) |
 
@@ -101,7 +101,7 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
   | 경로 | 기록 | 남기는 것 |
   |---|---|---|
   | 평가 러너 `run.py` (공개 DEV·팀 평가셋) | `runs/<id>/records.jsonl` 의 `RunRecord` | 스키마 필드 전체 (지표 계산용) |
-  | API 서버 `/agent/invoke` (Runner 호출) | **RunRecord·파일을 만들지 않음.** 호출마다 서버 로그 한 줄(JSON) | `request_id`, 내부 `status`, `error_stage`, `latency_ms`, `abstained`, 근거·버린 인용·검색 결과·LLM 호출 개수. **질문 원문·답변·청크 본문은 남기지 않음** |
+  | API 서버 `/agent/invoke` (Runner 호출) | 호출마다 운영 로그 한 줄(JSON). `RunRecord`는 만들지 않음 | `request_id`, 내부 `status`, `error_stage`, `latency_ms`, `abstained`, 근거·버린 인용·검색 결과·LLM 호출 개수. 팀 VM 전용 문답 보관은 운영 로그와 별도 설정 |
   - Runner 질문은 비공개 평가 문항이므로 API 경로에서는 지표용 기록을 만들지 않는다. 오류·타임아웃 비율은 같은 코드로 `run.py` 를 돌려 공개·팀 평가셋에서 본다 (`metrics.py` 는 정상 거부를 `insufficient_evidence` 로만 셈).
 - 내부 지표에서 이 오류들은 근거 없음 대응 성공(정상 거부)으로 세지 않는다. 정상 거부는 `insufficient_evidence` 만이다 (`metrics.py` 규칙 그대로).
 - Runner 채점에서는 오류 응답이 거부로 보일 수 있으므로, 오류율은 내부 지표(`n_error`, `n_timeout`)로 따로 본다.
@@ -165,6 +165,8 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 | 11/23(월) 하루 | `usage` / `usage.embedding_model` 미반환은 **경고만**, 공식 제출 가능 |
 | 11/24(화) 09:00 | `usage`(model·input/output/total tokens)와 `usage.embedding_model` **필수**. 없거나 형식 오류면 Preflight **FAIL** |
 | Day-2 (공지 BROTHER10-PUBLIC-v2) | `usage.cache_hit`(bool) **필수**, QSG 2종 문서 ID(`QSG-INKJET-CVT830`·`QSG-LASER-CVL2480`) 인용 허용 |
+| Day-3 (11/25 공지) | 토큰 효율 가감점 적용(기본 점수 + 가감점). `usage` 누락은 0토큰으로 인정되지 않음. API 필드 변경은 없음 |
+| Day-4 (11/25 09:01:50 공지) | 11/26 도 `BROTHER10-PUBLIC-v2` 공식 PDF 4종 유지, 신규 자료 없음 |
 
 - **Preflight 다시 실행**: 11/23 09:00 이전 PASS 는 11/23 09:00 에, 11/24 09:00 이전 PASS 는 11/24 09:00 에 다시 받아야 한다.
 
@@ -173,7 +175,7 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 - `POST /agent/invoke`는 정상·거부·오류 응답에 `usage`를 반환한다. 리라이트·재시도를 포함해 SDK가 반환한 실측 LLM 토큰(`token_source="measured"`)을 합산한다. 캐시 적중과 추정 토큰은 제외하고, 임베딩 토큰은 현재 합산하지 않는다.
 - LLM 미호출 응답은 토큰을 0으로 반환한다. 호출 중 타임아웃이나 예외로 사용량을 받지 못하면 확인된 토큰만 반환하고 서버 로그의 `usage_complete=false`로 구분한다. 0이더라도 실제 사용량을 확인하지 못한 경우가 있다.
 - 위 응답 예시는 11/22 공식 모델 공지의 형식을 따른다. 미호출 거부·오류의 값, 재시도와 임베딩 토큰의 합산 범위, 사용량을 받지 못한 호출의 보고 방법은 별도 API v2 상세 공지로 다시 확인한다.
-- **공식 순위:** Answer Accuracy → Evidence Accuracy → P95 Latency → Abstention Accuracy → False Answer Rate. Hit@5는 내부 검색 진단 지표이며, 토큰·비용은 참고 지표다.
+- **공식 순위:** Answer Accuracy → Evidence Accuracy → P95 Latency → Abstention Accuracy → False Answer Rate. Hit@5는 내부 검색 진단 지표이며, 비용은 참고 지표이고, **토큰은 11/25(Day-3)부터 효율 가감점으로 공식 점수에 반영**된다(`docs/EVALUATION_GUIDE.md` §1.1). 공지에 따라 **usage 누락은 0토큰으로 인정되지 않는다**. 위 usage 합산 범위(임베딩 제외, 캐시 적중·추정 제외, 부분 실패 시 확인된 토큰만)가 공식 정의와 같은지는 C 가 공식 계약과 대조해 확인한다.
 
 **확인 필요 (운영진 Q&A 후보)**
 1. 발제문 "생성 모델 2개 이상 비교"와 이 공지(다른 생성 모델 금지)의 관계 — 공식 평가 밖 보고서용 실험에서는 다른 모델 비교가 허용되는지.
@@ -182,19 +184,21 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 ## 배포·운영 규칙
 - **주소**: 사설 IP(교실 Wi-Fi `KANT_16F`, 방화벽에서 포트 인바운드 허용) 또는 `https://` 공개 주소·터널(ngrok, Cloudflare Tunnel 등). `localhost`·`127.0.0.1`·`0.0.0.0`·`file://`·VPN 안쪽 주소는 불가. 서버를 `0.0.0.0` 에 바인딩하는 것은 가능하다 (`uvicorn ... --host 0.0.0.0 --port 8001`). 22·3389·5432·3306 등 관리용 포트는 쓰지 않는다. 외부 주소는 https 필수.
 - **고정 버전만 배포**: 제출한 40자리 커밋 SHA(팀 저장소 main 에 push 된 커밋)와 실행 중인 서버 코드·인덱스가 같아야 하고, 평가가 끝날 때까지 바꾸지 않는다. 배포한 SHA·config 를 `docs/DECISIONS.md` 에 기록하고, `/health` 에 `git_sha`·`config_name` 을 함께 담아 확인한다 (선택 필드).
-- **서버 유지**: 제출 후 결과가 Portal에 "성공/실패"로 나올 때까지 서버·터널·PC 를 끄지 않는다 (절전 주의). Final 은 12:30 까지.
+- **서버 유지**: 제출 후 결과가 Portal에 "성공/실패"로 나올 때까지 서버·터널·PC 를 끄지 않는다 (절전 주의). Final 은 12:30 까지. **11/24 18:49 공지: 평가가 끝날 때까지 서버 종료·재시작·배포 금지.** 502 등 운영 서버 문제가 의심되면 제출 번호와 시각을 포함해 Portal Q&A 로 문의한다.
 - **Secret 금지**: LLM API 키는 서버 환경 변수로만 둔다. 저장소·응답·로그·제출 메모·주소(쿼리 문자열 포함)에 넣지 않는다.
 - **자료 보호**: PDF·청크·색인은 서버 안에만 두고 내려받을 수 있는 경로를 만들지 않는다. 응답에는 인용 위치만 넣는다. 외부 서버에 자료를 올리기 전 수업 정책·이용 조건을 확인한다 (BRIEF §8).
 - **Runner 요청 기록**: Runner가 보내는 질문은 비공개 평가 문항이다.
   - 질문 원문·응답이 담긴 서버 로그는 저장소·보고서·시연에 넣지 않는다.
-  - 그 질문을 보고 프롬프트·설정·코드를 고치지 않는다.
-  - 성능 기록은 `request_id`·status·지연·토큰·비용 등 스키마 필드만 남긴다. 서버 로그에도 질문 원문은 남기지 않는다.
+  - 그 질문·정답을 보고 질문별로 프롬프트·설정·코드를 고치지 않는다.
+  - 위 제한은 **원문 유출과 질문별 최적화**에 대한 것이다. 운영 로그 조회, 오류·타임아웃 원인 분석, 호출별 원본 usage 확인·보관, 모델별·단계별 토큰·비용·지연·캐시 적중 분석, 운영진 감사용 사용량 검증은 허용이다(Day-3 토큰 효율 평가, `AGENTS.md` '운영 로그·usage'). usage·로그를 조작하거나 호출을 누락해 보고하지 않는다.
+  - 성능 기록은 `request_id`·status·지연·토큰·비용 등 스키마 필드만 남긴다. 튜터 Q&A에서 확인한 본인 팀 문답 저장은 `BRAG_RUNNER_ARCHIVE_DIR`를 지정했을 때만 팀 VM의 전용 경로에 적용한다. 기존 운영 로그에는 원문을 기록하지 않는다. [운영 절차](DEPLOY.md#팀-vm의-공식-평가-문답-보관)를 참고한다.
 
 ## 제출 절차
 - 공식 제출은 2026-11-23(월)~11-29(일) 매일 09:00~22:00 (KST), 팀당 하루 최대 2회. Final 은 2026-11-30 09:00 까지 최종 Endpoint + main 커밋 SHA 를 제출한다.
 - Portal 입력값: Team Agent Endpoint, Git Commit SHA(40자리), 제출 메모(선택, 200자 이내, secret 금지).
 - 사전 확인(주소 규칙 → `/health` → 공개 질문 1개 형식 확인 → 커밋 SHA)을 통과하면 1회 차감되고, 이후 팀 쪽 원인 실패는 복구되지 않는다.
-- 리더보드 대표 기록은 **가장 최근에 성공한 제출**이다 (최고 점수 아님). 바뀐 버전은 공개 DEV 질문으로 충분히 확인한 뒤 제출한다.
+- **사전 테스트 유효기간(11/24 18:45 적용, 18:49 공지)**: 사전 테스트 통과 후 **10분 이내**에 공식 제출한다. 만료되면 `PRECHECK_EXPIRED` 이며 제출 횟수는 차감되지 않는다. (위 "사전 확인을 통과하면 1회 차감" 문장은 이 공지·`docs/EVALUATION_GUIDE.md` §1.1 의 "Preflight 차감 없음"과 표현이 어긋날 수 있어 C 가 Portal 화면 기준으로 확인한다.)
+- 리더보드 대표 기록은 **가장 최근에 성공한 제출**이다 (최고 점수 아님). 이는 리더보드 표시 기준이며 **일일 점수 대표값(그날 FINALIZED 최고 점수, 11/23 포함)과 다르다** (`docs/EVALUATION_GUIDE.md` §1.1). 바뀐 버전은 공개 DEV 질문으로 충분히 확인한 뒤 제출한다.
 
 ## 제출 전 체크리스트
 - [ ] `GET /health` → 200, `{"status": "ok"}` (10초 이내)

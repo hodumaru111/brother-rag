@@ -9,7 +9,7 @@
 - 요청마다 독립 처리한다 (앞 질문의 정보를 다음 질문에 쓰지 않음). Memory 는 이 경로에서 쓰지 않는다.
 - 실행 기록: 이 경로는 RunRecord 를 만들거나 저장하지 않는다 (RunRecord 는 평가 러너 run.py 전용).
   Runner 질문은 비공개 평가 문항이므로, 호출마다 로그 한 줄(JSON)로 request_id·내부 status·
-  error_stage·지연·개수·토큰만 남기고 질문 원문·답변·청크 본문은 남기지 않는다.
+  error_stage·지연·개수·토큰만 남긴다. 팀 전용 응답 보관은 별도 VM 저장 경로를 설정한 경우에만 적용한다.
 - usage (API v2, 공지 11/22): 모든 응답에 보고 모델(설정의 생성·임베딩 모델)과 실측 토큰 합계를 넣는다.
   거부·오류·잘못된 요청 응답도 형식을 지키도록 채운다. 토큰을 다 셀 수 없었던 요청(시간 초과 등)은
   응답에는 아는 만큼만 넣고, 서버 로그에 usage_complete=false 로 남겨 '실측 0' 과 구분한다.
@@ -22,6 +22,9 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -39,6 +42,7 @@ from brag.app.convert import (
     to_response,
     usage_is_complete,
 )
+from brag.app.runner_archive import DEFAULT_MAX_BYTES, RunnerArchive, is_runner_request_id
 from brag.config import load_config
 from brag.pipeline import Pipeline, RagPipeline, answer_with_timeout, build_pipeline
 from brag.run import git_sha as current_git_sha
@@ -66,6 +70,7 @@ def create_app(
     pipeline: Pipeline | None = None,
     lookup: ChunkLookup | None = None,
     git_sha: str | None = None,
+    runner_archive: RunnerArchive | None = None,
 ) -> FastAPI:
     """서버 시작 시 파이프라인을 한 번만 만든다 (색인·모델 로드는 파이프라인 생성 시점)."""
     api_cfg = cfg["api"]
@@ -83,6 +88,22 @@ def create_app(
         resp.usage = build_usage(calls or [], models)
         return _json(resp)
 
+    async def archive_response(
+        req: InvokeRequest | None, received_at: datetime, response: Response
+    ) -> Response:
+        if runner_archive and req and req.request_id and is_runner_request_id(req.request_id):
+            try:
+                await run_in_threadpool(
+                    runner_archive.append, received_at, req.request_id, req.question, response.body
+                )
+            except (OSError, ValueError) as exc:
+                _log_event(
+                    event="runner_archive_error",
+                    request_id=req.request_id,
+                    error=type(exc).__name__,
+                )
+        return response
+
     app = FastAPI(
         title="brag agent",
         docs_url=None,
@@ -98,6 +119,8 @@ def create_app(
 
     @app.post("/agent/invoke")
     async def invoke(request: Request) -> Response:
+        received_at = datetime.now(UTC)
+        req: InvokeRequest | None = None
         request_id: str | None = None
         result = None
         try:
@@ -130,7 +153,7 @@ def create_app(
                 total_tokens=resp.usage.total_tokens,
                 usage_complete=usage_is_complete(result),
             )
-            return _json(resp)
+            response = _json(resp)
         except Exception as e:  # noqa: BLE001 — Runner 에는 항상 200 + 형식으로 응답
             _log_event(
                 event="invoke",
@@ -139,7 +162,8 @@ def create_app(
                 error=type(e).__name__,
                 usage_complete=result is None or usage_is_complete(result),
             )
-            return abstain_json(result.llm_calls if result is not None else None)
+            response = abstain_json(result.llm_calls if result is not None else None)
+        return await archive_response(req, received_at, response)
 
     return app
 
@@ -155,7 +179,15 @@ def main() -> None:
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     cfg = load_config(a.config)
-    app = create_app(cfg)
+    runner_archive = None
+    archive_dir = os.environ.get("BRAG_RUNNER_ARCHIVE_DIR")
+    if archive_dir:
+        try:
+            max_bytes = int(os.environ.get("BRAG_RUNNER_ARCHIVE_MAX_BYTES", DEFAULT_MAX_BYTES))
+            runner_archive = RunnerArchive(Path(archive_dir), max_bytes=max_bytes)
+        except (OSError, ValueError) as exc:
+            _log_event(event="runner_archive_disabled", error=type(exc).__name__)
+    app = create_app(cfg, runner_archive=runner_archive)
     uvicorn.run(
         app,
         host=a.host or cfg["api"]["host"],
