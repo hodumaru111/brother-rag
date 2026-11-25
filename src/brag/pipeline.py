@@ -22,6 +22,7 @@ from brag.generate.store import ChunkStore
 from brag.models import extract_models, in_scope_codes
 from brag.retrieve.base import Retriever
 from brag.retrieve.llm_rerank import LLMReranker, RerankError
+from brag.retrieve.shortlist import shortlist_chunks
 from brag.runtime import Deadline
 from brag.schemas import (
     FINAL_STAGE_ORDER,
@@ -146,6 +147,9 @@ class RagPipeline:
             if self.llm_rerank
             else None
         )
+        self.rerank_shortlist_k = int(lr.get("shortlist_k", 0)) if self.llm_rerank else 0
+        if self.rerank_shortlist_k and self.rerank_shortlist_k <= self.top_k_final:
+            raise ValueError("optimization.llm_rerank.shortlist_k 는 top_k_final 보다 커야 합니다")
         # 문서별 후보 보장 (optimization.doc_coverage): 질문 모델에 맞는 문서마다 벡터 상위 per_doc 개를
         # LLM 리랭킹 후보에 넣는다. 빠른 설정 가이드처럼 쪽수가 적은 문서가 큰 설명서에 밀려 후보에서
         # 빠지지 않게 하려는 것이다. 질문 의도·문구로 분기하지 않고 모든 질문·문서에 같은 규칙을 쓴다.
@@ -161,6 +165,25 @@ class RagPipeline:
                 )
         vf = opt.get("verify") or {}
         self.verify_prompt = str(vf.get("prompt", "verify_v1")) if vf.get("enabled") else None
+        context_cfg = opt.get("context") or {}
+        self.generation_max_chars = context_cfg.get("max_chars_per_chunk")
+        if self.generation_max_chars is not None:
+            self.generation_max_chars = int(self.generation_max_chars)
+            if self.generation_max_chars < 1:
+                raise ValueError("optimization.context.max_chars_per_chunk 는 1 이상이어야 합니다")
+        self.verify_context_mode = str(vf.get("context_mode", "full"))
+        self.verify_extra_chunks = int(vf.get("extra_chunks", 0))
+        self.verify_max_chars = vf.get("max_chars_per_chunk")
+        if self.verify_max_chars is not None:
+            self.verify_max_chars = int(self.verify_max_chars)
+        if self.verify_context_mode not in {"full", "cited_plus_top"}:
+            raise ValueError(
+                "optimization.verify.context_mode 는 full 또는 cited_plus_top 이어야 합니다"
+            )
+        if self.verify_extra_chunks < 0 or (
+            self.verify_max_chars is not None and self.verify_max_chars < 1
+        ):
+            raise ValueError("optimization.verify 근거 개수·발췌 길이가 올바르지 않습니다")
         cr = opt.get("citation_repair") or {}
         self.repair_prompt = str(cr.get("prompt", "cite_repair_v1")) if cr.get("enabled") else None
         self.repair_min_remaining_s = float(cr.get("min_remaining_s", 8))
@@ -394,6 +417,9 @@ class RagPipeline:
                 hits = retrieval[self.stage]
             tr["coverage_added"] = [h.chunk_id for h in extra]
         tr["candidates"] = [c.chunk_id for c in chunks]  # 모델 필터 뒤 후보 (합친 최종 hits 순서)
+        if self.rerank_shortlist_k:
+            chunks = shortlist_chunks(chunks, self.rerank_shortlist_k)
+            tr["rerank_shortlist"] = [c.chunk_id for c in chunks]
         if self.reranker and len(chunks) > self.top_k_final and not deadline.expired():
             chunks, calls, ok = self._llm_rerank(question, hits, chunks, deadline)
             pre_calls += calls
@@ -419,6 +445,10 @@ class RagPipeline:
             self.llm,
             self.prompt_version,
             verify_prompt=self.verify_prompt,
+            generation_max_chars_per_chunk=self.generation_max_chars,
+            verify_context_mode=self.verify_context_mode,
+            verify_extra_chunks=self.verify_extra_chunks,
+            verify_max_chars_per_chunk=self.verify_max_chars,
             repair_prompt=self.repair_prompt,
             repair_min_remaining_s=self.repair_min_remaining_s,
         )

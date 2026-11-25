@@ -1,0 +1,15 @@
+extends: B_hybrid_minmax_rerank_v7_k8_llm.yaml
+# 토큰 절감 통제 실험. LLM 리라이트·리랭킹·검증은 모두 유지한다.
+# 운영 설정과 분리해 동일 공개 질문에서 Answer/Evidence/usage/P95를 비교한다.
+optimization:
+  llm_rerank:
+    candidates: 40       # 검색 후보/최종 단계 로그는 기존과 동일
+    shortlist_k: 16      # LLM에만 보낼 상위 후보; 문서별 첫 후보 보장
+    max_chars: 1500
+  context:
+    max_chars_per_chunk: 900  # 생성: 관련 줄·표 주변·각주 발췌
+  verify:
+    enabled: true
+    context_mode: cited_plus_top
+    extra_chunks: 2           # 인용 근거 외 문서 다양성·상위 대체 근거
+    max_chars_per_chunk: 900

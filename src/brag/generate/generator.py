@@ -103,6 +103,43 @@ def _citations_ok(text: str, n_chunks: int) -> bool:
     )
 
 
+def verification_context(
+    question: str,
+    chunks: list[Chunk],
+    draft: str,
+    *,
+    mode: str,
+    extra_chunks: int,
+    max_chars_per_chunk: int | None,
+) -> str:
+    """초안 인용과 대체 근거를 원래 번호로 검증기에 전달한다."""
+    if mode == "full" or not _citations_ok(draft, len(chunks)):
+        indexes = None  # 인용이 없거나 틀렸으면 전체 근거로 복구 기회를 남긴다.
+    elif mode == "cited_plus_top":
+        selected = set(parse_citations(draft, len(chunks)))
+        remaining = extra_chunks
+        documents = {chunks[i].document_id for i in selected}
+        # 빠른 설정 가이드와 설명서에 같은 절차가 있으면 함께 검증할 수 있게 한다.
+        for i, chunk in enumerate(chunks):
+            if remaining and i not in selected and chunk.document_id not in documents:
+                selected.add(i)
+                documents.add(chunk.document_id)
+                remaining -= 1
+        for i in range(len(chunks)):
+            if remaining and i not in selected:
+                selected.add(i)
+                remaining -= 1
+        indexes = sorted(selected)
+    else:
+        raise ValueError(f"알 수 없는 검증 근거 모드: {mode}")
+    return format_context(
+        chunks,
+        indexes=indexes,
+        question=question,
+        max_chars_per_chunk=max_chars_per_chunk,
+    )
+
+
 def generate_answer(
     question: str,
     chunks: list[Chunk],
@@ -111,6 +148,10 @@ def generate_answer(
     client: LLMClient,
     prompt_version: str,
     verify_prompt: str | None = None,
+    generation_max_chars_per_chunk: int | None = None,
+    verify_context_mode: str = "full",
+    verify_extra_chunks: int = 0,
+    verify_max_chars_per_chunk: int | None = None,
     repair_prompt: str | None = None,
     repair_min_remaining_s: float = 0.0,
 ) -> GenerationResult:
@@ -122,7 +163,13 @@ def generate_answer(
     if not chunks:
         return GenerationResult(status=Status.INSUFFICIENT_EVIDENCE, error_stage="no_chunks")
 
-    prompt = build_prompt(prompt_version, question, models, chunks)
+    prompt = build_prompt(
+        prompt_version,
+        question,
+        models,
+        chunks,
+        max_chars_per_chunk=generation_max_chars_per_chunk,
+    )
     try:
         text, calls = client.complete(prompt, deadline, purpose="generate")
     except LLMError as e:
@@ -136,7 +183,20 @@ def generate_answer(
     if verify_prompt and text.strip() and not is_insufficient(text) and not deadline.expired():
         draft = text
         text, vcalls = llm_steps.verify(
-            question, models, format_context(chunks), draft, client, deadline, prompt=verify_prompt
+            question,
+            models,
+            verification_context(
+                question,
+                chunks,
+                draft,
+                mode=verify_context_mode,
+                extra_chunks=verify_extra_chunks,
+                max_chars_per_chunk=verify_max_chars_per_chunk,
+            ),
+            draft,
+            client,
+            deadline,
+            prompt=verify_prompt,
         )
         calls = calls + vcalls
         # 검증 답이 인용 형식을 어기면(범위 밖 번호·인용 없음·거부 토큰 섞임) 형식이 맞는 초안을 쓴다
