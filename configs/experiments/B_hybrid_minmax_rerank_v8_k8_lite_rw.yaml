@@ -1,0 +1,4 @@
+extends: B_hybrid_minmax_rerank_v7_k8_lite_rw.yaml
+# 분리 측정용: B(#98) + 프롬프트 v8 만 (문서별 후보 보장 없음). B2 = 이것 + into_context 이므로 두 효과를 나눠 본다 (#110 B 리뷰)
+generation:
+  prompt_version: v8

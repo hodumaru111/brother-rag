@@ -355,6 +355,7 @@ def test_trace_records_candidates_selection_and_context():
     pipe.answer(Q, Deadline(5), trace)
     assert trace == {
         "subqueries_dropped": 1,
+        "search_ranked": [C1.chunk_id, C3.chunk_id, C2.chunk_id],  # 하위 검색어 합친 최종 단계 순위
         "candidates": [C1.chunk_id, C3.chunk_id, C2.chunk_id],
         "llm_rerank_ok": True,
         "context": [C2.chunk_id],
@@ -630,3 +631,54 @@ def test_repair_skipped_when_little_time_left():
         repair_min_remaining_s=100,
     )
     assert res.status == Status.GENERATION_ERROR and len(backend.calls) == 1
+
+
+def test_doc_coverage_into_context_without_llm_rerank_replaces_lowest():
+    """into_context: LLM 리랭킹 없이 생성 근거에 직접 넣고, 근거 수는 그대로(최하위 자리와 교체). #98 B2."""
+    qsg = _qsg_chunk()
+    index = FakeVectorIndex([C1, qsg, C2])  # 문서별 1위: laser_ko=C1(이미 있음), qsg_laser_ko=qsg
+    retr = CoverageRetriever({Q: [_hit(C1, 1), _hit(C2, 2)]}, index)
+    cfg = _llm_cfg(doc_coverage={"enabled": True, "per_doc": 1, "into_context": True})
+    cfg["top_k_final"] = 2
+    pipe, _, backend = _pipe(("가이드 절차 [2].",), cfg=cfg, retriever=retr, store=_cov_store(qsg))
+    trace: dict = {}
+    res = pipe.answer(Q, Deadline(5), trace)
+    assert trace["coverage_added"] == [qsg.chunk_id]
+    assert trace["context"] == [C1.chunk_id, qsg.chunk_id]  # C2 자리와 교체, 근거 2개 유지
+    assert res.citations == [qsg.chunk_id] and len(backend.calls) == 1  # 리랭킹 호출 없음
+    final = [h.chunk_id for h in sorted(res.retrieval[pipe.stage], key=lambda h: h.rank)]
+    assert final[:2] == [C1.chunk_id, qsg.chunk_id] and final[2] == C2.chunk_id  # 생성 근거가 맨 앞
+    assert trace["search_ranked"] == [C1.chunk_id, C2.chunk_id]  # 보강·재정렬 전 순수 검색 순위
+
+
+def test_b2_config():
+    from brag.config import load_config
+
+    b = load_config("configs/experiments/B_hybrid_minmax_rerank_v7_k8_lite_rw.yaml")
+    b2 = load_config("configs/experiments/B_hybrid_minmax_rerank_v8_k8_lite_rw_cov.yaml")
+    assert b2["generation"]["prompt_version"] == "v8"
+    assert b2["optimization"]["doc_coverage"] == {
+        "enabled": True,
+        "per_doc": 1,
+        "into_context": True,
+    }
+    assert (
+        not b2["optimization"]["llm_rerank"]["enabled"]
+        and not b2["optimization"]["verify"]["enabled"]
+    )
+    assert b2["retrieval"] == b["retrieval"] and b2["top_k_final"] == b["top_k_final"] == 8
+
+
+def test_v9_and_v8_only_configs():
+    from brag.config import load_config
+
+    b2 = load_config("configs/experiments/B_hybrid_minmax_rerank_v8_k8_lite_rw_cov.yaml")
+    b2v9 = load_config("configs/experiments/B_hybrid_minmax_rerank_v9_k8_lite_rw_cov.yaml")
+    bv8 = load_config("configs/experiments/B_hybrid_minmax_rerank_v8_k8_lite_rw.yaml")
+    b = load_config("configs/experiments/B_hybrid_minmax_rerank_v7_k8_lite_rw.yaml")
+    assert b2v9["generation"]["prompt_version"] == "v9"
+    same = lambda a, b: {**a, "generation": b["generation"], "name": b["name"]} == b  # noqa: E731
+    assert same(b2v9, b2)  # 프롬프트만 다름
+    assert bv8["generation"]["prompt_version"] == "v8"
+    assert same(bv8, b)  # B 에서 프롬프트만 다름 (보강 없음)
+    assert not bv8["optimization"]["doc_coverage"]["enabled"]

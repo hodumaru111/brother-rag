@@ -1,0 +1,11 @@
+extends: B_hybrid_minmax_rerank_v7_k8_lite.yaml
+# 문항당 약 5,000 토큰 예산 구성 B = A + 질문 분해(rewrite_v2, 약 600 토큰)
+# 하위 검색어별 최종 후보를 번갈아 합쳐 복합 질문의 검색 후보를 넓힌다. LLM 리랭킹이 없어 벡터 추가 후보(vector_extra)는 쓰지 않음
+optimization:
+  rewrite:
+    enabled: true
+    method: llm
+    prompt: rewrite_v2
+    max_queries: 4
+    max_hits: 20
+    vector_extra: 0

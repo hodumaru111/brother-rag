@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 
@@ -216,7 +217,7 @@ def test_real_provider_requires_price(monkeypatch):
 
 
 # ───────────── 프롬프트 ─────────────
-@pytest.mark.parametrize("version", ["v1", "v2", "v4", "v5", "v6", "v7"])
+@pytest.mark.parametrize("version", ["v1", "v2", "v4", "v5", "v6", "v7", "v8", "v9"])
 def test_prompt_filled(version):
     p = build_prompt(version, Q, ["MFC-L2805DW"], CHUNKS)
     assert "<!--" not in p and "{" not in p
@@ -510,3 +511,24 @@ def test_cite_repair_v1_template_fills():
     t = load_template("cite_repair_v1")
     filled = t.format(question="Q", models="M", context="C", draft="D")
     assert "{" not in filled and filled.rstrip().endswith("D") and '"INSUFFICIENT_EVIDENCE"' in t
+
+
+def test_prompt_v8_keeps_v7_rules_and_adds_spec_rule():
+    v7 = load_template("v7")
+    v8 = load_template("v8")
+    v7_rules = [ln for ln in v7.splitlines() if ln.split(". ")[0] in {str(i) for i in range(1, 12)}]
+    assert len(v7_rules) == 11 and all(r in v8 for r in v7_rules)
+    assert (
+        "12. " in v8
+        and "사양표·사양 항목" in v8
+        and "#88" in Path("src/brag/generate/prompts/v8.md").read_text(encoding="utf-8")
+    )
+
+
+def test_prompt_v9_keeps_v8_rules_and_restores_88_conditions():
+    v8 = load_template("v8")
+    v9 = load_template("v9")
+    keep = [ln for ln in v8.splitlines() if ln.split(". ")[0] in {str(i) for i in range(1, 12)}]
+    assert len(keep) == 11 and all(r in v9 for r in keep)
+    r12 = next(ln for ln in v9.splitlines() if ln.startswith("12. "))
+    assert "모델·단위·조건" in r12 and "사실마다(모델마다)" in r12 and "사양표·사양 항목" in r12

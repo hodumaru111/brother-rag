@@ -1,0 +1,14 @@
+extends: B_hybrid_minmax_rerank_v7_k8_lite.yaml
+# 문항당 최대 약 5,000 토큰 예산 구성 C (#94 비용-정확도 곡선)
+# 규칙 재정렬 상위 12개를 작은 LLM 리랭킹(후보당 질문 관련 발췌 250자)으로 골라 상위 5개로 생성한다
+# 운영 v7 과 비교: 리랭킹 후보 40→12, 발췌 3000→250자, 생성 근거 8→5(Runner 근거는 앞 5개만 채점), 질문 분해·검증·문서별 후보 보장 끔
+top_k_final: 5
+retrieval:
+  rerank:
+    top_n: 12
+optimization:
+  llm_rerank:
+    enabled: true
+    candidates: 12
+    max_chars: 250
+    min_remaining_s: 15
