@@ -25,6 +25,10 @@ ULT = {
     "AF-ULT-ACC": ({"F08", "F09", "F10", "F11", "F12", "F13"}, "accuracy"),
     "AF-ULT-BAL": ({"F08", "F09", "F10", "F11", "F12", "F13"}, "balanced"),
     "AF-ULT-LITE": ({"F10", "F12", "F13"}, "lite"),
+    # F14(근거 보존, 옵트인): 같은 설정에 F14 만 추가하는 단일 변수 후보(EP1/EP3/EP5). 기본 팔은 F14 없음
+    "EP1-LITE-F14": ({"F10", "F12", "F13", "F14"}, "lite"),
+    "EP3-ACC-F14": ({"F08", "F09", "F10", "F11", "F12", "F13", "F14"}, "accuracy"),
+    "EP5-BAL-F14": ({"F08", "F09", "F10", "F11", "F12", "F13", "F14"}, "balanced"),
     # U1(통합 후보): AF 조립 뒤에 #121 줄 단위 추출(context_select)을 적용 — 신규 임베딩 0, 실제 생성 정확도는 미측정(오프라인 3문항 회귀 → 보류 후보)
     "AF-U1-LITE-SEL": ({"F10", "F12", "F13"}, "lite"),
     "AF-U1-BAL-SEL": ({"F08", "F09", "F10", "F11", "F12", "F13"}, "balanced"),
@@ -263,7 +267,9 @@ def main():
             cur.get("rr_order") or cur["ids"]
         )  # 로컬 재정렬이 켜져 있으면 재정렬 순서를 후보 순서로 사용
         cands = [rel.ev[i] for i in order if i in rel.ev and i not in have]
-        res = Assembler(rel, flags, preset).assemble(question, models, list(chunks), cands)
+        res = Assembler(rel, flags, preset).assemble(
+            question, models, list(chunks), cands, ranked_ids=order
+        )
         if cur["arm"] in U1_SELECT:
             from af_ultimate.ctx121 import apply_select
 

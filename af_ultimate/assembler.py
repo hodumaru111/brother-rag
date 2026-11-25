@@ -1,5 +1,6 @@
 """AF-08~AF-13 컨텍스트 조립기. 입력은 질문·질문 속 모델·파이프라인이 고른 근거 청크·(선택) 병합 검색 후보뿐이다(Gold·qid 없음).
-각 기술은 플래그로 독립 on/off 한다: F08 각주·충돌, F09 관계 확장, F10 중복·복원, F11 절차 연속, F12 동적 컨텍스트, F13 충족 검증(+원본 fallback).
+각 기술은 플래그로 독립 on/off 한다: F08 각주·충돌, F09 관계 확장, F10 중복·복원, F11 절차 연속, F12 동적 컨텍스트, F13 충족 검증(+원본 fallback),
+F14 근거 보존(옵트인): 검색 상위 K 근거가 '검색 밖에서 들어온 슬롯'(문서 보장·모델 슬롯)에 밀려난 경우, 모델 커버리지를 해치지 않고 같은 예산(글자 수) 안일 때만 되돌린다.
 모든 근거 전용 단위는 원문 줄 그대로이며 출처 쪽·원본 ID(dropped/sources)를 보존한다. 검색 색인에 없는 단위만 추가하므로 신규 임베딩이 필요 없다."""
 
 from __future__ import annotations
@@ -346,8 +347,59 @@ class Assembler:
         return out
 
     # ---------- 메인 ----------
+    # ---------- F14: 근거 보존(검색 상위 K 근거가 밀려난 경우 복원) ----------
+    def _f14(self, units, cands, ranked_ids, models, log):
+        """검색 순위 상위 K(=입력 근거 수) 밖에서 들어온 단위(문서 보장·모델 슬롯 등)가 상위 K 근거를 밀어냈다면, 그 단위를 밀려난 근거로 바꾼다.
+        바꾸는 조건(모두 만족): 질문 모델 커버리지가 줄지 않음 · 밀려난 근거가 질문 모델에 적용됨 · 전체 글자 수가 늘지 않음. 규칙은 질문·검색 순위·모델 태그만 사용한다(Gold·qid 없음)."""
+        info = log["f14"] = {"swapped": [], "kept": [], "skipped": []}
+        if not ranked_ids or not cands:
+            info["skipped"].append("no_ranked_ids_or_cands")
+            return units
+        k = len(units)
+        core = list(ranked_ids[:k])
+        core_set = set(core)
+        injected = [u for u in units if u.id not in core_set]
+        pos = {cid: i for i, cid in enumerate(core)}
+        displaced = sorted(
+            (c for c in cands if c.chunk_id in core_set), key=lambda c: pos[c.chunk_id]
+        )
+        if not injected or not displaced:
+            return units
+        n = len(models)
+        out = list(units)
+        total = sum(len(u.chunk.text) for u in out)
+        for d in displaced:
+            if not injected:
+                break
+            if models and not set(models) & set(d.applicable_models):
+                info["skipped"].append({"id": d.chunk_id, "why": "model_mismatch"})
+                continue
+            u = injected[0]  # 가장 먼저(앞쪽) 들어온 비검색 단위부터
+            rest = [x for x in out if x is not u]
+            if not self._strong_cover(rest + [Unit(d)], models, n) >= self._strong_cover(
+                out, models, n
+            ):
+                info["kept"].append({"id": u.id, "why": "model_coverage"})
+                injected.pop(0)
+                continue
+            new_total = total - len(u.chunk.text) + len(d.text)
+            if new_total > total:
+                info["skipped"].append({"id": d.chunk_id, "why": "budget", "by": u.id})
+                continue
+            i = out.index(u)
+            out[i] = Unit(d, "f14_restored", [d.chunk_id], [{"id": u.id, "reason": "f14_swap"}])
+            total = new_total
+            injected.pop(0)
+            info["swapped"].append({"out": u.id, "in": d.chunk_id})
+        return out
+
     def assemble(
-        self, question: str, models: list, chunks: list, cands: list | None = None
+        self,
+        question: str,
+        models: list,
+        chunks: list,
+        cands: list | None = None,
+        ranked_ids: list | None = None,
     ) -> Result:
         c = classify(question)
         base = [Unit(ch, "base", [ch.chunk_id]) for ch in chunks]
@@ -361,11 +413,19 @@ class Assembler:
             "issues": [],
         }
         units = list(base)
+        stages = log["stage_ids"] = {"base": [u.id for u in units]}  # 단계별 근거 ID(진단용)
+        if "F14" in self.flags:
+            units = self._f14(units, cands or [], ranked_ids, c["models"], log)
+            stages["f14"] = [u.id for u in units]
+            base = list(units)  # F13 의 '원본' 기준은 F14 복원 이후 컨텍스트
         if "F12" in self.flags:
             units = self._f12(units, cands, question, c, log)  # 먼저 확신 있는 근거를 정하고
+            stages["f12"] = [u.id for u in units]
         if "F10" in self.flags:
             units = self._f10(units, log)  # 그 안에서 중복·잔여를 정리한다
+            stages["f10"] = [u.id for u in units]
         units = self._expand(units, question, c, log)
+        stages["expand"] = [u.id for u in units]
         if "F13" in self.flags:
             v = verify_context(
                 question,
@@ -385,4 +445,5 @@ class Assembler:
                 log["added"] = []
                 units = self._expand(list(base), question, c, log)
                 log["fallback"] = True
+        stages["final"] = [u.id for u in units]
         return Result(units, log)

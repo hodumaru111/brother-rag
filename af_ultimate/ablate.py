@@ -79,7 +79,11 @@ def measure(q, units, rel, d0pages, meta, qm):
     groups = q["groups"]
     allg = [tuple(g) for grp in groups for g in grp]
     text = "\n".join(u.chunk.text for u in units)
-    core = [u for u in units if u.origin in ("base", "residual_parent", "candidate_extension")]
+    core = [
+        u
+        for u in units
+        if u.origin in ("base", "residual_parent", "candidate_extension", "f14_restored")
+    ]
     r = {}
     for tag, us in (("core", core), ("any", units)):
         sat = [any(covers(u, g) for u in us for g in grp) for grp in groups]

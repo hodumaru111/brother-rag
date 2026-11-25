@@ -123,3 +123,9 @@ DEV30 과 ADD10(draft Gold, 잠정)은 분리해서 기입한다.
 순서: ① `python -m af_ultimate.rr_preflight` (실패=중단, 하이브리드 대체 없음) → ② `r_study --stage run/analyze`(API 0) → ③ `R3-ADAPT-RR` → ④ BAL/LITE/ACC `-RR` vs `-K5` → ⑤ 승인 후 `--approve-live`.
 `R0-K5MX` 기준선은 C 담당자가 실행하므로 중복 실행하지 않는다. 리랭커 실패 시 `live_run` 은 `RerankAbort` 로 중단·`--resume` 가능하다.
 `hybrid_Hit@K`=검색 단계(조립 전) 정답 쪽 포함, `variants.hit/full`=최종 컨텍스트(조립·압축 후) 기준이며 서로 다를 수 있다(`r_study.json` 의 `definitions` 참고). 내부 지표는 공식 Evidence 점수가 아니다(근거 있는 문항의 부당 거부는 Evidence 0점으로 별도 채점).
+
+## 부록 F. F14 근거 보존 (exp/A-af-phase3-evidence-preservation, 로컬 실험 — 옵트인, 기본 비활성)
+
+- 진단: 하이브리드 Top5 정답 쪽 Hit 169 → 최종 컨텍스트 163 의 실제 탈락은 7문항(신규 회수 1, 순손실 6)이며, 조립 단계(F10/F12/F13)가 아니라 **조립 이전**(파이프라인 `doc_coverage.into_context` 슬롯이 검색 5위 근거를 밀어냄)에서 발생했다.
+- F14: 검색 상위 K 밖에서 들어온 슬롯이 상위 K 근거를 밀어낸 경우, ①질문 모델 커버리지가 줄지 않고 ②밀려난 근거가 질문 모델에 적용되며 ③글자 수가 늘지 않을 때만 되돌린다(신규 검색·LLM·임베딩 0, Gold·qid 미사용). `Assembler(..., {"F14"})`, `assemble(..., ranked_ids=검색 순서)`.
+- 오프라인 재현(API 0): `python -m af_ultimate.e_trace <r_study 폴더> <출력.json> --flags EP0,EP1 --compare EP0,EP1` (EP0=LITE, EP1=LITE+F14, EP2/3=ACC, EP4/5=BAL). 실제 생성 평가용 팔: `EP1-LITE-F14`, `EP3-ACC-F14`, `EP5-BAL-F14`(기준 팔 `AF-ULT-LITE/ACC/BAL`). 개발셋 진단이며 생성 정확도·운영 효과는 미검증.
