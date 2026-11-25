@@ -148,3 +148,17 @@ VM 에서 직접 확인(메모리·지연, 로그 상태)하거나 배포 스크
    - 실행 설정(`BRAG_CONFIG`)은 바꾸지 않는다. 반영 후 새 문서 관련 질문 몇 개를 공개 주소로 확인하고, Portal Preflight에서 SHA를 대조한다.
 
 **공유 범위:** PR에는 명령, 커밋, 해시, 집계, 판정만 기록한다. PDF·청크·색인·키와 비공개 평가 질문·응답은 Git이나 보고서에 넣지 않는다.
+
+## 팀 VM의 공식 평가 문답 보관
+
+평가·제출이 진행 중이지 않을 때 해당 코드가 포함된 `main`을 배포한다. 서비스 사용자로만 접근 가능한 VM 경로를 만든 뒤 `/etc/brag/brag.conf`에 `BRAG_RUNNER_ARCHIVE_DIR=/var/lib/brag/runner-private`를 추가하고 서비스를 재시작한다.
+
+```bash
+sudo install -d -m 0700 -o ubuntu -g ubuntu /var/lib/brag/runner-private
+sudoedit /etc/brag/brag.conf
+sudo systemctl restart brag-agent
+```
+
+설정 후 `/health`로 서비스와 배포 SHA를 확인한다. 유효한 `r-…` 요청은 KST 수신일 기준 `날짜.jsonl`(권한 `0600`)에 요청 ID·수신 시각·질문·실제 API 응답을 한 줄씩 기록한다. `r-local-check…`, `pf-…`, `codex-…`는 제외한다. 요청 ID 규칙으로 선별하므로 호출자 인증은 기존 Endpoint 설정에 따른다. `request_id`로 기존 운영 로그와 대조할 수 있다.
+
+저장 실패는 `runner_archive_error`, 잘못된 보관 경로로 비활성화됐을 때는 `runner_archive_disabled`로 저널에서 확인한다. 보관을 끄려면 환경변수 설정을 제거하고 평가가 끝난 뒤 재시작한다. 보관 파일은 팀 VM 전용이다. Git·보고서·메신저·회귀셋에 원문을 옮기지 않는다.

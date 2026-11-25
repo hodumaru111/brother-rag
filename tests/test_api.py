@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import time
 from datetime import datetime
 
@@ -12,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from brag.app.contract import MAX_EVIDENCE, MAX_RESPONSE_BYTES, MAX_RETRIEVED_CHUNK_IDS
 from brag.app.convert import to_internal_chunk_id, to_response_chunk_id
+from brag.app.runner_archive import RunnerArchive
 from brag.app.server import create_app
 from brag.config import load_config
 from brag.runtime import Deadline
@@ -158,6 +160,63 @@ def _check_format(r) -> dict:
 
 
 # ───────────── /health ─────────────
+@pytest.mark.parametrize("status", [Status.ANSWERED, Status.TIMEOUT])
+def test_runner_archive_keeps_the_sent_response_in_a_private_file(tmp_path, caplog, status):
+    tmp_path.chmod(0o700)
+    archive = RunnerArchive(tmp_path)
+    sample = PipelineResult(answer="공개 테스트 답변", status=status)
+    app = create_app(_cfg(), FixedPipeline(sample), runner_archive=archive)
+    client = TestClient(app)
+    caplog.set_level(logging.INFO, logger="brag.app")
+    question = "보관 기능 확인용 공개 테스트 문항\n두 번째 줄"
+    for request_id in ("pf-test", "codex-test", "r-local-check-2", None, "r-" + "a" * 63):
+        client.post("/agent/invoke", json={"question": question, "request_id": request_id})
+    assert list(tmp_path.iterdir()) == []
+    response = client.post(
+        "/agent/invoke",
+        headers={"Authorization": "Bearer fake-test-value"},
+        json={"question": question, "request_id": "r-test", "ignored": "fake-extra-value"},
+    )
+    (path,) = tmp_path.glob("*.jsonl")
+    (line,) = path.read_text("utf-8").splitlines()
+    record = json.loads(line)
+    assert record == {
+        "request_id": "r-test",
+        "timestamp_kst": record["timestamp_kst"],
+        "question": question,
+        "response": _check_format(response),
+    }
+    assert path.stem == record["timestamp_kst"][:10]
+    assert record["timestamp_kst"].endswith("+09:00")
+    assert record["response"]["abstained"] == (status == Status.TIMEOUT)
+    if os.name == "posix":
+        assert path.stat().st_mode & 0o777 == 0o600
+    assert question not in caplog.text
+    assert "공개 테스트 답변" not in caplog.text
+    assert "fake-test-value" not in line
+    assert "fake-extra-value" not in line
+
+
+def test_runner_archive_error_preserves_the_server_response(tmp_path, caplog, monkeypatch):
+    tmp_path.chmod(0o700)
+    archive = RunnerArchive(tmp_path)
+
+    def failing_write(*args):
+        raise OSError("fixture content should not enter the journal")
+
+    monkeypatch.setattr(archive, "append", failing_write)
+    app = create_app(_cfg(), FixedPipeline(_answered()), runner_archive=archive)
+    caplog.set_level(logging.INFO, logger="brag.app")
+    response = TestClient(app).post("/agent/invoke", json={"question": Q, "request_id": "r-test"})
+    assert _check_format(response)["abstained"] is False
+    assert _events(caplog)[-1] == {
+        "event": "runner_archive_error",
+        "request_id": "r-test",
+        "error": "OSError",
+    }
+    assert "fixture content" not in caplog.text
+
+
 def test_health():
     r = _client(FixedPipeline(_answered())).get("/health")
     assert r.status_code == 200
