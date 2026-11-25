@@ -211,6 +211,12 @@ def chunk_pdf(doc_id: str, parsed: ParsedDocument, policy: ChunkPolicy) -> list[
         raise ValueError(f"알 수 없는 PDF 전략: {strategy}")
     page_blocks: list[Block] = parsed.meta.get("page_blocks", [])
     chunks: list[UChunk] = []
+    page_sequences: dict[int, int] = {}
+
+    def next_seq(draft: _Draft) -> int:
+        page = min(_page(p.block) for p in draft.pieces)
+        page_sequences[page] = page_sequences.get(page, 0) + 1
+        return page_sequences[page]
 
     def page_draft(b: Block) -> _Draft:
         return _Draft([_Piece(b, 0, len(b.text))])
@@ -221,7 +227,7 @@ def chunk_pdf(doc_id: str, parsed: ParsedDocument, policy: ChunkPolicy) -> list[
                 _build(
                     doc_id,
                     "page",
-                    len(chunks) + 1,
+                    next_seq(page_draft(b)),
                     "standalone",
                     None,
                     page_draft(b),
@@ -235,7 +241,7 @@ def chunk_pdf(doc_id: str, parsed: ParsedDocument, policy: ChunkPolicy) -> list[
     if strategy in ("section", "table_row"):
         for d in drafts:
             chunks.append(
-                _build(doc_id, strategy, len(chunks) + 1, "standalone", None, d, policy, carried)
+                _build(doc_id, strategy, next_seq(d), "standalone", None, d, policy, carried)
             )
         return chunks
 
@@ -248,7 +254,14 @@ def chunk_pdf(doc_id: str, parsed: ParsedDocument, policy: ChunkPolicy) -> list[
         if not kids:
             continue
         parent = _build(
-            doc_id, "parent_child", len(chunks) + 1, "parent", None, page_draft(b), policy, set()
+            doc_id,
+            "parent_child",
+            next_seq(page_draft(b)),
+            "parent",
+            None,
+            page_draft(b),
+            policy,
+            set(),
         )
         chunks.append(parent)
         for d in kids:
@@ -256,7 +269,7 @@ def chunk_pdf(doc_id: str, parsed: ParsedDocument, policy: ChunkPolicy) -> list[
                 _build(
                     doc_id,
                     "parent_child",
-                    len(chunks) + 1,
+                    next_seq(d),
                     "child",
                     parent.chunk_uid,
                     d,
