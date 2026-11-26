@@ -1,0 +1,8 @@
+extends: DAY5_v13_bro_v3_d1.yaml
+# 생성 비교용(재정렬 모델 부재로 local_rerank·그에 딸린 doc_coverage 를 끔 — 운영 구성과 다름, 내부 비교 전용).
+# D0/D1 은 데이터만 다르다. Hybrid Top-5 → 생성(프롬프트 v13).
+optimization:
+  local_rerank:
+    enabled: false
+  doc_coverage:
+    enabled: false
