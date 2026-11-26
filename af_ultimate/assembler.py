@@ -257,6 +257,12 @@ class Assembler:
             chosen = [u for u in units if u in chosen][: max(kmax, len(prot) + 1)]
         else:
             chosen = list(units)  # 확신이 없으면 줄이지 않는다
+        # kmax is a soft F12 target, not a hard final-context limit.
+        # Preserve all selected evidence; distinguish intentional exceptions in the audit.
+        overflow = max(0, len(chosen) - kmax)
+        overflow_reason = None
+        if overflow:
+            overflow_reason = "protected_evidence" if confident else "low_confidence_keep_all"
         log["dyn"] = {
             "type": c["type"],
             "confident": confident,
@@ -265,6 +271,8 @@ class Assembler:
             "kmax": kmax,
             "selected": len(chosen),
             "of": len(units),
+            "overflow": overflow,
+            "overflow_reason": overflow_reason,
         }
         return chosen
 

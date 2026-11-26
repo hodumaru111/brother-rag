@@ -46,7 +46,12 @@ def remap(links, d0_pages, sub_by_page):
                 for c in sub_by_page.get((doc, sp), [])
                 if sq(x["source_anchor"])[:20] in sq(c["text"])
             ]
-        bl = body_lines(x, d0_pages[(doc, tp)]["text"])
+        target_page = d0_pages.get((doc, tp))
+        if target_page is None:
+            errs.append(f"{x['link_id']}: D0 target page missing ({doc}, {tp})")
+            bl = None
+        else:
+            bl = body_lines(x, target_page["text"])
         tgt, covered = [], False
         if bl:
             need = [sq(ln) for ln in bl if len(sq(ln)) >= 6] or [sq(ln) for ln in bl if sq(ln)]
