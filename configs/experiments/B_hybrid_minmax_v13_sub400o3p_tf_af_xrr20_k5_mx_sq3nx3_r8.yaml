@@ -1,0 +1,4 @@
+extends: B_hybrid_minmax_v10_sub400o3p_tf_af_xrr20_k5_mx_sq3nx3_r8.yaml
+# 적용 모델 사실 청크 구성 + 프롬프트 v13(각주·조건 그대로, 확인된 조건으로 탈락 판정, 결론 먼저)
+generation:
+  prompt_version: v13

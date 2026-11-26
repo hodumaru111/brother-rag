@@ -1,0 +1,6 @@
+extends: B_hybrid_minmax_v10_sub400o3p_tf_xrr20_k5_mx_sq3nx3.yaml
+# sq3nx3 + 사양 행 보충 칸 2 -> 8개(행당 300자): 검색된 표 사실 문장이 보충 칸 상한에 막혀 버려지던 손실(#MIX2 단계 추적 ②) 해소
+optimization:
+  extra_rows:
+    max_chunks: 8
+    max_chars: 300

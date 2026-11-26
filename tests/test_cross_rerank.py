@@ -2,7 +2,12 @@
 
 from datetime import UTC, datetime
 
-from brag.retrieve.cross_rerank import CrossEncoderReranker, ensure_models, expand_neighbors
+from brag.retrieve.cross_rerank import (
+    CrossEncoderReranker,
+    ensure_models,
+    expand_neighbors,
+    next_subchunks,
+)
 from brag.schemas import Chunk
 
 
@@ -114,3 +119,21 @@ def test_expand_neighbors_respects_limit_pool_and_fact_rows():
     assert expand_neighbors(selected, [*selected, _sub(5, 3)], max_add=0) == []
     facts = [_sub(5, 201), _sub(5, 202)]  # 표 사실 문장 순번(>200)은 이어지는 조각으로 보지 않는다
     assert expand_neighbors(facts, [*facts, _sub(5, 203)], max_add=2) == []
+
+
+def test_next_subchunks_adds_next_even_for_single_pick():
+    store = {c.chunk_id: c for c in (_sub(5, 2), _sub(9, 2), _sub(9, 3))}
+    selected = [_sub(5, 1), _sub(9, 2), _sub(9, 1)]
+    out = next_subchunks(selected, store.get, max_add=3)
+    # 쪽 5 는 조각 하나만 뽑혀도 다음 조각 2를 더한다. 9:2 는 이미 있으니 9:3 만, 9:1 의 다음(9:2)은 중복이라 건너뜀
+    assert [c.chunk_id for c in out] == ["sample:p0005:0002", "sample:p0009:0003"]
+
+
+def test_next_subchunks_limit_missing_and_fact_rows():
+    store = {c.chunk_id: c for c in (_sub(5, 2), _sub(6, 2), _sub(5, 202))}
+    assert [c.chunk_id for c in next_subchunks([_sub(5, 1), _sub(6, 1)], store.get, 1)] == [
+        "sample:p0005:0002"
+    ]
+    assert next_subchunks([_sub(5, 1)], store.get, 0) == []
+    assert next_subchunks([_sub(7, 1)], store.get, 2) == []  # 저장소에 없으면 넣지 않는다
+    assert next_subchunks([_sub(5, 201)], store.get, 2) == []  # 표 사실 문장(>200)은 대상 아님

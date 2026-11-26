@@ -829,3 +829,54 @@ def test_extra_rows_do_not_take_context_slots():
     assert trace["context"] == [C1.chunk_id, C2.chunk_id]  # 사양 행은 근거 자리 밖
     assert trace["extra_rows"] == [row.chunk_id] and "[3]" in backend.calls[0]
     assert res.citations == [row.chunk_id]  # 보충 칸도 최종 hits 에 있어 인용 가능
+
+
+def test_local_rerank_next_chunks_adds_following_subchunk(monkeypatch):
+    """next_chunks: 근거에 뽑힌 조각의 같은 쪽 다음 조각을 저장소에서 가져와 근거 뒤에 붙인다."""
+    from brag.retrieve import cross_rerank
+
+    class FakeLocalReranker:
+        def __init__(self, model, *, candidate_k, **kwargs):
+            self.candidate_k = candidate_k
+
+        def rerank(self, question, chunks):
+            return list(chunks)
+
+    monkeypatch.setattr(cross_rerank, "CrossEncoderReranker", FakeLocalReranker)
+    nxt = C1.model_copy(update={"chunk_id": "laser_ko:p0622:0002", "text": "소비 전력 (이어짐)"})
+    retr = CoverageRetriever({Q: [_hit(C1, 1), _hit(C2, 2), _hit(C3, 3)]}, FakeVectorIndex([C1]))
+    cfg = _llm_cfg(
+        local_rerank={"enabled": True, "model": "fixture", "candidates": 3, "next_chunks": 1}
+    )
+    cfg["top_k_final"] = 2
+    pipe, _, _ = _pipe(("이어진 근거 [3].",), cfg=cfg, retriever=retr, store=_cov_store(nxt))
+    trace: dict = {}
+    res = pipe.answer(Q, Deadline(5), trace)
+    assert trace["next_added"] == [nxt.chunk_id]
+    assert trace["context"] == [C1.chunk_id, C2.chunk_id, nxt.chunk_id]
+    assert res.citations == [nxt.chunk_id]
+
+
+def test_local_rerank_new_options_reject_negative(monkeypatch):
+    from brag.retrieve import cross_rerank
+
+    monkeypatch.setattr(cross_rerank, "CrossEncoderReranker", lambda *a, **k: object())
+    for key in ("next_chunks", "per_query"):
+        cfg = _llm_cfg(local_rerank={"enabled": True, "model": "fixture", key: -1})
+        with pytest.raises(ValueError, match=key):
+            _pipe(cfg=cfg)
+
+
+def test_v13_submission_config_chain():
+    from brag.config import load_config
+    from brag.generate.prompt import load_template
+
+    cfg = load_config(
+        "configs/experiments/B_hybrid_minmax_v13_sub400o3p_tf_af_xrr20_k5_mx_sq3nx3_r8.yaml"
+    )
+    lr = cfg["optimization"]["local_rerank"]
+    assert cfg["generation"]["prompt_version"] == "v13" and load_template("v13")
+    assert (lr["per_query"], lr["next_chunks"]) == (3, 3)
+    assert cfg["optimization"]["extra_rows"]["max_chunks"] == 8
+    assert cfg["optimization"]["doc_coverage"]["into_context"] is False
+    assert cfg["data"]["chunks"].endswith("chunks_sub400o3p_tf_af.jsonl")
