@@ -115,6 +115,15 @@ class Mock(unittest.TestCase):
                         for x in (dd / "usage.jsonl").read_text(encoding="utf-8").splitlines()
                     )
                 }.pop()
+                if (
+                    arm == "R3-ADAPT-RR"
+                ):  # 적응형 K: trace.context(자르기 전 8)와 실제 생성 근거 수를 구분해 기록
+                    for t in tr:
+                        a = t["af_adaptive_k"]
+                        self.assertEqual(a["final_context_count"], a["selected_k"])
+                        self.assertLessEqual(a["selected_k"], a["configured_kmax"])
+                        self.assertEqual(len(t["af_ultimate_context"]), a["final_context_count"])
+                        self.assertEqual(a["pipeline_context_count"], len(t["context"]))
                 if arm.endswith("-RR") or arm in ("R0-K5MX", "R1-TOP8"):
                     self.assertTrue(
                         all(t.get("local_rerank_ok") for t in tr), arm

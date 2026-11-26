@@ -156,6 +156,12 @@ def run_variant(kind, k, rerank, items, shared):
                 "rr_status": st,
                 "rr_skip_reason": why,
                 "n_candidates": len(tr["candidates"]) if "candidates" in tr else None,
+                "coverage_added": tr.get(
+                    "coverage_added"
+                ),  # 문서별 보강 근거(into_context 면 자리 교체, 개수 불변)
+                "k_final": tr.get(
+                    "k_final", k
+                ),  # 파이프라인이 실제 쓴 주 근거 수(adaptive_k 면 문항별)
                 "slots": tr.get("model_slots_added", []),
             }
         )
@@ -267,9 +273,13 @@ def run(out):
     )
 
 
-def units_c0(r, store, S):
+def units_c0(r, store, S, max_chars=200):
+    """C0 생성 근거 = 주 근거(top_k_final) + 사양 행 보충 칸(extra_rows, 줄 선택으로 max_chars 이하).
+    local_rerank 구성에서는 파이프라인 trace.context 에 보충 칸 ID 도 들어 있으므로 주 근거에서 빼고 보충 칸으로 한 번만 넣는다
+    (이전 구현은 보충 칸을 전문으로 한 번 + 줄 선택본으로 한 번, 두 번 셌다)."""
     qs = [r["question"]] + [s for s in (r.get("subqueries") or "").split(" | ") if s]
-    us = [Unit(chunk=store.get(i)) for i in r["context"] if store.get(i)]
+    extra = set(r["extra_rows"])
+    us = [Unit(chunk=store.get(i)) for i in r["context"] if i not in extra and store.get(i)]
     for i in r["extra_rows"]:
         c = store.get(i)
         if c:
@@ -278,7 +288,7 @@ def units_c0(r, store, S):
                     chunk=c.model_copy(
                         update={
                             "text": S.select_lines(
-                                c.text, qs, S.simple_tokenize, max_chars=200, head_lines=1
+                                c.text, qs, S.simple_tokenize, max_chars=max_chars, head_lines=1
                             )
                         }
                     ),

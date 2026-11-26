@@ -15,6 +15,8 @@ from af_ultimate import ablate as AB
 from af_ultimate.assembler import Unit
 from af_ultimate.relidx import RelIndex
 from af_ultimate.text import MODEL
+
+KMAX = 8  # 적응형 K 상한(주 근거 수). 보충 칸은 이 상한 밖
 from brag.generate.store import ChunkStore
 
 STOP = {
@@ -65,8 +67,10 @@ def choose_k(question, models, texts, kmin, kmax, theta):
             m in union or m[:-2] in union for m in models
         )  # 질문 모델이 근거 본문에 모두 등장
         if k >= len(texts) or (covered(qt, union) >= theta and model_ok):
-            return k
-    return kmax
+            return min(
+                k, len(texts)
+            )  # 근거가 kmin 보다 적으면 실제 개수(선택 K 가 근거 수를 넘지 않게)
+    return min(kmax, len(texts))
 
 
 def main(folder):
@@ -85,47 +89,57 @@ def main(folder):
     for ln_ in open(WORK / "D0-baseline/chunks.jsonl", encoding="utf-8"):
         c = json.loads(ln_)
         d0[(c["document_id"], c["page_start"])] = c["text"]
+    from af_ultimate.ctx121 import load_select
+    from af_ultimate.r_study import units_c0
+
+    S = load_select()
     out = {}
-    for data, run, getc in (
-        ("AF-07d", "AF_k8", lambda i: rel.ev.get(i)),
-        ("C0", "C0_k8", store_c0.get),
-    ):
+    for data, run in (("AF-07d", "AF_k8"), ("C0", "C0_k8")):
         rows = json.load(open(folder / f"run_{run}.json", encoding="utf-8"))
         for theta in (0.6, 0.8, 1.0):
             for kmin in (3, 5):
-                tag = f"{data}_adaptive_k{kmin}-8_theta{theta}"
-                agg = {
-                    "n": 0,
-                    "tok": 0.0,
-                    "hit": 0,
-                    "full": 0,
-                    "fh": 0,
-                    "fn": 0,
-                    "kc": 0,
-                    "kn": 0,
-                    "sh": 0,
-                    "sn": 0,
-                    "k": 0,
-                }
+                tag = f"{data}_adaptive_k{kmin}-{KMAX}_theta{theta}"
+                agg = dict.fromkeys(
+                    (
+                        "n",
+                        "tok",
+                        "hit",
+                        "full",
+                        "fh",
+                        "fn",
+                        "kc",
+                        "kn",
+                        "sh",
+                        "sn",
+                        "k",
+                        "fin",
+                        "sup",
+                    ),
+                    0,
+                )
+                kmax_sel = fin_max = over_sel = over_fin = 0
                 for r in rows:
                     key = (r["set"], r["qid"])
                     q = byq[key]
-                    chunks = [getc(i) for i in r["context"] if getc(i)]
+                    units = (
+                        units_c0(r, store_c0, S)
+                        if data == "C0"
+                        else [Unit(chunk=rel.ev[i]) for i in r["context"] if i in rel.ev]
+                    )
+                    # 적응형 K 는 주 근거(top_k_final)에만 적용한다. 보충 칸(사양 행, #121 C 설계)은 K 밖에 따로 붙는다
+                    main_u = [u for u in units if u.origin != "extra_row"]
+                    supp = [u for u in units if u.origin == "extra_row"]
                     k = choose_k(
                         r["question"],
                         q["models"],
-                        [c.text for c in chunks],
+                        [u.chunk.text for u in main_u],
                         kmin,
-                        len(chunks),
+                        min(KMAX, len(main_u)),
                         theta,
                     )
+                    final = main_u[:k] + supp
                     m = AB.measure(
-                        q,
-                        [Unit(chunk=c) for c in chunks[:k]],
-                        rel,
-                        d0,
-                        meta_all.get(key, {"cat": "?", "facts": []}),
-                        q["models"],
+                        q, final, rel, d0, meta_all.get(key, {"cat": "?", "facts": []}), q["models"]
                     )
                     for a, b in (
                         ("tok", "tok_est"),
@@ -141,9 +155,24 @@ def main(folder):
                         agg[a] += m[b]
                     agg["n"] += 1
                     agg["k"] += k
+                    agg["fin"] += len(final)
+                    agg["sup"] += len(supp)
+                    kmax_sel, fin_max = max(kmax_sel, k), max(fin_max, len(final))
+                    over_sel += k > KMAX
+                    over_fin += len(final) > KMAX
+                n = agg["n"]
                 out[tag] = {
-                    "mean_k": round(agg["k"] / agg["n"], 2),
-                    "tok_est_per_q": round(agg["tok"] / agg["n"], 1),
+                    "configured_kmax": KMAX,
+                    "mean_selected_k": round(agg["k"] / n, 2),  # 주 근거 중 선택한 수(≤ kmax)
+                    "max_selected_k": kmax_sel,
+                    "selected_k_over_kmax_q": over_sel,  # 0 이어야 함(넘으면 구현 결함)
+                    "mean_supplemental": round(agg["sup"] / n, 2),
+                    "mean_final_context": round(
+                        agg["fin"] / n, 2
+                    ),  # 주 근거 + 보충 칸(생성 모델에 전달)
+                    "max_final_context": fin_max,
+                    "final_over_kmax_q(reason=supplemental_rows)": over_fin,
+                    "tok_est_per_q": round(agg["tok"] / n, 1),
                     "hit": agg["hit"],
                     "full": agg["full"],
                     "fact": round(agg["fh"] / max(agg["fn"], 1), 4),

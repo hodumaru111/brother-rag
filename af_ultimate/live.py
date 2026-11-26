@@ -196,6 +196,7 @@ def main():
         cur["arm"] = self.cfg["name"].replace("live_", "", 1)
         cur["units"] = None
         cur["rr_order"] = None
+        cur["adaptive"] = None
         want_rr = (
             cur["arm"] == "R0-K5MX"
             or cur["arm"] in R_TOPK
@@ -223,6 +224,11 @@ def main():
             if trace is not None:
                 trace["af_ultimate_citation_map"] = cmap
                 trace["af_ultimate_context"] = [u.chunk.chunk_id for u in cur["units"]]
+                if cur.get("adaptive"):
+                    trace["af_adaptive_k"] = cur["adaptive"] | {
+                        "pipeline_context_count": len(trace.get("context") or []),
+                        "final_context_count": len(cur["units"]),
+                    }
         return r
 
     def sq(self, queries, models):
@@ -276,6 +282,15 @@ def main():
                 min(a["kmax"], len(res.units)),
                 a["theta"],
             )
+            cur[
+                "adaptive"
+            ] = {  # 설정값·선택값·실제 생성 근거 수를 따로 남긴다(trace.context 는 파이프라인의 자르기 전 근거)
+                "configured_kmin": a["kmin"],
+                "configured_kmax": a["kmax"],
+                "theta": a["theta"],
+                "assembled_units": len(res.units),
+                "selected_k": k,
+            }
             res.units = res.units[:k]
         cur["units"] = res.units
         return orig_gen(

@@ -93,3 +93,32 @@ $PY=".venv\Scripts\python.exe"; $OUT="$env:AF_WORK\af_r_p44"
 - P185 재현 — MOCK100 원본 부재로 불가.
 - 데이터 패키지(CORE)에 들어 있는 `tools/bm25_compare.py` 는 예전 하드코딩 사본 그대로(이제 코드가 실행하지 않음). 패키지 재발행은 하지 않았다.
 - `unmeasured`(후보 > K 인데 실행 안 됨)는 계속 진행한다. B 환경에서 0건이 아니면 원인(시간 초과) 확인 필요.
+
+## 9. 후속 감사 — 적응형 K 상한·생성 근거 예산 (`fix/A-adaptive-k-audit`, 로컬)
+
+**평균 k=9.05 (확정, P44 합성 재정렬 run 재현)** — 오프라인 `r_adaptive` 의 C0 결과만의 문제.
+1. 상한을 `kmax=8` 대신 `len(trace.context)` 로 썼다. local_rerank 를 켠 C0 파이프라인은 `trace.context` 에 사양 행 보충 칸(extra_rows, 최대 2)도 넣어 상한이 최대 10.
+2. 보충 칸을 주 근거처럼 뒤에서 잘라 θ가 낮으면 보충 칸이 먼저 빠지고(근거 손실), θ=1.0 이면 주 8 + 보충 2 를 'k'로 셌다. 수정 후 θ=1.0: 선택 K 평균 7.61(최대 8, 초과 0), 최종 생성 근거 평균 **9.05** → 9.05 는 '선택 K'가 아니라 '최종 생성 근거 수'.
+3. 별도 결함: `r_study.units_c0` 가 보충 칸을 두 번(전문 + 줄 선택본) 넣어 C0 추정 토큰을 문항당 약 318(8~13%, 44문항 중 33) 부풀림. **local_rerank 를 켠 run 에서만**(하이브리드 전용 run 은 `trace.context` 에 보충 칸 없음) → B 의 실제 cross-encoder run 의 R0/R1/R2 C0 추정 토큰은 과대, Hit·Full 영향 없음.
+- 근거: `src/brag/pipeline.py` 는 local_rerank 가 있을 때만 보충 칸을 붙인 뒤 `trace.context` 를 다시 쓴다 → 같은 필드의 뜻이 구성에 따라 달라짐(src 미변경, C 확인 필요).
+- AF-07d 경로·live `R3-ADAPT-RR` 은 영향 없음(보충 칸 없음, live 는 `min(kmax, len(units))`).
+
+**수정**: `r_adaptive` 주 근거에만 적응형 K(상한 8)·보충 칸은 K 밖 유지·따로 집계, `choose_k` 는 근거 수보다 큰 K 를 돌려주지 않음, `units_c0` 보충 칸 1회, live 적응형 팔 trace 에 `af_adaptive_k`(설정 kmin·kmax·θ, 조립 단위 수, 선택 K, 파이프라인 근거 수, 실제 생성 근거 수) — 생성 입력 불변.
+**도구**: `python -m af_ultimate.k_audit <r_study 폴더> [출력]` (단계별 개수, A0~A4), `python -m af_ultimate.llmops_audit <출력> --sessions <세션…> [--work-af-generation …] [--graded …]` (문항별 `llmops_metrics.v1` JSONL + 팔별 요약, 실측·태그·본문·휴리스틱·Gold 구분).
+
+**B 실측(d32dca9, DEV40 1회) 반영**: R3-ADAPT-RR '근거 수 8 고정'은 9.05 와 **다른 원인 후보**. live 경로에서 `trace.context` 는 적응형 자르기 **전**(파이프라인 근거 8), 실제 생성 근거는 `trace.af_ultimate_context`(무료 mock 7문항: 8 / 5). B trace 의 `af_ultimate_context` 길이가 5~8 로 다르면 표기 차이, 모두 8 이면 실제 미적용 결함 — **B trace 확인 전 미확정**. 지연 11.1초 vs K5 4.1초는 K5 팔에 재정렬이 없어(20쌍 약 2.3초) 같은 조건 비교가 아님 → 재정렬 팔(`R1-BAL-RR` 등)과 비교 필요.
+
+**LLMOps (기존 실측 DEV40 400기록, 10팔×40, A 잠정 채점)** — `token_source=measured` 만 실측:
+- 호출: 모든 팔 문항당 2회(rewrite 1 + generate 1), 재시도·오류·검증 호출 0 → 반복 호출 후보 없음. 임베딩 호출은 `llm_calls` 밖(채점표 `emb`).
+- **rewrite 출력 토큰**: AF 6팔 약 245/호출(40문항 9.0k~10.2k) vs C 4팔 약 48/호출(1.9k~2.0k) — AF 기본 설정의 rewrite 추론 effort 차이(k5_mx 는 none). 문항당 약 200 출력 토큰 절감 후보(정확도 영향 미측정).
+- 문항당 실측 토큰: AF-07d 4,754 / ACC 4,392 / BAL 4,201 / LITE 3,767 / U1-LITE 3,515 / U1-BAL 3,835 / C0 3,745 / C1 3,695 / C2 3,690 / C1C2 3,614. 상위 10% 평균: AF 계열 5.9~6.9k, C 계열 4.2~4.6k.
+- 생성 근거 수(실측 ID): AF-07d 8, LITE 5.6(최대 8), ACC 7.3·BAL 7.1(최대 13 — F08/F09 확장 포함), C 계열 9.6~10.3(주 8 + 보충 칸).
+- 줄 중복률(본문): AF 8~11%, C 12.6~13.6%(겹침 3줄 조각 + 사양 행). 같은 ID 중복 0.
+- 대상 외 모델 혼입(태그): C0 6문항 7단위, C2 9문항 10단위, 나머지 0.
+- 질문 핵심어 없는 근거(검수 후보, 휴리스틱): AF-07d 22, LITE·ACC 9, BAL·U1-BAL 6~8, C 0~3.
+- 필수 사실(Gold, 36 정답형): Full(AND) 34~36, 핵심 사실 회수 C 0.79~0.80 / AF 0.60~0.70 — **ACC·BAL·U1-BAL 은 근거 전용 단위 56~60개 본문을 찾지 못해 하한값**.
+- 호출별 정확도 기여도·cached input tokens: **UNMEASURED**(호출 단위 제거 실험·공급자 보고 없음).
+
+**A0~A4 (P44, 같은 run·순서, 하이브리드 순서/합성 재정렬 — 실제 성능 아님)**: A1(수정)은 C0 에서 A0 대비 Full +1~2·핵심 사실 +0.01~0.03(보충 칸 복원), 추정 토큰 +240/문항. A2(중복 보충 칸 제거) 6건 제거·−24 tok·회귀 0. A3(모델·숫자 보존) 발동 0. A4(유형별 최소 K) 핵심 사실 회귀 1·Full 회귀 1(AF) → 미채택. AF 는 A0=A1.
+
+**V2·Evaluation Lab 요구사항**: ① 파이프라인 trace 에 `context_main`·`context_supplemental`·`context_final` 분리(현재 `trace.context` 의미가 구성마다 다름, C) ② 실행 기록에 단계별 `selected_k`·`final_context_count`·추정/실측 토큰 분리 저장 ③ `llmops_metrics.v1` 을 Evaluation Lab 수집 형식으로(문항×팔×회차) ④ 근거 전용 단위 본문을 trace 에 ID→본문 해시로 남겨 오프라인 재현(현재 unresolved) ⑤ rewrite effort 를 팔 설정에서 명시·비교(출력 토큰 5배 차) ⑥ 호출별 기여도 측정용 제거 실험 설계(유료, 승인 필요).
