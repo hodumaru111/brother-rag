@@ -4,6 +4,7 @@
 사용: python -m af_ultimate.tablefacts_af <출력 폴더> [--sub <조각 청크 jsonl>]   (ID 는 같은 쪽 0201.. — 조각 청크 순번과 겹치면 실패)"""
 
 import csv
+import hashlib
 import json
 import re
 import sys
@@ -33,6 +34,58 @@ def load():
     pages = {(c["document_id"], c["page_start"]): c for c in d0.values()}
     atoms = [a for a in L(WORK / "af/p2/data/AF-02v2/payload.jsonl") if a["level"] == "atomic"]
     return pages, atoms
+
+
+def repair_inherited_header(atom):
+    """Remove a stale merged child header when metadata identifies another sibling.
+
+    Values, model scope, valid current-child headers and all footnotes are preserved.
+    Search input changes too: repaired payloads require an embedding delta.
+    """
+    import copy
+
+    fm = atom.get("fact_metadata", {})
+    item = fm.get("item", "")
+    children = [x["text"] if isinstance(x, dict) else x for x in fm.get("sub_labels", [])]
+    lines = atom.get("evidence_text", "").split("\n")
+    if (
+        atom.get("level") != "atomic"
+        or len(lines) < 3
+        or not item
+        or not children
+        or sq(lines[0]) != sq(fm.get("table", ""))
+    ):
+        return atom
+    merged = sq(lines[1])
+    if not merged.startswith(sq(item)) or merged == sq(item):
+        return atom
+    suffix = merged[len(sq(item)) :]
+    # Footnote markers around a valid child are not sibling-header contamination.
+    bare_suffix = re.sub(r"^\d+|\d+$", "", re.sub(r"[^\w]+", "", suffix))
+    if any(
+        suffix == sq(child) or bare_suffix == re.sub(r"[^\w]+", "", sq(child)) for child in children
+    ):
+        return atom
+    # Repair only when every declared child is already witnessed in the following lines.
+    if not all(any(sq(child) in sq(line) for line in lines[2:]) for child in children):
+        return atom
+    old = atom["evidence_text"]
+    if atom.get("text_sha256") and atom["text_sha256"] != hashlib.sha256(old.encode()).hexdigest():
+        return atom
+    # Preserve markers attached to the parent item (e.g. speed notes 1 and 2).
+    parent = re.match(
+        r"^\s*" + r"\s*".join(re.escape(c) for c in sq(item)) + r"(?P<refs>(?:\s+\d+\b)*)", lines[1]
+    )
+    lines[1] = item + (parent.group("refs") if parent else "")
+    new = "\n".join(lines)
+    if old not in atom.get("search_text", ""):
+        return atom  # Cannot keep evidence and search provenance synchronized.
+    fixed = copy.deepcopy(atom)
+    fixed["evidence_text"] = new
+    fixed["search_text"] = atom["search_text"].replace(old, new, 1)
+    if "text_sha256" in fixed:
+        fixed["text_sha256"] = hashlib.sha256(new.encode()).hexdigest()
+    return fixed
 
 
 def build(pages, atoms):
