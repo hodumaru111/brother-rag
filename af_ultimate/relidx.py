@@ -38,6 +38,61 @@ def mk(
     )
 
 
+def complete_footnote_relations(relations, atoms, evidence, links):
+    """Recover verified links only where the complete source anchor survives in an atom."""
+    result = list(relations)
+    have = {
+        (e.get("from"), e.get("link_id")) for e in relations if e.get("type") == "footnote_body"
+    }
+    for link in links.values():
+        if link.get("status") != "VERIFIED" or not link.get("source_anchor"):
+            continue
+        target = evidence.get(link.get("target_chunk_id"))
+        if (
+            target is None
+            or target.document_id != link.get("document_id")
+            or target.page_start != link.get("target_page")
+            or not norm(link.get("target_anchor", ""))
+            or norm(link["target_anchor"]) not in norm(target.text)
+        ):
+            continue
+        for cid, atom in atoms.items():
+            base = evidence.get(cid)
+            refs = atom.get("source_refs", {})
+            pdf_sha = link.get("evidence", {}).get("pdf_sha256")
+            if pdf_sha and refs.get("pdf_sha256") != pdf_sha:
+                continue
+            marker = str(link.get("footnote_marker", ""))
+            declared = {str(f["ref"]) for f in atom.get("fact_metadata", {}).get("footnotes", [])}
+            if (
+                base is None
+                or atom.get("level") != "atomic"
+                or marker not in declared
+                or base.document_id != link["document_id"]
+                or base.page_start != link["source_page"]
+                or refs.get("parent_chunk_id") != link.get("source_chunk_id")
+                or norm(link["source_anchor"]) not in norm(base.text)
+            ):
+                continue
+            scope = set(link.get("footnote_models") or [])
+            if scope and not set(base.applicable_models) <= scope:
+                continue
+            if (cid, link["link_id"]) not in have:
+                result.append(
+                    {
+                        "type": "footnote_body",
+                        "from": cid,
+                        "to": target.chunk_id,
+                        "link_id": link["link_id"],
+                        "marker": marker,
+                        "target_anchor": link["target_anchor"],
+                        "source": "verified_sidecar_anchor_completion",
+                    }
+                )
+                have.add((cid, link["link_id"]))
+    return result
+
+
 class RelIndex:
     def __init__(self, work: Path, repo: Path, arm: str = "AF-07d"):
         p2 = work / "af" / "p2" / "data"
@@ -54,6 +109,7 @@ class RelIndex:
             for x in L(repo / "data" / "footnote_links.jsonl")
             if x.get("status") == "VERIFIED"
         }
+        self.rel = complete_footnote_relations(self.rel, self.atoms, self.ev, self.links)
         self.struct = {
             (r["doc"], int(r["page"])): r
             for r in csv.DictReader(
