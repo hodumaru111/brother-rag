@@ -7,7 +7,7 @@ import importlib.util
 import os
 from pathlib import Path
 
-DEFAULT_121 = Path(os.environ.get("AF_INTEG121", r"C:\dev\brag-a-integ121"))
+DEFAULT_121 = Path(os.environ["AF_INTEG121"]) if os.environ.get("AF_INTEG121") else None
 _select = None
 
 
@@ -21,6 +21,10 @@ def load_select():
 
         _select = s
     except ImportError:
+        if DEFAULT_121 is None:
+            raise ImportError(
+                "brag.generate.select(#121) 가 현재 소스에 없습니다. #121 작업 트리를 AF_INTEG121 로 지정하세요"
+            ) from None
         p = DEFAULT_121 / "src/brag/generate/select.py"
         spec = importlib.util.spec_from_file_location("integ121_select", p)
         m = importlib.util.module_from_spec(spec)

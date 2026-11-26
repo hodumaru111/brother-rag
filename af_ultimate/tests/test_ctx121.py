@@ -9,7 +9,11 @@ sys.path[:0] = [str(REPO / "src"), str(REPO)]
 from af_ultimate import ctx121
 from af_ultimate.assembler import Unit
 
-HAVE = (ctx121.DEFAULT_121 / "src/brag/generate/select.py").is_file()
+try:  # #121 소스(brag.generate.select)가 현재 소스에 있거나 AF_INTEG121 로 지정되면 실행
+    ctx121.load_select()
+    HAVE = True
+except ImportError:
+    HAVE = False
 
 
 class T(unittest.TestCase):
@@ -17,7 +21,7 @@ class T(unittest.TestCase):
         self.assertEqual([ctx121.adaptive_k(n) for n in (0, 1, 2, 3, 9)], [2, 2, 4, 5, 5])
         self.assertEqual(ctx121.adaptive_k(1, per=2, lo=4, hi=8), 4)
 
-    @unittest.skipUnless(HAVE, "#121 작업 트리 없음")
+    @unittest.skipUnless(HAVE, "#121 소스(brag.generate.select) 없음 — AF_INTEG121 지정 필요")
     def test_apply_select_keeps_identity_and_shrinks_text(self):
         from brag.schemas import Chunk
 

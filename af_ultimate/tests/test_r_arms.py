@@ -156,12 +156,17 @@ class StrictRerank(unittest.TestCase):
 
 class Preflight(unittest.TestCase):
     def test_import_block_is_explicit_fail(self):
+        # 모델 캐시는 있다고 두고(합성 스냅샷) torch 로드가 막힌 경우 → FAIL(1). 캐시가 없으면 그보다 먼저 BLOCKED(2)
+        tmp = tempfile.mkdtemp()
+        snap = Path(tmp) / "models--BAAI--bge-reranker-v2-m3" / "snapshots" / "x"
+        snap.mkdir(parents=True)
+        (snap / "config.json").write_text("{}", encoding="utf-8")
         code = (
             "import sys; sys.modules['torch']=None; "
-            "from af_ultimate.rr_preflight import main; sys.exit(main())"
+            "from af_ultimate.rr_preflight import main; sys.exit(main(None, sys.argv[1]))"
         )
         p = subprocess.run(
-            [sys.executable, "-c", code], cwd=REPO, capture_output=True, text=True,
+            [sys.executable, "-c", code, tmp], cwd=REPO, capture_output=True, text=True,
             encoding="utf-8", env=dict(os.environ, PYTHONPATH=f"{REPO / 'src'}{os.pathsep}{REPO}"),
         )  # fmt: skip
         self.assertEqual(p.returncode, 1)

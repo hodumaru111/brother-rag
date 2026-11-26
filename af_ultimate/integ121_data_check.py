@@ -6,6 +6,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import os
 import re
 import sys
 from collections import Counter, defaultdict
@@ -207,7 +208,9 @@ def main(d, out):
         "note": "모델별 행에서 만든 사실인데 전부 document(문서 전체)로 표기 — schemas 정의상 table_row 가 맞는 단일 모델 청크 포함. 검색·인용 필터는 applicable_models 를 쓰므로 동작에는 영향 없음(표기 정합성 문제)",
     }
     # T7 검증 실패 파생 파일의 색인 유입 방지
-    src = (REPO.parent / "brag-a-integ121/scripts/build_tablefacts.py").read_text(encoding="utf-8")
+    src = (Path(os.environ.get("AF_INTEG121") or REPO) / "scripts/build_tablefacts.py").read_text(
+        encoding="utf-8"
+    )
     w = src.find("with open(dst")
     src.find("errors.append")
     res["T7_failed_file_guard"] = {

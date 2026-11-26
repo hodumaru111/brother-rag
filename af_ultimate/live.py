@@ -207,6 +207,13 @@ def main():
                 f"[중단] {cur['arm']}: 리랭커 상태가 후보 정의와 다름(기대 {want_rr})"
             )
         r = orig_answer(self, question, deadline, trace)
+        if trace is not None and (cur["arm"] in R_SPEC or want_rr):
+            from af_ultimate import rr_status as RS
+
+            # 실제 실행(ok)·정상 생략(후보 ≤ K, 후보 0)·미측정을 구분해 남긴다(실패는 위 RerankAbort 로 이미 중단)
+            trace["af_rr_status"], trace["af_rr_skip_reason"] = RS.classify(
+                trace, want_rr, int(self.cfg["top_k_final"])
+            )
         if cur["units"] is not None:
             r, cmap = (
                 finalize(r, cur["units"], c0_anchors, partial=True)

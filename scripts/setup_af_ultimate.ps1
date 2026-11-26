@@ -18,20 +18,38 @@ param(
   [string]$PackageDir = $env:AF_TEAM_DATA_DIR,
   [string]$Python = $env:AF_PYTHON,
   [switch]$IncludeCaches,
+  [switch]$IncludeEvalP44,
   [switch]$SkipPlan,
   [switch]$SkipMock,
   [switch]$CheckOnly,
-  [switch]$RerankPreflight   # 실제 로컬 Cross-Encoder 사전 점검(API 0·다운로드 0). 실패 시 중단
+  [switch]$RerankPreflight,  # 실제 로컬 Cross-Encoder 사전 점검(API 0·다운로드 0). 실패 시 중단
+  [string]$HfCache = $env:AF_HF_CACHE,         # 모델 캐시(hub 또는 HF_HOME 형태). 기본: AF_HF_CACHE > HF_HUB_CACHE > HF_HOME/hub > ~/.cache/huggingface/hub
+  [string]$EvalProfile = $env:AF_EVAL_PROFILE, # 오프라인 진단 평가셋 프로필(P44 / P185). 지정하면 시작 전에 파일·해시 점검
+  [string]$EvalDir = $env:AF_EVAL_DIR          # 저장소 밖 평가셋 폴더(DRAFT10 등). 기본 $AF_WORK\evalsets
 )
 $ErrorActionPreference = "Stop"
 $Packages = @(
   @{ Name = "CORE"; File = "BROTHER_RAG_PR123_TEAM_DATA_CORE.zip"; Sha = "6b3f7a6803e6df8ec7a789723ada511a9689ac4c163fb3a9e01e25fef0d90867"; Required = $true },
-  @{ Name = "OPTIONAL_CACHES"; File = "BROTHER_RAG_PR123_TEAM_DATA_OPTIONAL_CACHES.zip"; Sha = "be65500125888b51021b57ff4ba55b5105754793bf7b162e8df391000731e86e"; Required = $false }
+  @{ Name = "OPTIONAL_CACHES"; File = "BROTHER_RAG_PR123_TEAM_DATA_OPTIONAL_CACHES.zip"; Sha = "be65500125888b51021b57ff4ba55b5105754793bf7b162e8df391000731e86e"; Required = $false },
+  # 오프라인 진단 프로필 P44 의 저장소 밖 파일(DRAFT10). 팀 내부 전용. -IncludeEvalP44 로 설치
+  @{ Name = "EVAL_P44"; File = "BROTHER_RAG_PR125_TEAM_EVAL_P44.zip"; Sha = "c4b6f2e5a5bf9acb716aa98fa8638b7cb5816d63a71be55256b004554b0f4951"; Required = $false; Switch = "IncludeEvalP44" }
 )
 function Fail($m) { Write-Host "[FAIL] $m" -ForegroundColor Red; throw $m }
 function Ok($m) { Write-Host "[ OK ] $m" -ForegroundColor Green }
 function Info($m) { Write-Host "[ .. ] $m" }
 function Sha256Of($p) { (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLower() }
+# 외부 Python 실행: Windows PowerShell 5.1 은 $ErrorActionPreference=Stop 에서 '2>&1' 로 받은 stderr 한 줄(모델 로딩 진행 표시 등)을
+# 오류로 보고 스크립트를 멈춘다(종료코드 0 이어도). 실행 동안만 Continue 로 두고, 성공 여부는 종료코드(+호출자가 결과 파일)로만 판정한다.
+# stderr 내용은 버리지 않고 출력에 합친다.
+function Invoke-Py([string[]]$ArgList) {
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $lines = & $Python @ArgList 2>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { "$_" } }
+    $code = $LASTEXITCODE
+  } finally { $ErrorActionPreference = $prev }
+  [pscustomobject]@{ Code = $code; Out = (@($lines) -join "`n") }
+}
 
 # 1) 저장소·Python·의존성
 $Root = (& git rev-parse --show-toplevel 2>$null)
@@ -104,7 +122,9 @@ function Install-Package($pkg) {
   if (-not (Test-Installed $pkg.Name)) { Fail "$($pkg.Name): 설치 후 검증 실패" }
 }
 foreach ($pkg in $Packages) {
-  if ($pkg.Required -or $IncludeCaches) { Install-Package $pkg }
+  $want = if ($pkg.Switch -eq "IncludeEvalP44") { $IncludeEvalP44 } else { $IncludeCaches }
+  if ($pkg.Required -or $want) { Install-Package $pkg }
+  elseif ($pkg.Switch) { Info "$($pkg.Name): 건너뜀(필요하면 -$($pkg.Switch)). 계획·mock 에는 필요 없음" }
   else { Info "$($pkg.Name): 건너뜀(캐시·캡처는 팀 승인 후 -IncludeCaches). 계획·mock 에는 필요 없음" }
 }
 
@@ -115,6 +135,9 @@ $env:PYTHONUTF8 = "1"; $env:PYTHONIOENCODING = "utf-8"; $env:PYTHONDONTWRITEBYTE
 $env:AF_ULT_SESS_ROOT = Join-Path $Work "af_ultimate\live_sessions"
 New-Item -ItemType Directory -Force $env:AF_ULT_SESS_ROOT | Out-Null   # 기존 세션 폴더는 건드리지 않음
 $env:AF_PYTHON = $Python
+if ($HfCache) { $env:AF_HF_CACHE = $HfCache }
+if ($EvalProfile) { $env:AF_EVAL_PROFILE = $EvalProfile }
+if ($EvalDir) { $env:AF_EVAL_DIR = $EvalDir }
 Ok ("환경변수 설정 (OPENAI_API_KEY: " + $(if ($env:OPENAI_API_KEY) { "설정됨(값 미출력)" } else { "미설정 — 계획·mock 은 불필요" }) + ")")
 if ($CheckOnly) { Ok "점검 완료"; return }
 
@@ -127,21 +150,31 @@ try {
   $CC = @("C0-121", "C2-121", "C1-121", "C1C2-121")
   $script:results = @()
   function Run-Step($label, $argv) {
-    $out = & $Python -m af_ultimate.live_run @argv 2>&1 | Out-String
-    $okc = ($LASTEXITCODE -eq 0)
-    $script:results += [pscustomobject]@{ Step = $label; Result = $(if ($okc) { "PASS" } else { "FAIL" }) }
-    if (-not $okc) { Write-Host $out.Substring([Math]::Max(0, $out.Length - 1200)) -ForegroundColor Red }
+    $r = Invoke-Py (@("-m", "af_ultimate.live_run") + $argv)
+    $okc = ($r.Code -eq 0)
+    $script:results += [pscustomobject]@{ Step = $label; Result = $(if ($okc) { "PASS" } else { "FAIL (exit $($r.Code))" }) }
+    if (-not $okc) { Write-Host $r.Out.Substring([Math]::Max(0, $r.Out.Length - 1200)) -ForegroundColor Red }
+  }
+  if ($EvalProfile) {  # 평가셋 누락·해시 불일치는 평가 시작 전에 알린다
+    $r = Invoke-Py @("-m", "af_ultimate.evalsets", "check")
+    if ($r.Code -ne 0) { Write-Host $r.Out -ForegroundColor Red; Fail "평가셋 프로필 $EvalProfile 점검 실패(누락·해시 불일치) — 위 목록 확인" }
+    Ok "평가셋 프로필 $EvalProfile 점검 PASS"
   }
   if ($RerankPreflight) {  # 실제 모델 사전 점검: 실패하면 이후 단계(계획·mock)를 실행하지 않는다
-    $o = & $Python -m af_ultimate.rr_preflight (Join-Path $Work "rr_preflight.json") 2>&1 | Out-String
-    if ($LASTEXITCODE -ne 0) { Write-Host $o.Substring([Math]::Max(0, $o.Length - 900)) -ForegroundColor Red; Fail "리랭커 사전 점검 실패 — 후속 단계 중단(하이브리드로 대체하지 않음)" }
+    $pf = Join-Path $Work "rr_preflight.json"
+    if (Test-Path -LiteralPath $pf) { Remove-Item -LiteralPath $pf }  # 이전 결과로 PASS 판정하지 않도록
+    $pargs = @("-m", "af_ultimate.rr_preflight", $pf) + $(if ($HfCache) { @("--hf-cache", $HfCache) } else { @() })
+    $r = Invoke-Py $pargs
+    $res = if (Test-Path -LiteralPath $pf) { Get-Content $pf -Raw -Encoding UTF8 | ConvertFrom-Json } else { $null }
+    if ($r.Code -eq 2) { Write-Host $r.Out.Substring([Math]::Max(0, $r.Out.Length - 900)) -ForegroundColor Yellow; Fail "리랭커 사전 점검 BLOCKED(모델 캐시 없음·내려받지 않음) — -HfCache 확인" }
+    if ($r.Code -ne 0 -or -not $res -or -not $res.pass) { Write-Host $r.Out.Substring([Math]::Max(0, $r.Out.Length - 900)) -ForegroundColor Red; Fail "리랭커 사전 점검 실패(exit $($r.Code)) — 후속 단계 중단(하이브리드로 대체하지 않음)" }
     Ok "리랭커 사전 점검 PASS (rr_preflight.json)"
   }
   if (-not $SkipPlan) {
     Run-Step "plan AF 6팔" (@("--arms") + $AF + @("--qids") + $Q + @("--max-usd", "0.06", "--max-calls", "300"))
     Run-Step "plan C 4팔" (@("--arms") + $CC + @("--qids") + $Q + @("--max-usd", "0.06", "--max-calls", "300"))
   }
-  if (Test-Path (Join-Path (Join-Path $Root "af_ultimate") "rr_preflight.py")) {  # 로컬 리랭커 통합 브랜치(R 팔)
+  if (-not $SkipPlan -and (Test-Path (Join-Path (Join-Path $Root "af_ultimate") "rr_preflight.py"))) {  # 로컬 리랭커 통합 브랜치(R 팔)
     $RA = @("R3-ADAPT-RR", "R1-BAL-RR", "R1-BAL-K5", "R2-LITE-RR", "R2-LITE-K5", "R3-ACC-RR", "R3-ACC-K5", "R1-TOP8", "R2-TOP10")
     foreach ($a in $RA) { Run-Step "plan $a" (@("--arms", $a, "--qids") + $Q + @("--max-usd", "0.08", "--max-calls", "400")) }
   }

@@ -6,15 +6,17 @@ import sys, json, csv, re, time, hashlib
 from pathlib import Path
 from collections import defaultdict
 
-sys.path.insert(0, r"C:\dev\brag-a-af-integration\src")
+REPO = Path(
+    os.environ.get("AF_REPO") or Path(__file__).resolve().parents[2]
+)  # 저장소 루트(작업 폴더 tools/ 에 복사하면 AF_REPO 지정)
+sys.path.insert(0, str(REPO / "src"))
+sys.path.insert(0, str(REPO))
 sys.stdout.reconfigure(encoding="utf-8")
 from brag.models import in_scope_codes
 from brag.retrieve.bm25 import BM25Retriever
 from brag.schemas import Chunk
 
 OUT = Path(__file__).resolve().parents[1]
-WT = Path(r"C:\dev\brag-a-af-integration")
-MAIN = Path(r"C:\dev\brag-main")
 
 
 def L(p):
@@ -65,33 +67,11 @@ def mock100(path):
     return items
 
 
-SETS = [
-    (WT / "eval/dev_team.jsonl", "DEV30", "selection"),
-    (WT / "eval/dev_public.jsonl", "DEV_PUBLIC10", "selection"),
-    (MAIN / "eval/drafts/dev_team_add10_issue49.draft.jsonl", "DRAFT10", "selection"),
-    (MAIN / "runs/split-diagnostic/diag_set.jsonl", "SPLIT_T007_T022", "selection"),
-    (
-        Path("C:/dev/brag-tagging-trial-v1/probes/tagging_probe_questions.jsonl"),
-        "TAG_PROBES",
-        "selection",
-    ),
-]
-items = []
-for p, lab, _ in SETS:
-    items += evalitems(p, lab)
-items += mock100(Path(os.environ.get("AF_MOCK100_CSV", "mock100.csv")))
-HO = MAIN / "runs/hybrid-chunk-trial-v4/03_BM25_EVAL/holdout"
-items += evalitems(HO / "OPUS_HOLDOUT_15.draft.jsonl", "OPUS_HOLDOUT15") + evalitems(
-    HO / "V4_HOLDOUT_B.draft.jsonl", "V4_HOLDOUT_B"
-)
-SETKIND = {lab: kind for _, lab, kind in SETS}
-SETKIND.update(
-    {
-        "MOCK100": "selection",
-        "OPUS_HOLDOUT15": "consumed_holdout",
-        "V4_HOLDOUT_B": "consumed_holdout",
-    }
-)
+from af_ultimate import (
+    evalsets,
+)  # 평가셋 경로·해시·프로필(AF_EVAL_PROFILE, AF_EVAL_DIR, AF_MOCK100_CSV)
+
+items, SETKIND = evalsets.load_items()
 print(
     {s: sum(i["set"] == s for i in items) for s in dict.fromkeys(i["set"] for i in items)},
     len(items),
@@ -101,11 +81,10 @@ CORP = {
     "D1": OUT / "D1-selective/chunks.jsonl",
     "D2": OUT / "D2-parent-child/chunks.jsonl",
     "REF_H1_as_is": OUT / "reports/ref_h1_as_is_chunks.jsonl",
-    "SANITY_v0_1099": Path("C:/dev/brother-rag/data/processed/chunks.jsonl"),
-    "SANITY_PC_1137": Path(
-        "C:/dev/brag-main/runs/opus-integrated-rag-v1/02_DATA/DATASET_V0_PLUS_CHILDREN.jsonl"
-    ),
+    "SANITY_v0_1099": REPO / "data/processed/chunks.jsonl",
 }
+if os.environ.get("AF_SANITY_PC_CHUNKS"):  # (선택) 별도 실험 말뭉치
+    CORP["SANITY_PC_1137"] = Path(os.environ["AF_SANITY_PC_CHUNKS"])
 KS = (1, 3, 5, 8)
 
 
@@ -251,7 +230,7 @@ for (c, s, q), d in per.items():
                 "var_best_rank": d["best_rank"],
             }
         )
-inp = {lab: hashlib.sha256(open(p, "rb").read()).hexdigest()[:8] for p, lab, _ in SETS}
+inp = {n: v.get("sha256_16") for n, v in evalsets.check()["sets"].items()}
 json.dump(
     {"summary": S, "inputs_sha8": inp, "set_kind": SETKIND, "n_items": len(items)},
     open(OUT / "reports/bm25_summary.json", "w", encoding="utf-8"),

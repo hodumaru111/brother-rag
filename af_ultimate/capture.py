@@ -28,17 +28,10 @@ def sha(t):
 
 
 def load_items():
-    """검색 진단용 185문항(기존 BM25 평가와 같은 정의)."""
-    src = (
-        open(WORK / "tools/bm25_compare.py", encoding="utf-8")
-        .read()
-        .split("KS = (1, 3, 5, 8)")[0]
-        .replace('sys.stdout.reconfigure(encoding="utf-8")', "pass")
-        .replace("print({s: sum", "(lambda *a: None)({s: sum")
-    )
-    ns = {"__name__": "x", "__file__": str(WORK / "tools/bm25_compare.py")}
-    exec(src, ns)
-    return ns["items"], ns["SETKIND"]
+    """검색 진단용 평가 문항(기존 BM25 평가와 같은 정의). 프로필은 AF_EVAL_PROFILE(기본 P185), 파일은 af_ultimate.evalsets 규칙으로 찾는다."""
+    from af_ultimate import evalsets
+
+    return evalsets.load_items()
 
 
 def build(arm="AF-07d", live_cfg=None):
@@ -48,8 +41,13 @@ def build(arm="AF-07d", live_cfg=None):
     from brag.generate.llm import FakeBackend, LLMClient
     from brag.pipeline import RagPipeline, build_retriever
 
-    cfg_path = live_cfg or next((WORK / "af_generation").glob(f"live-*/live_{arm}.yaml"))
-    cfg = load_config(cfg_path)
+    prev = next((WORK / "af_generation").glob(f"live-*/live_{arm}.yaml"), None)
+    if live_cfg or prev:
+        cfg = load_config(live_cfg or prev)
+    else:  # 이전 실행 산출물이 없으면 실행기(af_generation_live)와 같은 방법으로 만든다: 기본 설정 + 팔 데이터 경로
+        cfg = load_config(AF.BASE)
+        ch, ix, _ = AF.ARMS[arm]
+        cfg["data"]["chunks"], cfg["data"]["index_dir"] = str(ch), str(ix)
     store = AF.validate_arm(arm)
     llm = LLMClient(cfg, backend=FakeBackend(lambda u: "mock 답변 [1]."))
     pipe = RagPipeline(cfg, store=store, llm=llm)

@@ -1,9 +1,8 @@
 """실제 로컬 Cross-Encoder 사전 점검(API 0·신규 다운로드 0). 하나라도 실패하면 종료코드 1 — 하이브리드로 대체하지 않는다.
-사용: python -m af_ultimate.rr_preflight [출력 json]
+사용: python -m af_ultimate.rr_preflight [출력 json] [--hf-cache DIR]  (종료코드 0 PASS / 1 FAIL / 2 BLOCKED)
 점검: torch·sentence-transformers 로드, 로컬 모델 캐시(local_files_only), 점수 방향 sanity, #122 k5_mx 설정과 값 일치, 지연·메모리·CPU 기록."""
 
 import json
-import os
 import sys
 import time
 from pathlib import Path
@@ -20,34 +19,21 @@ SAMPLE = (
 )
 
 
-def rss_mb():
-    try:
-        import ctypes
-        from ctypes import wintypes
-
-        class PMC(ctypes.Structure):
-            _fields_ = [("cb", wintypes.DWORD), ("pf", wintypes.DWORD)] + [
-                (n, ctypes.c_size_t)
-                for n in ("peak", "ws", "a", "b", "c", "d", "pagefile", "peakpagefile")
-            ]
-
-        pmc = PMC()
-        pmc.cb = ctypes.sizeof(pmc)
-        ctypes.windll.psapi.GetProcessMemoryInfo(
-            ctypes.windll.kernel32.GetCurrentProcess(), ctypes.byref(pmc), pmc.cb
-        )
-        return pmc.ws / 2**20
-    except Exception:  # noqa: BLE001 - 비 Windows
-        import resource
-
-        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
-
-
-def main(out=None):
+def main(out=None, hf_cache=None):
+    from af_ultimate import hfcache
     from af_ultimate.live import LOCAL_RERANK_K5MX
+    from af_ultimate.procmem import snapshot
 
     res = {"checks": {}, "config": LOCAL_RERANK_K5MX}
     c = res["checks"]
+    h = hfcache.resolve(
+        hf_cache, LOCAL_RERANK_K5MX["model"]
+    )  # torch 를 불러오기 전에 캐시부터 확인(내려받지 않음)
+    res["hf_cache"] = h
+    if h["status"] != "OK":
+        res["status"] = "BLOCKED"
+        res["error"] = h["reason"]
+        return _finish(res, out)
     try:
         import sentence_transformers as st
         import torch
@@ -62,7 +48,7 @@ def main(out=None):
     from brag.retrieve.cross_rerank import CrossEncoderReranker
 
     cfg = LOCAL_RERANK_K5MX
-    r0, t0, c0 = rss_mb(), time.perf_counter(), time.process_time()
+    m0, t0, c0 = snapshot(), time.perf_counter(), time.process_time()
     try:
         rr = CrossEncoderReranker(
             model=cfg["model"],
@@ -72,7 +58,7 @@ def main(out=None):
             search_weight=cfg["search_weight"],
             device=cfg["device"],
             max_length=cfg["max_length"],
-            cache_dir=os.environ.get("HF_HOME") or None,
+            cache_dir=h["hub"],
         )
         c["model_load_local_only"] = True
     except Exception as e:  # noqa: BLE001
@@ -80,8 +66,16 @@ def main(out=None):
         res["error"] = f"{type(e).__name__}: {str(e)[:300]}"
         return _finish(res, out)
     res["load_s"] = round(time.perf_counter() - t0, 1)
-    res["rss_mb_after_load"] = round(rss_mb())
-    res["rss_mb_delta_load"] = round(rss_mb() - r0)
+    m1 = snapshot()
+    res["mem_before_load"], res["mem_after_load"] = (
+        m0,
+        m1,
+    )  # rss=현재 작업 집합, peak=시작 뒤 최대(다른 지표). 측정 불가면 None
+    res["rss_mb_delta_load"] = (
+        round(m1["rss_mb"] - m0["rss_mb"])
+        if m0["rss_mb"] is not None and m1["rss_mb"] is not None
+        else None
+    )
     q, docs = SAMPLE
     scores = [float(x) for x in rr.model.predict([(q, d) for d in docs], show_progress_bar=False)]
     c["score_direction"] = scores[0] == max(scores)
@@ -95,19 +89,31 @@ def main(out=None):
         lat.append(time.perf_counter() - t)
     res["rerank_20pairs_s"] = [round(x, 2) for x in lat]
     res["cpu_s_total"] = round(time.process_time() - c0, 1)
-    res["rss_mb_peak"] = round(rss_mb())
+    res["mem_end"] = snapshot()
     return _finish(res, out)
 
 
 def _finish(res, out):
     res["pass"] = bool(res["checks"]) and all(res["checks"].values())
+    res.setdefault("status", "PASS" if res["pass"] else "FAIL")
     txt = json.dumps(res, ensure_ascii=False, indent=1)
     if out:
         Path(out).write_text(txt, encoding="utf-8")
     print(txt)
-    print("RERANKER_PREFLIGHT_" + ("PASS" if res["pass"] else "FAIL"))
-    return 0 if res["pass"] else 1
+    print("RERANKER_PREFLIGHT_" + res["status"])
+    return {"PASS": 0, "FAIL": 1, "BLOCKED": 2}[res["status"]]
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else None))
+    import argparse
+
+    ap = argparse.ArgumentParser(
+        description="실제 로컬 Cross-Encoder 사전 점검 (종료코드 0 PASS / 1 FAIL / 2 BLOCKED)"
+    )
+    ap.add_argument("out", nargs="?")
+    ap.add_argument(
+        "--hf-cache",
+        help="hub 폴더 또는 HF_HOME 형태 폴더 (기본: AF_HF_CACHE > HF_HUB_CACHE > HF_HOME/hub > ~/.cache/huggingface/hub)",
+    )
+    a = ap.parse_args()
+    sys.exit(main(a.out, a.hf_cache))

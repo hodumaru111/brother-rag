@@ -7,7 +7,6 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import os
 import re
 import sys
 from collections import Counter
@@ -63,49 +62,10 @@ def covers(u, g):
 
 
 def load_meta():
-    """문항별 key_facts(평가셋 파일에서 읽기 전용; 조립기에는 전달하지 않음)와 문항 유형(Gold 메타, 집계용)."""
-    kf = {}
-    sys.path.insert(0, str(REPO / "src"))
-    src = (
-        open(WORK / "tools/bm25_compare.py", encoding="utf-8")
-        .read()
-        .split("KS = (1, 3, 5, 8)")[0]
-        .replace('sys.stdout.reconfigure(encoding="utf-8")', "pass")
-        .replace("print({s: sum", "(lambda *a: None)({s: sum")
-    )
-    ns = {"__name__": "x", "__file__": str(WORK / "tools/bm25_compare.py")}
-    exec(src, ns)
-    import csv as _c
+    """문항별 key_facts(평가셋 파일에서 읽기 전용; 조립기에는 전달하지 않음)와 문항 유형(Gold 메타, 집계용). af_ultimate.evalsets 프로필 사용."""
+    from af_ultimate import evalsets
 
-    for p, lab, _ in ns["SETS"]:
-        for r in ns["L"](p):
-            kf[(lab, r["qid"])] = {"cat": r["category"], "facts": r.get("key_facts") or []}
-    HO = ns["MAIN"] / "runs/hybrid-chunk-trial-v4/03_BM25_EVAL/holdout"
-    for p, lab in (
-        (HO / "OPUS_HOLDOUT_15.draft.jsonl", "OPUS_HOLDOUT15"),
-        (HO / "V4_HOLDOUT_B.draft.jsonl", "V4_HOLDOUT_B"),
-    ):
-        for r in ns["L"](p):
-            kf[(lab, r["qid"])] = {"cat": r["category"], "facts": r.get("key_facts") or []}
-    CAT = {
-        "기능·사양": "spec",
-        "설정·오류": "howto",
-        "모델 구분": "disambiguation",
-        "복합·예외": "compound",
-    }
-    mock_csv = os.environ.get(
-        "AF_MOCK100_CSV"
-    )  # MOCK100 평가표(비공개·커밋 금지). 없으면 해당 세트 메타 없이 진행
-    for r in (
-        _c.DictReader(open(mock_csv, encoding="utf-8-sig"))
-        if mock_csv and os.path.isfile(mock_csv)
-        else []
-    ):
-        kf[("MOCK100", r["문항"])] = {
-            "cat": CAT.get(r["유형"], "no_evidence"),
-            "facts": [x.strip() for x in r["핵심 사실"].split(" / ") if x.strip()],
-        }
-    return kf
+    return evalsets.load_meta()
 
 
 def kf_covered(fact, text_norm):

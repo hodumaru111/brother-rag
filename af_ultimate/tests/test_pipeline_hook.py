@@ -19,10 +19,7 @@ HAVE = (
     CAP.is_file()
     and (WORK / "hybrid/af_p2/AF-07d/index_meta.json").is_file()
     and (WORK / "hybrid/query_embeddings.json").is_file()
-    and any(
-        (WORK / "af_generation").glob("live-*/live_AF-07d.yaml")
-    )  # capture.build 가 읽는 실행기 설정(이전 실행 산출물)
-)
+)  # 실행기 설정(live_AF-07d.yaml)이 없으면 capture.build 가 같은 방법으로 만든다
 os.environ.setdefault("OPENAI_API_KEY", "offline-dummy-credential")
 
 

@@ -7,26 +7,30 @@ import json
 import os
 import sys
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 WORK = Path(os.environ.get("AF_WORK") or REPO / ".cache" / "b2-chunk-optimization")
-HF = os.environ.get("AF_HF_CACHE", "C:/dev/brag-a-rr-env/hf")
 sys.path[:0] = [str(REPO / "src"), str(REPO), str(WORK / "tools")]
 os.environ.setdefault("OPENAI_API_KEY", "offline-dummy-credential")
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 os.chdir(REPO)
-sys.path.append(
-    os.environ.get("AF_RR_SITE", "C:/dev/brag-a-rr-env/site")
-)  # torch·sentence-transformers 격리 설치(공유 venv 불변). 뒤에 붙여 기존 패키지 우선
+if os.environ.get(
+    "AF_RR_SITE"
+):  # (선택) torch·sentence-transformers 격리 설치 폴더. 뒤에 붙여 기존 패키지 우선
+    sys.path.append(os.environ["AF_RR_SITE"])
 from af_ultimate import ablate as AB
 from af_ultimate import capture as CP
+from af_ultimate import evalsets, hfcache
+from af_ultimate import rr_status as RS
 from af_ultimate.assembler import Assembler, Unit
 from af_ultimate.ctx121 import load_select
 from af_ultimate.live import r_overrides
+from af_ultimate.procmem import rss_mb
 from af_ultimate.relidx import RelIndex
 
+HF: dict = {}  # run() 에서 hfcache.resolve() 결과로 채움(경로 하드코딩 없음)
 BAL = {"F08", "F09", "F10", "F11", "F12", "F13"}
 RNAME = {"BAL": "R4_BAL", "LITE": "R5_LITE", "ACC": "R6_ACC"}
 FLAGS = {
@@ -86,8 +90,8 @@ def make_pipe(kind, k, rerank=True, shared=None):
         cfg["data"]["chunks"], cfg["data"]["index_dir"] = str(ch), str(ix)
         store = AF.validate_arm("AF-07d")
     cfg["top_k_final"] = k
-    if rerank:
-        cfg["optimization"]["local_rerank"]["cache_dir"] = HF
+    if rerank and HF.get("hub"):
+        cfg["optimization"]["local_rerank"]["cache_dir"] = HF["hub"]
     pipe = RagPipeline(
         cfg,
         retriever=build_retriever(cfg),
@@ -117,13 +121,16 @@ def run_variant(kind, k, rerank, items, shared):
 
         pipe.local_reranker.rerank = spy
     rows = []
+    status = Counter()
     for it in items:
         tr = {}
         res = pipe.answer(it["question"], Deadline(900), tr)
-        if rerank and tr.get("local_rerank_ok") is not True:  # 하이브리드로 조용히 대체 금지
-            raise SystemExit(
-                f"[중단] 로컬 리랭커 미적용(local_rerank_ok={tr.get('local_rerank_ok')}) qid={it['qid']}"
-            )
+        st, why = RS.classify(tr, rerank, k)
+        status[st] += 1
+        if (
+            st == RS.FAILED
+        ):  # 실제 실패(검색 순위 fallback)를 재정렬 결과로 쓰지 않는다 → 명시적 중단
+            raise SystemExit(f"[중단] 로컬 리랭커 실패(fallback) qid={it['qid']} ({why})")
         final = next(
             (
                 res.retrieval[s]
@@ -146,38 +153,13 @@ def run_variant(kind, k, rerank, items, shared):
                 "rr_order": order.get(it["question"]),
                 "subqueries": res.rewritten_query,
                 "rr_ok": tr.get("local_rerank_ok"),
+                "rr_status": st,
+                "rr_skip_reason": why,
+                "n_candidates": len(tr["candidates"]) if "candidates" in tr else None,
                 "slots": tr.get("model_slots_added", []),
             }
         )
-    return rows, store, secs
-
-
-def rss_mb():
-    """현재 프로세스 작업 집합(MB) — Windows ctypes (psutil 불필요)."""
-    import ctypes
-    from ctypes import wintypes
-
-    class PMC(ctypes.Structure):
-        _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD)] + [
-            (n, ctypes.c_size_t)
-            for n in (
-                "PeakWorkingSetSize",
-                "WorkingSetSize",
-                "QuotaPeakPagedPoolUsage",
-                "QuotaPagedPoolUsage",
-                "QuotaPeakNonPagedPoolUsage",
-                "QuotaNonPagedPoolUsage",
-                "PagefileUsage",
-                "PeakPagefileUsage",
-            )
-        ]
-
-    pmc = PMC()
-    pmc.cb = ctypes.sizeof(PMC)
-    ctypes.windll.psapi.GetProcessMemoryInfo(
-        ctypes.windll.kernel32.GetCurrentProcess(), ctypes.byref(pmc), pmc.cb
-    )
-    return pmc.WorkingSetSize / 2**20
+    return rows, store, secs, dict(status)
 
 
 def page(c):
@@ -190,11 +172,22 @@ def first_gold_rank(ids, groups):
     return next((n for n, c in enumerate(ids, 1) if page(c) in gp), None)
 
 
+def _arg(flag):
+    return sys.argv[sys.argv.index(flag) + 1] if flag in sys.argv else None
+
+
+def _r(x):
+    return None if x is None else round(x)
+
+
 def run(out):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     CP.install_replay()
     items, _ = CP.load_items()
+    fake = (
+        "--fake-reranker" in sys.argv
+    )  # 합성 재정렬기(토큰 겹침, 측정 아님) — 실제 모델 없는 PC 에서 흐름만 점검
     hybrid_only = (
         "--hybrid-only" in sys.argv
     )  # 실제 cross-encoder 를 이 PC 에서 못 쓸 때(앱 제어 정책으로 torch DLL 차단): 재정렬 없이 하이브리드 순서로 같은 K·AF 변형만 분석
@@ -206,24 +199,38 @@ def run(out):
                 "model_load_s": None,
             },
         )
+    elif fake:
+        from af_ultimate.rerank_fake import FakeCrossEncoderReranker
+        from brag.retrieve import cross_rerank as CR
+
+        CR.CrossEncoderReranker = FakeCrossEncoderReranker
+        shared, meta = None, {"reranker": "FAKE (합성 토큰 겹침 — 실제 성능 측정 아님)"}
     else:
+        h = hfcache.resolve(_arg("--hf-cache"))
+        if h["status"] != "OK":
+            print(json.dumps(h, ensure_ascii=False))
+            raise SystemExit(2)  # BLOCKED: 모델 캐시 없음(내려받지 않음)
+        HF.update(h)
         from sentence_transformers import CrossEncoder
 
         t0 = time.perf_counter()
         real = CrossEncoder(
-            "BAAI/bge-reranker-v2-m3",
+            hfcache.MODEL,
             device="cpu",
             max_length=512,
             local_files_only=True,
-            cache_folder=HF,
+            cache_folder=h["hub"],
         )
         load_s = time.perf_counter() - t0
         shared = CachedModel(real, out / "rerank_scores.json")
         meta = {
             "reranker": "BAAI/bge-reranker-v2-m3 (cpu)",
             "model_load_s": round(load_s, 1),
-            "rss_mb_after_load": round(rss_mb()),
+            "rss_mb_after_load": _r(rss_mb()),
+            "hf_cache": {k: h[k] for k in ("source", "hub")},
         }
+    meta["eval_profile"] = evalsets.profile_name()
+    meta["items"], meta["items_digest"] = len(items), evalsets.items_digest(items)
     runs = {}
     for name, kind, k, rr in (
         ("C0_k5", "C0", 5, True),
@@ -235,14 +242,15 @@ def run(out):
         ("AF_nr_k5", "AF", 5, False),
     ):
         t0, c0_ = time.perf_counter(), time.process_time()
-        rows, _, secs = run_variant(kind, k, rr and not hybrid_only, items, shared)
+        rows, _, secs, status = run_variant(kind, k, rr and not hybrid_only, items, shared)
         if shared:
             shared.save()
         runs[name] = rows
         meta[name] = {
             "wall_s": round(time.perf_counter() - t0),
             "cpu_s": round(time.process_time() - c0_),
-            "rss_mb": round(rss_mb()),
+            "rss_mb": _r(rss_mb()),
+            "rr_status": status,  # 실제 실행(ok)과 정상 생략(skipped_*)을 분리. 지연은 실제 실행만 집계
             "rerank_calls": len(secs),
             "rerank_ms_mean": round(1000 * sum(secs) / max(1, len(secs)), 1),
             "rerank_ms_p95": round(1000 * sorted(secs)[int(0.95 * len(secs))], 1) if secs else None,
@@ -253,7 +261,7 @@ def run(out):
         )
     if shared:
         meta["pairs_scored"], meta["scoring_secs"] = shared.pairs, round(shared.secs, 1)
-    meta["rss_mb_end"] = round(rss_mb())
+    meta["rss_mb_end"] = _r(rss_mb())
     (out / "run_meta.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8"
     )
@@ -299,6 +307,12 @@ def analyze(out):
         if (out / "run_meta.json").is_file()
         else "?",
     )
+    need = ["C0_k5", "C0_k8", "C0_k10", "C0_nr_k5", "AF_k5", "AF_k8", "AF_nr_k5"]
+    miss = [n for n in need if not (out / f"run_{n}.json").is_file()]
+    if miss:  # run 단계가 중간에 멈춘 경우 연쇄 KeyError 대신 원인을 알린다
+        raise SystemExit(
+            f"[중단] run 결과 없음: {miss} — 먼저 `--stage run` 을 끝까지 실행하세요 ({out})"
+        )
     runs = {
         p.stem[4:]: json.loads(p.read_text(encoding="utf-8"))
         for p in out.glob("run_*.json")
@@ -322,7 +336,9 @@ def analyze(out):
     ):
         rows_r = runs[rr]
         n = len(rows_r)
-        dec = {"n": n}
+        dec = {"n": n, "rr_status": dict(Counter(q.get("rr_status", "legacy") for q in rows_r))}
+        # 재정렬 '효과'(순위 변화)는 실제 실행(ok) 문항만의 지표다. 정상 생략 문항은 검색 순위가 그대로라 아래 전체 지표에는 남는다
+        dec["rerank_effect_n"] = sum(q.get("rr_status") == "ok" for q in rows_r)
         for k in (5, 8, 20):
             h = f = 0
             for q in rows_r:

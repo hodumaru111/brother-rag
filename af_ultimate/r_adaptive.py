@@ -71,6 +71,11 @@ def choose_k(question, models, texts, kmin, kmax, theta):
 
 def main(folder):
     folder = Path(folder)
+    miss = [r for r in ("AF_k8", "C0_k8") if not (folder / f"run_{r}.json").is_file()]
+    if miss:
+        raise SystemExit(
+            f"[중단] r_study run 결과 없음: {miss} — 먼저 `r_study --stage run` 을 끝까지 실행하세요 ({folder})"
+        )
     rel = RelIndex(WORK, REPO)
     meta_all = AB.load_meta()
     cap = json.load(open(WORK / "af_ultimate/capture/capture_AF-07d.json", encoding="utf-8"))
