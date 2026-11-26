@@ -1,0 +1,26 @@
+{
+  "label": "A",
+  "kind": "VM",
+  "self_evaluation_approved": false,
+  "official_evaluation_inactive": null,
+  "checked_at": null,
+  "valid_until": null,
+  "timeout_s": null,
+  "models": [],
+  "prices": {},
+  "chunks_sha256": null,
+  "chunking_version": null,
+  "index_version": null,
+  "config_fingerprint": null,
+  "endpoint": null,
+  "auth_scheme": null,
+  "auth_env": "BRAG_SELF_EVAL_TOKEN",
+  "deployment_sha": null,
+  "usage_contract": "self-eval-bounded-1",
+  "hard_bounds_verified": false,
+  "per_request_bounds": {
+    "max_llm_calls": null,
+    "max_embedding_calls": null,
+    "max_cost_usd": null
+  }
+}

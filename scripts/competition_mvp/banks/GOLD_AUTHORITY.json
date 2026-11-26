@@ -1,0 +1,11 @@
+{
+ "scope": "SELF_EVALUATION",
+ "authorized_reviewers": {
+  "전예진": "A",
+  "임서현": "B"
+ },
+ "required_roles": [
+  "A",
+  "B"
+ ]
+}

@@ -1,0 +1,171 @@
+{
+ "schema": "competition-bank-1",
+ "scope": "SELF_EVALUATION",
+ "corpus": {
+  "version": "BROTHER10-PUBLIC-v2",
+  "manifest_sha256": "47c54f078e9ed93073333d13db496acde50310a05fb9c7c865bd7c5dad77a971",
+  "chunks_sha256": null,
+  "chunking_version": "SOURCE_ONLY_NOT_EXECUTION",
+  "index_version": "SOURCE_ONLY_NOT_EXECUTION"
+ },
+ "items": [
+  {
+   "item": {
+    "qid": "Q0001",
+    "question": "MFC-L2885DW의 ADF 지원 문서 무게 범위 (ADF에 넣는 문서)은 무엇인가요?",
+    "category": "spec",
+    "target_models": [
+     "MFC-L2885DW"
+    ],
+    "answerable": true,
+    "gold_answer": "60–105 g/m² (ADF에 넣는 문서)",
+    "key_facts": [
+     "ADF 지원 문서 무게 범위: 60–105 g/m² (ADF에 넣는 문서)"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 52
+     }
+    ],
+    "source": "team",
+    "author": "전예진(A, AI 보조 출제)"
+   },
+   "facts": [
+    {
+     "fact_id": "fact-1",
+     "text": "ADF 지원 문서 무게 범위: 60–105 g/m² (ADF에 넣는 문서)",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p52"
+      ]
+     ]
+    }
+   ],
+   "difficulty": "중",
+   "lab_category": "single_spec",
+   "source_id": "phase2-step4/EXPANDED_POOL.json#Q0001",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "Q0002",
+    "question": "MFC-L2885DW의 ADF 지원 문서 길이 범위 (ADF에 넣는 문서)은 무엇인가요?",
+    "category": "spec",
+    "target_models": [
+     "MFC-L2885DW"
+    ],
+    "answerable": true,
+    "gold_answer": "147.3–355.6 mm (ADF에 넣는 문서)",
+    "key_facts": [
+     "ADF 지원 문서 길이 범위: 147.3–355.6 mm (ADF에 넣는 문서)"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 52
+     }
+    ],
+    "source": "team",
+    "author": "전예진(A, AI 보조 출제)"
+   },
+   "facts": [
+    {
+     "fact_id": "fact-1",
+     "text": "ADF 지원 문서 길이 범위: 147.3–355.6 mm (ADF에 넣는 문서)",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p52"
+      ],
+      [
+       "MAN-LASER-CVL2508#p624"
+      ]
+     ]
+    }
+   ],
+   "difficulty": "중",
+   "lab_category": "single_spec",
+   "source_id": "phase2-step4/EXPANDED_POOL.json#Q0002",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "Q0003",
+    "question": "MFC-L2885DW의 ADF 최대 문서 적재 매수 (표준 80 g/m² 용지)은 무엇인가요?",
+    "category": "spec",
+    "target_models": [
+     "MFC-L2885DW"
+    ],
+    "answerable": true,
+    "gold_answer": "50 매 (표준 80 g/m² 용지)",
+    "key_facts": [
+     "ADF 최대 문서 적재 매수: 50 매 (표준 80 g/m² 용지)"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 52
+     }
+    ],
+    "source": "team",
+    "author": "전예진(A, AI 보조 출제)"
+   },
+   "facts": [
+    {
+     "fact_id": "fact-1",
+     "text": "ADF 최대 문서 적재 매수: 50 매 (표준 80 g/m² 용지)",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p52"
+      ]
+     ]
+    }
+   ],
+   "difficulty": "중",
+   "lab_category": "single_spec",
+   "source_id": "phase2-step4/EXPANDED_POOL.json#Q0003",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "Q0004",
+    "question": "MFC-L2885DW의 ADF 지원 문서 너비 범위 (ADF에 넣는 문서)은 무엇인가요?",
+    "category": "spec",
+    "target_models": [
+     "MFC-L2885DW"
+    ],
+    "answerable": true,
+    "gold_answer": "105–215.9 mm (ADF에 넣는 문서)",
+    "key_facts": [
+     "ADF 지원 문서 너비 범위: 105–215.9 mm (ADF에 넣는 문서)"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 52
+     }
+    ],
+    "source": "team",
+    "author": "전예진(A, AI 보조 출제)"
+   },
+   "facts": [
+    {
+     "fact_id": "fact-1",
+     "text": "ADF 지원 문서 너비 범위: 105–215.9 mm (ADF에 넣는 문서)",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p52"
+      ],
+      [
+       "MAN-LASER-CVL2508#p624"
+      ]
+     ]
+    }
+   ],
+   "difficulty": "중",
+   "lab_category": "single_spec",
+   "source_id": "phase2-step4/EXPANDED_POOL.json#Q0004",
+   "source_review": "SOURCE_VERIFIED"
+  }
+ ]
+}

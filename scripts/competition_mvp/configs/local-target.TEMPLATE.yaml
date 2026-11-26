@@ -1,0 +1,23 @@
+{
+  "label": "A",
+  "kind": "LOCAL",
+  "self_evaluation_approved": false,
+  "official_evaluation_inactive": null,
+  "checked_at": null,
+  "valid_until": null,
+  "timeout_s": null,
+  "models": [],
+  "prices": {},
+  "chunks_sha256": null,
+  "chunking_version": null,
+  "index_version": null,
+  "config_fingerprint": null,
+  "repo": null,
+  "python": null,
+  "config": null,
+  "code_sha": null,
+  "assets": {},
+  "corpus_manifest_path": null,
+  "chunks_path": null,
+  "http_transport_module": null
+}

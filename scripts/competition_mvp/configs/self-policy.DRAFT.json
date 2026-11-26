@@ -1,0 +1,33 @@
+{
+  "policy_id": "self-diagnostic-proxy",
+  "policy_version": "draft-1",
+  "policy_type": "SELF",
+  "source_reference": {
+    "reference": "src/brag/evaluate/lab/competition_grade.py",
+    "sha256": "bfb1a948ae80ddd9afe2afe7e0337a6630d925c52f62a1b68ce6da82b7e9c570",
+    "verification": "LOCAL_IMPLEMENTATION_PENDING_TEAM_REVIEW"
+  },
+  "published_at": "2026-11-26T11:05:20.781654+09:00",
+  "effective_at": "2026-11-26T11:05:20.781654+09:00",
+  "applicable_scope": [
+    "SELF_EVALUATION"
+  ],
+  "scoring_rules": {
+    "answer": "mechanical_fact_coverage_proxy",
+    "evidence": "strict_Gold_page_AND_OR_coverage_only",
+    "refusal": "approved_answerability_and_observed_abstained",
+    "errors": "retained",
+    "official_score": "NOT_COMPUTED",
+    "missing_usage": "unknown_not_zero",
+    "reproducibility": "exact_text_and_page_diagnostic_not_official_R"
+  },
+  "review_status": "DRAFT",
+  "approved_by": [],
+  "approved_at": null,
+  "approval_context": "NONE",
+  "supersedes": null,
+  "unresolved_rules": [
+    "TEAM_SELF_DIAGNOSTIC_POLICY_REVIEW"
+  ],
+  "policy_fingerprint": "04a75767975d85fe924b3244d7921850bb7f1bdeb5e98372c5ecf1eddb6ae393"
+}
