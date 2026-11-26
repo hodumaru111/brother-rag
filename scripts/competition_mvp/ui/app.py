@@ -140,249 +140,271 @@ elif page == "새 모의고사":
         if not gh:
             st.stop()
         st.caption(
-            f"{gh['repo']} · 조회 {time.strftime('%H:%M', time.localtime(gh['fetched_at']))} · '병합 완료'는 '평가 가능'과 다릅니다(③에서 점검)."
+            f"{gh['repo']} · 조회 {time.strftime('%H:%M', time.localtime(gh['fetched_at']))} · '병합 완료'는 '평가 가능'과 다릅니다. 선택하면 실행 가능 여부를 바로 보여 줍니다."
         )
-        f1, f2 = st.columns([1, 2])
-        who = f1.selectbox("담당자", ["전체", "A", "B", "C"])
-        q = f2.text_input("PR 제목·번호 검색", "")
-        prs = [p for p in gh["prs"] if D.pr_kind(p) == "RAG_CANDIDATE"]
-        prs = [p for p in prs if who == "전체" or D.role_of(p, S["roles"]) == who]
-        if q:
-            prs = [
-                p
-                for p in prs
-                if q.lower() in p["title"].lower() or q.strip("# ") == str(p["number"])
-            ]
 
-        def card(p, tag):
+        def reset_filters():
+            ss["f_role"], ss["f_q"], ss["f_state"] = "전체", "", "전체"
+
+        def select_pr(p):
+            """Store the chosen PR and drop every downstream state of the previous choice (code, config, target)."""
+            for k in ("wt", "sha", "cfg", "target", "target_auto", "summary"):
+                ss.pop(k, None)
+            ss["sel"] = {
+                "kind": "merged" if p["state"] == "MERGED" and p.get("mergeCommit") else "pr",
+                "pr": p,
+                "number": p["number"],
+            }
+
+        def select_other(kind, value=None):
+            for k in ("wt", "sha", "cfg", "target", "target_auto", "summary"):
+                ss.pop(k, None)
+            ss["sel"] = {"kind": kind, "pr": None, "value": value}
+
+        sel = ss.get("sel")
+        # ---- 선택 상태 배너 (항상 목록 위에 표시, rerun 후에도 유지) ----
+        if sel:
+            sp = sel.get("pr")
             with st.container(border=True):
-                a, b = st.columns([5, 1])
-                role = D.role_of(p, S["roles"])
+                if sp:
+                    es = D.exec_status(sp)
+                    sha_show = (
+                        sp["mergeCommit"]["oid"] if sel["kind"] == "merged" else sp["headRefOid"]
+                    )[:10]
+                    st.markdown(f"✅ **선택됨: PR #{sp['number']}** · {sp['title'][:80]}")
+                    st.caption(
+                        f"담당 {D.role_of(sp, S['roles'])} ({sp['author']['login']}) · {'병합 완료' if sp['state'] == 'MERGED' else ('개발 중' if sp['state'] == 'OPEN' else '닫힘')} · SHA `{sha_show}` · 개발 목적: {sp['title'][:100]}"
+                    )
+                    cf = [
+                        Path(x).stem
+                        for x in D.paths_of(sp)
+                        if x.startswith("configs/") and x.endswith((".yaml", ".yml"))
+                    ]
+                    st.caption(
+                        "관련 실행 구성: "
+                        + (
+                            ", ".join(D.friendly_name(c) for c in cf[:5])
+                            if cf
+                            else "없음(이 PR 이 추가·수정한 config 없음)"
+                        )
+                    )
+                    (
+                        st.error
+                        if es[0] == "BLOCKED"
+                        else (st.warning if es[0] != "CHECK_ON_FETCH" else st.info)
+                    )(f"실행 가능 여부: {es[1]}")
+                    if es[2]:
+                        st.caption(es[2])
+                else:
+                    st.markdown(
+                        "✅ **선택됨: "
+                        + ("최신 main" if sel["kind"] == "main" else f"브랜치 {sel.get('value')}")
+                        + "**"
+                    )
+                if st.button("선택 해제", key="unsel"):
+                    ss.pop("sel", None)
+                    for k in ("wt", "sha", "cfg", "target", "target_auto", "summary"):
+                        ss.pop(k, None)
+                    st.rerun()
+
+        # ---- 필터 (실제 목록에 반영) ----
+        ss.setdefault("f_role", "전체")
+        ss.setdefault("f_q", "")
+        ss.setdefault("f_state", "전체")
+        f1, f2, f3, f4 = st.columns([1, 2, 1, 1])
+        who = f1.selectbox("담당자", ["전체", "A", "B", "C"], key="f_role")
+        q = f2.text_input("PR 제목·번호 검색 (예: 127)", key="f_q")
+        stt = f3.selectbox("상태", ["전체", "병합 완료", "개발 중"], key="f_state")
+        f4.button("필터 초기화", on_click=reset_filters)
+        prs = D.filter_prs(gh["prs"], S["roles"], who, q, stt)
+        st.markdown(
+            f"**평가 후보 {len(prs)}개**"
+            + ("" if who == "전체" and not q and stt == "전체" else " (필터 적용됨)")
+        )
+        if not prs:
+            st.info("조건에 맞는 PR 이 없습니다. '필터 초기화'를 눌러 보세요.")
+        shown = prs[:40]
+        for p in shown:
+            with st.container(border=True):
+                a, b = st.columns([6, 1])
                 state = (
                     "병합 완료"
                     if p["state"] == "MERGED"
                     else ("개발 중" if p["state"] == "OPEN" else "닫힘")
                 )
+                es = D.exec_status(p)
+                badge = {
+                    "BLOCKED": "⛔ 현재 실행 불가",
+                    "NEEDS_DATA": "⚠ 새 청크·색인 필요",
+                    "NEEDS_CONFIG": "⚠ 구성 직접 지정",
+                    "CHECK_ON_FETCH": "🟢 실행 후보",
+                }[es[0]]
                 a.markdown(f"**PR #{p['number']} · {p['title'][:90]}**")
-                sp = D.special_flags(p)
                 a.caption(
-                    f"{state} · 담당 {role} ({p['author']['login']}) · 변경 파일 {len(p.get('files', []))}개"
-                    + (f" · ⚠ {sp[0]}" if sp else "")
+                    f"{state} · 담당 {D.role_of(p, S['roles'])} ({p['author']['login']}) · {badge}"
                 )
-                if sp:
-                    a.warning(
-                        "현재 평가 프로그램(Adapter)으로는 이 실험이 적용되지 않습니다 — 전용 어댑터 연결이 필요합니다."
-                    )
-                if b.button("선택", key=f"sel-{tag}-{p['number']}", disabled=bool(sp)):
-                    ss["sel"] = {
-                        "kind": "merged"
-                        if p["state"] == "MERGED" and p.get("mergeCommit")
-                        else "pr",
-                        "pr": p,
-                    }
-                    ss.pop("wt", None)
-                    ss.pop("cfg", None)
+                chosen = bool(sel and sel.get("pr") and sel["pr"]["number"] == p["number"])
+                if b.button(
+                    "✔ 선택됨" if chosen else "선택", key=f"pick-{p['number']}", disabled=chosen
+                ):
+                    select_pr(p)
                     st.rerun()
+        if len(prs) > len(shown):
+            st.caption(f"상위 {len(shown)}개만 표시했습니다. 검색어나 담당자로 좁혀 보세요.")
 
         sub = D.submission_hint(gh)
-        t1, t2, t3, t4, t5 = st.tabs(
-            ["⭐ 추천", "병합 완료", "개발 중", "최신 main", "등록된 구성"]
-        )
-        with t1:
-            st.markdown("**제출 기준 후보**")
-            shown = False
+        with st.expander("참고: 제출 기준 후보 · 최신 main · 등록된 구성 (검색 결과와 별개)"):
             for n, ev in sub.items():
                 p = next((x for x in gh["prs"] if x["number"] == n), None)
                 if p:
-                    shown = True
-                    st.caption("근거: " + ev[0] + " (자동 추정이며 확정이 아닙니다)")
-                    card(p, "sub")
-            if not shown:
-                st.info("다른 PR 본문에서 '제출 구성 (#번호)' 근거를 찾지 못했습니다.")
-            hist = []
-            for e in files("exports", "*.eval-lab-result.json")[-3:]:
-                d = json.loads(e.read_text(encoding="utf-8"))
-                hist.append(f"{d['label']} (SHA {d['conditions']['code_sha'][:7]})")
-            if hist:
-                st.markdown("**최근 평가한 구성:** " + " · ".join(hist))
-        with t2:
-            for p in [x for x in prs if x["state"] == "MERGED"][:25]:
-                card(p, "m")
-        with t3:
-            for p in [x for x in prs if x["state"] == "OPEN"][:25]:
-                card(p, "o")
-        with t4:
-            with st.container(border=True):
-                st.markdown(
-                    f"**최신 main** `{gh['main']['sha'][:8]}` — {gh['main']['message'][:80]}"
-                )
-                if st.button("선택", key="sel-main"):
-                    ss["sel"] = {"kind": "main", "pr": None}
-                    ss.pop("wt", None)
-                    ss.pop("cfg", None)
-                    st.rerun()
-        with t5:
-            tl = files("targets", "*.yaml")
-            if not tl:
-                st.info(
-                    "아직 등록된 구성이 없습니다. 구성을 선택해 환경 점검을 마치면 여기에 저장됩니다."
-                )
-            for t in tl:
+                    st.caption("제출 기준 후보 근거: " + ev[0] + " (자동 추정, 확정 아님)")
+                    st.write(f"PR #{p['number']} · {p['title'][:80]}")
+                    st.button(
+                        f"PR #{p['number']} 선택", key=f"sub-{n}", on_click=select_pr, args=(p,)
+                    )
+            st.write(f"최신 main `{gh['main']['sha'][:8]}` — {gh['main']['message'][:70]}")
+            st.button("최신 main 선택", key="pick-main", on_click=select_other, args=("main",))
+            for t in files("targets", "*.yaml"):
                 y = yaml.safe_load(t.read_text(encoding="utf-8"))
-                with st.container(border=True):
-                    a, b = st.columns([5, 1])
-                    a.markdown(f"**{y['label']}** · SHA `{str(y['code_sha'])[:8]}`")
-                    a.caption("이전에 점검을 마치고 등록한 구성입니다.")
-                    if b.button("선택", key=f"sel-t-{t.name}"):
-                        ss["target"] = str(t)
-                        ss["step"] = 2
-                        st.rerun()
-        with st.expander("고급: 전체 PR·브랜치 조회 / 직접 지정"):
-            st.dataframe(
-                pd.DataFrame(
-                    [
-                        {
-                            "PR": p["number"],
-                            "상태": p["state"],
-                            "작성자": p["author"]["login"],
-                            "분류": D.pr_kind(p),
-                            "제목": p["title"][:80],
-                        }
-                        for p in gh["prs"]
-                    ]
-                ),
-                hide_index=True,
-                width="stretch",
+                c1, c2 = st.columns([5, 1])
+                c1.write(f"등록된 구성 **{y['label']}** · SHA `{str(y['code_sha'])[:8]}`")
+                if c2.button("사용", key=f"reg-{t.name}"):
+                    ss["target"] = str(t)
+                    ss["step"] = 2
+                    st.rerun()
+        with st.expander("고급: 브랜치 / 전체 PR 표 / 모든 PR"):
+            br = st.selectbox("브랜치", [""] + [x["name"] for x in gh["branches"]])
+            if br:
+                st.button("이 브랜치 선택", on_click=select_other, args=("branch", br))
+            allp = pd.DataFrame(
+                [
+                    {
+                        "PR": p["number"],
+                        "상태": p["state"],
+                        "작성자": p["author"]["login"],
+                        "분류": D.pr_kind(p),
+                        "제목": p["title"][:80],
+                    }
+                    for p in gh["prs"]
+                ]
             )
-            n = st.number_input("PR 번호로 직접 선택", 0, 99999, 0)
-            if n and st.button("이 PR 선택"):
+            st.dataframe(allp, hide_index=True, width="stretch")
+            n = st.number_input("분류와 관계없이 PR 번호로 선택", 0, 99999, 0)
+            if n and st.button("이 PR 선택(고급)"):
                 p = next((x for x in gh["prs"] if x["number"] == int(n)), None)
                 if p:
-                    ss["sel"] = {
-                        "kind": "merged"
-                        if p["state"] == "MERGED" and p.get("mergeCommit")
-                        else "pr",
-                        "pr": p,
-                    }
-                    ss.pop("wt", None)
-                    ss.pop("cfg", None)
+                    select_pr(p)
                     st.rerun()
-            br = st.selectbox("브랜치", [""] + [x["name"] for x in gh["branches"]])
-            if br and st.button("이 브랜치 선택"):
-                ss["sel"] = {"kind": "branch", "value": br, "pr": None}
-                ss.pop("wt", None)
-                ss.pop("cfg", None)
-                st.rerun()
 
-        sel = ss.get("sel")
         if sel:
             st.divider()
             p = sel.get("pr")
-            title = (
-                f"PR #{p['number']} {p['title'][:70]}"
-                if p
-                else ("최신 main" if sel["kind"] == "main" else f"브랜치 {sel.get('value')}")
-            )
-            st.subheader(f"선택한 RAG: {title}")
             pfake = p or {"files": [], "title": "", "body": ""}
-            if p:
-                kind = D.pr_kind(p)
-                st.write(f"이 PR 이 바꾼 파일 {len(p.get('files', []))}개 — 분류: **{kind}**")
-                st.code("\n".join(D.paths_of(p)[:25]))
-                if kind != "RAG_CANDIDATE":
-                    st.warning(
-                        "문서/테스트/평가 도구 PR 은 RAG 구성이 아닙니다. 평가하려면 아래에서 직접 구성을 지정하세요."
-                    )
-            ok = st.checkbox(
-                "위 변경 사항을 확인했고, 이 코드를 내 PC 의 격리 폴더(읽기 전용 worktree)로 가져오는 데 동의합니다. 기존 작업 폴더·main 은 바뀌지 않습니다."
-            )
-            if ok and st.button("코드 가져오기", type="primary"):
-                try:
-                    if sel["kind"] == "merged":
-                        sha = L.fetch_ref("merged", p["mergeCommit"]["oid"])
-                    elif sel["kind"] == "pr":
-                        sha = L.fetch_ref("pr", p["number"])
-                    elif sel["kind"] == "main":
-                        sha = L.fetch_ref("main", "main")
-                    else:
-                        sha = L.fetch_ref("branch", sel["value"])
-                    ss["wt"] = str(L.ensure_worktree(sha))
-                    ss["sha"] = sha
-                except Exception as exc:  # noqa: BLE001
-                    st.error(f"가져오기 실패: {exc}")
-            if ss.get("wt") and ss.get("sha"):
-                env = get_env()
-                wt = ss["wt"]
-                allcfg = L.list_configs(wt)
-                touched, mentioned = D.candidate_configs(pfake, allcfg)
-                hint = D.submission_config_token(gh, p["number"]) if p else None
-                rec, why = D.recommend_config(pfake, touched, mentioned, hint)
-                cands = [c for c in (touched + mentioned) if c in allcfg]
-                st.markdown("#### 실행할 구성")
-                if D.special_flags(pfake):
-                    st.error(
-                        "AF Ultimate 같은 자체 harness 실험은 일반 YAML 선택으로 실행되지 않습니다. 전용 Adapter 연결이 필요합니다(후속 작업)."
-                    )
-                elif not cands:
-                    st.info(
-                        "이 PR/버전에서 실행 구성을 연결할 근거를 찾지 못했습니다. 임의로 연결하지 않습니다. 아래 '직접 지정'에서 개발자가 선택하세요."
-                    )
-                else:
-                    if len(cands) == 1:
-                        ss["cfg"] = cands[0]
-                    for c in cands[:8]:
-                        with st.container(border=True):
-                            a, b = st.columns([5, 1])
-                            a.markdown(
-                                f"**{'⭐ 추천 ' if c == rec else ''}{D.friendly_name(Path(c).stem)}**"
-                            )
-                            relation = (
-                                "이 PR 이 직접 추가·수정한 구성"
-                                if c in touched
-                                else "PR 본문/제목에서 언급된 구성"
-                            )
-                            a.caption(
-                                f"개발 목적: {p['title'][:80] if p else '-'} · 담당 {D.role_of(p, S['roles']) if p else '-'} · PR #{p['number'] if p else '-'} · {relation}"
-                                + (f" · 추천 근거: {why}" if c == rec else "")
-                            )
-                            py0 = S.get("rag_python") or (
-                                env["rag_python"][0] if len(env["rag_python"]) == 1 else None
-                            )
-                            if py0:
-                                try:
-                                    a.caption(
-                                        "설정 기반 특징: "
-                                        + " · ".join(D.traits(L.resolve_config(py0, wt, c)))
-                                        + " (성능 평가가 아니라 설정 사실)"
-                                    )
-                                except Exception:  # noqa: BLE001
-                                    a.caption("특징: 분석 불가(③에서 원인 안내)")
-                            hist = D.eval_history(ss["sha"])
-                            if hist:
-                                a.caption(
-                                    "기존 평가 결과: "
-                                    + ", ".join(
-                                        f"{h['label']} 근거충족 {h['evidence_ok']}/{h['n']}"
-                                        for h in hist
-                                    )
-                                )
-                            if b.button("선택", key=f"cfg-{c}"):
-                                ss["cfg"] = c
-                    if len(cands) > 1 and not rec:
-                        st.caption(
-                            "추천할 근거가 부족해 임의로 추천하지 않았습니다. 직접 선택하세요."
+            es = D.exec_status(p) if p else ("CHECK_ON_FETCH", "", "")
+            if es[0] == "BLOCKED":
+                st.error(
+                    "이 구성은 지금 평가할 수 없습니다. 위 사유를 확인하고, 다른 PR 을 선택하세요(다른 구성은 영향받지 않습니다)."
+                )
+            else:
+                if p:
+                    st.write(f"이 PR 이 바꾼 파일 {len(p.get('files', []))}개")
+                    st.code("\n".join(D.paths_of(p)[:25]))
+                ok = st.checkbox(
+                    "위 변경 사항을 확인했고, 이 코드를 내 PC 의 격리 폴더(읽기 전용 worktree)로 가져오는 데 동의합니다. 기존 작업 폴더·main 은 바뀌지 않습니다."
+                )
+                if ok and st.button("코드 가져오기", type="primary"):
+                    try:
+                        if sel["kind"] == "merged":
+                            sha = L.fetch_ref("merged", p["mergeCommit"]["oid"])
+                        elif sel["kind"] == "pr":
+                            sha = L.fetch_ref("pr", p["number"])
+                        elif sel["kind"] == "main":
+                            sha = L.fetch_ref("main", "main")
+                        else:
+                            sha = L.fetch_ref("branch", sel["value"])
+                        ss["wt"] = str(L.ensure_worktree(sha))
+                        ss["sha"] = sha
+                    except Exception as exc:  # noqa: BLE001
+                        st.error(f"가져오기 실패: {exc}")
+                if ss.get("wt") and ss.get("sha"):
+                    env = get_env()
+                    wt = ss["wt"]
+                    allcfg = L.list_configs(wt)
+                    touched, mentioned = D.candidate_configs(pfake, allcfg)
+                    hint = D.submission_config_token(gh, p["number"]) if p else None
+                    rec, why = D.recommend_config(pfake, touched, mentioned, hint)
+                    cands = [c for c in (touched + mentioned) if c in allcfg]
+                    st.markdown("#### 실행할 구성")
+                    if not cands:
+                        st.info(
+                            es[1]
+                            if es[0] != "CHECK_ON_FETCH"
+                            else "이 PR/버전에서 실행 구성을 연결할 근거를 찾지 못했습니다. 임의로 연결하지 않습니다(고급에서 직접 지정)."
                         )
-                with st.expander("고급: 직접 지정 · 전체 config 목록 · 기술 정보"):
-                    m = st.selectbox("config 파일 직접 지정(개발자용)", [""] + allcfg)
-                    if m and st.button("이 파일로 지정"):
-                        ss["cfg"] = m
-                    st.caption(f"SHA {ss['sha']} · 폴더 {wt}")
-                if ss.get("cfg"):
-                    st.success(f"선택됨: {D.friendly_name(Path(ss['cfg']).stem)}")
-                    if st.button("다음: 시험 선택 →", type="primary"):
-                        ss.pop("target", None)
-                        ss["step"] = 2
-                        st.rerun()
+                    else:
+                        if len(cands) == 1:
+                            ss["cfg"] = cands[0]
+                        elif rec and not ss.get("cfg"):
+                            ss["cfg"] = rec  # unambiguous evidence -> auto-select (can be changed)
+                        for c in cands[:8]:
+                            with st.container(border=True):
+                                a, b = st.columns([5, 1])
+                                a.markdown(
+                                    f"**{'⭐ 추천 ' if c == rec else ''}{D.friendly_name(Path(c).stem)}**"
+                                )
+                                relation = (
+                                    "이 PR 이 직접 추가·수정한 구성"
+                                    if c in touched
+                                    else "PR 본문/제목에서 언급된 구성"
+                                )
+                                a.caption(
+                                    f"개발 목적: {p['title'][:80] if p else '-'} · 담당 {D.role_of(p, S['roles']) if p else '-'} · PR #{p['number'] if p else '-'} · {relation}"
+                                    + (f" · 추천 근거: {why}" if c == rec else "")
+                                )
+                                py0 = S.get("rag_python") or (
+                                    env["rag_python"][0] if len(env["rag_python"]) == 1 else None
+                                )
+                                if py0:
+                                    try:
+                                        a.caption(
+                                            "설정 기반 특징: "
+                                            + " · ".join(D.traits(L.resolve_config(py0, wt, c)))
+                                            + " (성능 평가가 아니라 설정 사실)"
+                                        )
+                                    except Exception:  # noqa: BLE001
+                                        a.caption("특징: 분석 불가(③에서 원인 안내)")
+                                hist = D.eval_history(ss["sha"])
+                                if hist:
+                                    a.caption(
+                                        "기존 평가 결과: "
+                                        + ", ".join(
+                                            f"{h['label']} 근거충족 {h['evidence_ok']}/{h['n']}"
+                                            for h in hist
+                                        )
+                                    )
+                                if b.button(
+                                    "✔ 선택됨" if ss.get("cfg") == c else "선택",
+                                    key=f"cfg-{c}",
+                                    disabled=ss.get("cfg") == c,
+                                ):
+                                    ss["cfg"] = c
+                                    st.rerun()
+                        if len(cands) > 1 and not rec:
+                            st.caption(
+                                "추천할 근거가 부족해 임의로 추천하지 않았습니다. 직접 선택하세요."
+                            )
+                    with st.expander("고급: 직접 지정 · 전체 config 목록 · 기술 정보"):
+                        if st.checkbox("전체 YAML 목록 보기(개발자용)"):
+                            m = st.selectbox("config 파일 직접 지정", [""] + allcfg)
+                            if m and st.button("이 파일로 지정"):
+                                ss["cfg"] = m
+                                st.rerun()
+                        st.caption(f"SHA {ss['sha']} · 폴더 {wt}")
+                    if ss.get("cfg"):
+                        st.success(f"선택된 구성: {D.friendly_name(Path(ss['cfg']).stem)}")
+                        if st.button("다음: 시험 선택 →", type="primary"):
+                            ss["step"] = 2
+                            st.rerun()
 
     # ---------------- STEP 2 ----------------
     elif ss["step"] == 2:

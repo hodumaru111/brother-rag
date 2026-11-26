@@ -256,3 +256,58 @@ def discover_env(settings):
             "torch/리랭커": {"torch", "sentence_transformers"} <= mods,
         }
     return found
+
+
+def exec_status(pr):
+    """Can the current Lab Adapter run this PR's code? -> (state, reason, how). state: BLOCKED | NEEDS_DATA | NEEDS_CONFIG | CHECK_ON_FETCH."""
+    paths = paths_of(pr)
+    if special_flags(pr):
+        return (
+            "BLOCKED",
+            "AF Ultimate 계열: 자체 harness(af_ultimate.live)가 RagPipeline 을 monkeypatch 해서 실행합니다. 일반 YAML 로는 이 PR 의 변경이 적용되지 않습니다.",
+            "연결 방법: Lab worker 에 AF harness 훅(LIVE.load_config 오버라이드, RagPipeline.answer/_search_queries 패치)을 재현하는 전용 Adapter(target 종류)를 추가해야 합니다. 별도 후속 작업입니다.",
+        )
+    touched = [p for p in paths if p.startswith("configs/") and p.endswith((".yaml", ".yml"))]
+    if not touched and any(p.startswith("src/brag/ingest/") for p in paths):
+        return (
+            "NEEDS_DATA",
+            "수집·청킹 코드 PR 입니다. 실행 구성(config)이 없고, 평가하려면 이 코드로 새로 만든 청크·색인이 필요합니다(평가 프로그램은 재청킹·재임베딩을 하지 않습니다).",
+            "연결 방법: 이 PR 코드로 만든 청크·색인을 확보한 뒤 '고급 → 로컬 구성 직접 등록'으로 구성 파일과 함께 등록하세요.",
+        )
+    if not touched:
+        return (
+            "NEEDS_CONFIG",
+            "이 PR 이 추가·수정한 실행 구성(config)을 찾지 못했습니다. 임의의 기본 구성을 연결하지 않습니다.",
+            "연결 방법: 코드를 가져온 뒤 고급 설정에서 실행할 config 를 직접 지정하세요.",
+        )
+    return (
+        "CHECK_ON_FETCH",
+        "실행 구성 후보가 있습니다. 코드를 가져온 뒤 환경·자산을 점검합니다.",
+        "",
+    )
+
+
+def filter_prs(prs, roles, role="전체", query="", state="전체"):
+    """RAG-candidate PRs filtered by owner/state/search. A query that is a PR number also matches non-candidates (explicit intent); exact number first."""
+    q = (query or "").strip().lstrip("#").lower()
+    out = []
+    for p in prs:
+        exact = bool(q) and q.isdigit() and str(p["number"]) == q
+        if not exact and pr_kind(p) != "RAG_CANDIDATE":
+            continue
+        if role != "전체" and role_of(p, roles) != role:
+            continue
+        if state == "병합 완료" and p["state"] != "MERGED":
+            continue
+        if state == "개발 중" and p["state"] != "OPEN":
+            continue
+        if (
+            q
+            and not exact
+            and q not in p["title"].lower()
+            and not (q.isdigit() and q in str(p["number"]))
+        ):
+            continue
+        out.append(p)
+    out.sort(key=lambda p: (not (q.isdigit() and str(p["number"]) == q), -p["number"]))
+    return out
