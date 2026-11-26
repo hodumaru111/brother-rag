@@ -153,3 +153,30 @@ def expand_neighbors(
                 if len(out) >= max_add:
                     return out
     return out
+
+
+def next_subchunks(selected: list[Chunk], lookup, max_add: int, max_seq: int = 200) -> list[Chunk]:
+    """뽑힌 조각마다 같은 쪽의 바로 다음 조각을 근거 순위 순서로 더한다 (쪽당 1개만 뽑혀도 작동).
+
+    lookup(chunk_id) -> Chunk | None 은 전체 청크 저장소 조회다(재정렬 후보 밖이어도 가져온다).
+    표 사실 문장(순번 max_seq 초과)은 대상이 아니다. chunk_id 의 쪽·순번만 본다.
+    """
+    if max_add < 1:
+        return []
+    have = {c.chunk_id for c in selected}
+    out: list[Chunk] = []
+    for c in selected:
+        ps = _page_seq(c.chunk_id)
+        if not ps or ps[1] >= max_seq:
+            continue
+        cid = f"{ps[0]}:{ps[1] + 1:04d}"
+        if cid in have:
+            continue
+        nxt = lookup(cid)
+        if nxt is None:
+            continue
+        out.append(nxt)
+        have.add(cid)
+        if len(out) >= max_add:
+            break
+    return out

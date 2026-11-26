@@ -23,7 +23,7 @@ from brag.generate.store import ChunkStore
 from brag.generate.units import UnitIndex
 from brag.models import extract_models, in_scope_codes
 from brag.retrieve.base import Retriever
-from brag.retrieve.cross_rerank import ensure_models, expand_neighbors
+from brag.retrieve.cross_rerank import ensure_models, expand_neighbors, next_subchunks
 from brag.retrieve.llm_rerank import LLMReranker, RerankError
 from brag.runtime import Deadline
 from brag.schemas import (
@@ -212,6 +212,14 @@ class RagPipeline:
             self.local_per_model = int(lc.get("per_model", 0))
             # 같은 쪽 이웃 조각 넣기 (small-to-big): 질문당 최대 neighbors 개 (0=끔)
             self.local_neighbors = int(lc.get("neighbors", 0))
+            # 하위 검색어마다 그 검색 최상위 근거 1개를 근거에 보장 (근거 수 밖, 최대 per_query 개, 0=끔)
+            self.local_per_query = int(lc.get("per_query", 0))
+            if self.local_per_query < 0:
+                raise ValueError("optimization.local_rerank.per_query 는 0 이상이어야 합니다")
+            # 뽑힌 조각의 같은 쪽 다음 조각 보장: 질문당 최대 next_chunks 개 (0=끔, 쪽당 1개만 뽑혀도 작동)
+            self.local_next = int(lc.get("next_chunks", 0))
+            if self.local_next < 0:
+                raise ValueError("optimization.local_rerank.next_chunks 는 0 이상이어야 합니다")
             if self.local_per_model < 0 or self.local_neighbors < 0:
                 raise ValueError(
                     "optimization.local_rerank.per_model·neighbors 는 0 이상이어야 합니다"
@@ -343,7 +351,7 @@ class RagPipeline:
         return retrieval
 
     def _search_queries(
-        self, queries: list[str], models: list[str]
+        self, queries: list[str], models: list[str], tr: dict[str, Any] | None = None
     ) -> dict[Stage, list[RetrievalHit]]:
         """원 질문과 하위 검색어로 각각 검색해 최종 단계 후보를 순위대로 번갈아 합친다.
 
@@ -363,6 +371,8 @@ class RagPipeline:
             except Exception:  # noqa: BLE001 - 하위 검색어 실패는 원 질문 결과로 대신한다
                 continue
         lists = [r[self.stage] for r in results]
+        if tr is not None:  # 하위 검색어별 최종 단계 순위 (근거 보장용, chunk_id 만)
+            tr["subquery_ranked"] = [[h.chunk_id for h in x[:20]] for x in lists[1:]]
         if extra:
             lists += [r[Stage.VECTOR][:extra] for r in results if Stage.VECTOR in r]
         cap = int(self.rewrite.get("max_hits", 20))
@@ -456,7 +466,13 @@ class RagPipeline:
             k_final = max(lo, min(hi, per * max(1, len(queries) - 1)))
             tr["k_final"] = k_final
         try:
-            retrieval = self._search_queries(queries, models if self.model_filter else [])
+            retrieval = self._search_queries(
+                queries,
+                models if self.model_filter else [],
+                tr
+                if getattr(self, "local_per_query", 0)
+                else None,  # 하위 검색어 근거 보장을 켰을 때만 기록
+            )
         except Exception as e:  # noqa: BLE001 - 검색 실패는 문항 단위 오류로 기록
             return PipelineResult(
                 status=Status.RETRIEVAL_ERROR,
@@ -595,11 +611,39 @@ class RagPipeline:
         pool = chunks
         if not self.unit_select:
             chunks = chunks[:k_final]
+        if self.local_reranker is not None and getattr(self, "local_per_query", 0):
+            # 조건마다 근거 쪽이 다른 복합 질문: 하위 검색어 검색의 최상위 조각(표 사실 문장 제외)이 근거에 없으면 더한다
+            have = {c.chunk_id for c in chunks}
+            sq_added: list[Chunk] = []
+            for ranked in tr.get("subquery_ranked", []):
+                if len(sq_added) >= self.local_per_query:
+                    break
+                for cid in ranked:
+                    c = self.store.get(cid) if cid in self.store else None
+                    if c is None or c.chunk_type == "table_row":
+                        continue
+                    if self.model_filter and models and not set(models) & set(c.applicable_models):
+                        continue
+                    if cid not in have:
+                        sq_added.append(c)
+                        have.add(cid)
+                    break
+            chunks = chunks + sq_added
+            tr["subquery_added"] = [c.chunk_id for c in sq_added]
         if self.local_reranker is not None and self.local_neighbors:
             # 같은 쪽 조각이 2개 이상 뽑혔으면 이어지는 조각을 후보에서 더 넣는다 (근거 수 밖, 최대 neighbors 개)
             added = expand_neighbors(chunks, pool, self.local_neighbors)
             chunks = chunks + added
             tr["neighbors_added"] = [c.chunk_id for c in added]
+        if self.local_reranker is not None and getattr(self, "local_next", 0):
+            # 뽑힌 조각의 같은 쪽 다음 조각 (쪽당 1개만 뽑혀도 작동, 근거 수 밖, 최대 next_chunks 개)
+            nxt = next_subchunks(
+                chunks,
+                lambda cid: self.store.get(cid) if cid in self.store else None,
+                self.local_next,
+            )
+            chunks = chunks + nxt
+            tr["next_added"] = [c.chunk_id for c in nxt]
         if (
             self.local_reranker is None
             and self.coverage_into_context

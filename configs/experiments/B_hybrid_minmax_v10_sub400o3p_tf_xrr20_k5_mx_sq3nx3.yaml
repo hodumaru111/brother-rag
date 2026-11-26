@@ -1,0 +1,10 @@
+extends: B_hybrid_minmax_v10_sub400o3p_tf_xrr20_k5_mx.yaml
+# 복합 조건 보강 (실험): k5_mx(질문 분해·추론 medium 유지)
+# + 하위 검색어별 최상위 근거 보장(최대 3) + 뽑힌 조각의 같은 쪽 다음 조각(최대 3)
+# + 문서별 보강은 재정렬 후보로만(근거 자리 강제 안 함)
+optimization:
+  doc_coverage:
+    into_context: false
+  local_rerank:
+    per_query: 3
+    next_chunks: 3

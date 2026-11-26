@@ -1,0 +1,5 @@
+extends: B_hybrid_minmax_v10_sub400o3p_tf_xrr20_k5_mx_sq3nx3_r8.yaml
+# r8 + 기능 적용 모델 사실 청크(scripts/build_applicability_facts.py, '관련 모델' 표기 -> 적용/미적용, 328개)
+data:
+  chunks: data/processed/chunks_sub400o3p_tf_af.jsonl
+  index_dir: data/index.sub400o3ptf_af
