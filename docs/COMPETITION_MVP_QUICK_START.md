@@ -15,6 +15,7 @@ git checkout feat/A-continuous-evaluation-lab-#112
   .\.venv\Scripts\python.exe -B -X utf8 scripts\competition_mvp\import_banks.py   # Downloads 의 MIX-100 v2 md 2개 + v6_test_questions_1126.xlsx
   ```
   블라인드 3종은 `.cache\evaluation-lablind-banks\`(Git 제외)에만 생성됩니다. 해시가 다르면 등록하지 않고 멈춥니다.
+- 평가 방식(② 단계에서 선택): **모드 5 전체 RAG 실전(유료, 기존 승인·한도)**, **모드 1 데이터 품질 검사(API 0회, 키 불필요)**, **모드 2 오프라인 검색 평가(외부 호출 0회 차단, 저장된 질문 임베딩 필요 — 없으면 자산 부족 표시)**, **모드 3 실제 검색 평가(질문 임베딩 API만, 답변 생성 없음, 승인 필요)**, **모드 4 기존 결과 재평가(성적표의 해당 탭, API 0회, 신규 시험 아님)**. 모드 1~3 은 답변 정확도·추론·토큰을 측정하지 않으며(미측정) 서로 점수를 섞지 않습니다. 모드 2·3 은 기존 `brag.retrieve.tune`(Hit@k, 정답 근거 coverage@k)을 재사용하므로 **로컬 리랭커 평가와 MRR/Recall@K 는 지원하지 않습니다**. 모드 1 은 이 작업에서 추가한 가벼운 점검(근거 페이지 청크 존재·대상 모델 태그)입니다.
 - 아래부터는 웹을 쓰지 않고 터미널로 직접 하는 방법(고급)입니다.
 
 ---

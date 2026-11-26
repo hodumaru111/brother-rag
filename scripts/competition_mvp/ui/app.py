@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import discover as D  # noqa: E402
 import flow as F  # noqa: E402
 import lab_ui as L  # noqa: E402
+import offline_modes as O  # noqa: E402
 
 st.set_page_config(page_title="Evaluation Lab · 모의고사", page_icon="📝", layout="wide")
 st.markdown(
@@ -52,8 +53,30 @@ def files(d, pat):
 ss = st.session_state
 ss.setdefault("page", "홈")
 ss.setdefault("step", 1)
+
+
+def render_offline():
+    offs = sorted((L.WORK / "offline").glob("mode*.json")) if (L.WORK / "offline").exists() else []
+    if not offs:
+        st.info("무과금·검색 평가 결과가 없습니다. 새 모의고사 ②에서 모드 1~3을 선택하세요.")
+    for p in offs[::-1][:10]:
+        d = json.loads(p.read_text(encoding="utf-8"))
+        with st.expander(f"모드 {d['mode']} · {d['target']} · {d['created_at']}"):
+            st.caption(
+                d["mode_label"] + " · 다른 모드 점수와 합치지 않습니다 · 답변 생성 지표는 미측정"
+            )
+            if d["mode"] == 1:
+                st.write(f"통과 {d['pass']}/{d['n']}")
+            else:
+                st.dataframe(pd.DataFrame(d["table"]), hide_index=True, width="stretch")
+
+
 GLOSSARY = "용어: **평가에 사용할 문서 데이터(Corpus)** = 설명서를 잘라 만든 청크 파일, **문서 검색 색인(Index)** = 그 청크를 빠르게 찾기 위한 벡터 파일, **Gold** = 사람이 검수한 정답."
 MENU = ["홈", "새 모의고사", "내 성적표·오답노트", "성능 비교", "문제 은행", "환경 및 고급 설정"]
+if ss.get(
+    "_goto"
+):  # navigation requested by a button: applied before the radio widget exists (Streamlit forbids changing it afterwards)
+    ss["page"] = ss.pop("_goto")
 page = st.sidebar.radio("메뉴", MENU, key="page")
 st.sidebar.caption(
     "자체 진단용(공식 점수 아님). API 키는 저장하지 않고 실행 프로세스에만 전달합니다."
@@ -61,7 +84,7 @@ st.sidebar.caption(
 
 
 def go(p, step=None):
-    ss["page"] = p
+    ss["_goto"] = p
     if step:
         ss["step"] = step
 
@@ -267,8 +290,15 @@ elif page == "새 모의고사":
             for t in files("targets", "*.yaml"):
                 y = yaml.safe_load(t.read_text(encoding="utf-8"))
                 c1, c2 = st.columns([5, 1])
-                c1.write(f"등록된 구성 **{y['label']}** · SHA `{str(y['code_sha'])[:8]}`")
-                if c2.button("사용", key=f"reg-{t.name}"):
+                legacy = len(str(y["label"])) > 12  # old-format name: the engine rejects it
+                c1.write(
+                    f"등록된 구성 **{y.get('display_name', y['label'])}** · SHA `{str(y['code_sha'])[:8]}`"
+                )
+                if legacy:
+                    c1.caption(
+                        "⚠ 예전 형식으로 등록되어 그대로는 실행할 수 없습니다(이름 12자 제한). 위 목록에서 같은 PR/구성을 다시 선택하면 새로 등록됩니다."
+                    )
+                if c2.button("사용", key=f"reg-{t.name}", disabled=legacy):
                     ss["target"] = str(t)
                     ss["step"] = 2
                     st.rerun()
@@ -346,41 +376,80 @@ elif page == "새 모의고사":
                             ss["cfg"] = cands[0]
                         elif rec and not ss.get("cfg"):
                             ss["cfg"] = rec  # unambiguous evidence -> auto-select (can be changed)
+                        py0 = S.get("rag_python") or (
+                            env["rag_python"][0] if len(env["rag_python"]) == 1 else None
+                        )
+                        res = {}
+                        if py0:
+                            for c in cands[:8]:
+                                try:
+                                    res[c] = L.resolve_config(py0, wt, c)
+                                except Exception:  # noqa: BLE001
+                                    res[c] = None
+                        ref_c = next((c for c in cands if c == rec), None) or next(
+                            (c for c in cands if res.get(c)), None
+                        )
+                        ref_flat = res[ref_c]["flat"] if ref_c and res.get(ref_c) else None
+                        if not py0:
+                            st.caption(
+                                "설정값을 비교하려면 RAG Python 환경이 필요합니다(③ 환경 점검 또는 고급 설정). 지금은 파일 이름만 보여 줍니다."
+                            )
                         for c in cands[:8]:
+                            sm_c = res.get(c)
                             with st.container(border=True):
                                 a, b = st.columns([5, 1])
-                                a.markdown(
-                                    f"**{'⭐ 추천 ' if c == rec else ''}{D.friendly_name(Path(c).stem)}**"
-                                )
+                                if sm_c:
+                                    nm, diffs = D.describe_config(
+                                        Path(c).stem, sm_c, cands, ref_flat if c != ref_c else None
+                                    )
+                                else:
+                                    nm, diffs = D.friendly_name(Path(c).stem), []
+                                role_tag = "⭐ 추천 · " if c == rec else ""
+                                a.markdown(f"**{role_tag}{nm}**")
                                 relation = (
                                     "이 PR 이 직접 추가·수정한 구성"
                                     if c in touched
                                     else "PR 본문/제목에서 언급된 구성"
                                 )
                                 a.caption(
-                                    f"개발 목적: {p['title'][:80] if p else '-'} · 담당 {D.role_of(p, S['roles']) if p else '-'} · PR #{p['number'] if p else '-'} · {relation}"
+                                    f"개발 목적: {p['title'][:80] if p else '-'} · 담당 {D.role_of(p, S['roles']) if p else '-'} · PR #{p['number'] if p else '-'} · {relation} · 파일 `{Path(c).name}`"
                                     + (f" · 추천 근거: {why}" if c == rec else "")
                                 )
-                                py0 = S.get("rag_python") or (
-                                    env["rag_python"][0] if len(env["rag_python"]) == 1 else None
-                                )
-                                if py0:
-                                    try:
-                                        a.caption(
-                                            "설정 기반 특징: "
-                                            + " · ".join(D.traits(L.resolve_config(py0, wt, c)))
-                                            + " (성능 평가가 아니라 설정 사실)"
-                                        )
-                                    except Exception:  # noqa: BLE001
-                                        a.caption("특징: 분석 불가(③에서 원인 안내)")
-                                hist = D.eval_history(ss["sha"])
-                                if hist:
+                                if sm_c and diffs:
                                     a.caption(
-                                        "기존 평가 결과: "
-                                        + ", ".join(
-                                            f"{h['label']} 근거충족 {h['evidence_ok']}/{h['n']}"
-                                            for h in hist
+                                        (
+                                            "기준 구성 대비 실제 설정 차이: "
+                                            if ref_c and c != ref_c
+                                            else ""
                                         )
+                                        + " / ".join(diffs[:4])
+                                    )
+                                elif sm_c and c == ref_c and len(cands) > 1:
+                                    a.caption("다른 구성들을 이 구성과 비교한 기준입니다.")
+                                elif not sm_c:
+                                    a.caption(
+                                        "설정 비교 불가(환경 점검 필요) — 특징을 추측하지 않습니다."
+                                    )
+                                if sm_c:
+                                    a.caption(
+                                        "설정 기반 특징: "
+                                        + " · ".join(D.traits(sm_c))
+                                        + " (성능 평가가 아니라 설정 사실)"
+                                    )
+                                    hist = D.eval_history(ss["sha"], sm_c["fingerprint"])
+                                    if hist:
+                                        a.caption(
+                                            "이 구성의 평가 이력: "
+                                            + ", ".join(
+                                                f"{h['label']} 시험 {h['n']}문항 근거 충족 {h['evidence_ok']}/{h['n']}(자체 진단, 정답률·공식 점수 아님)"
+                                                for h in hist
+                                            )
+                                        )
+                                    else:
+                                        a.caption("이 구성의 평가 이력 없음")
+                                else:
+                                    a.caption(
+                                        "평가 이력 확인 불가(구성 지문을 계산하려면 환경 점검이 필요합니다)"
                                     )
                                 if b.button(
                                     "✔ 선택됨" if ss.get("cfg") == c else "선택",
@@ -409,6 +478,17 @@ elif page == "새 모의고사":
     # ---------------- STEP 2 ----------------
     elif ss["step"] == 2:
         st.subheader("시험 선택")
+        mode_pick = st.radio(
+            "평가 방식",
+            [5, 1, 2, 3],
+            format_func=lambda m: f"모드 {m} · {O.MODES[m]}",
+            index=[5, 1, 2, 3].index(ss.get("mode", 5)),
+            key="mode_radio",
+        )
+        ss["mode"] = mode_pick
+        st.caption(
+            "모드 4(기존 결과 재평가)는 '내 성적표·오답노트'의 '기존 결과 재평가' 탭에서 합니다. 무과금 모드(1·2)는 API 키·유료 승인이 필요 없고, 유료 모드로 자동 전환되지 않습니다."
+        )
         mode = st.radio(
             "어떻게 응시할까요?",
             ["이미 준비한 시험지", "기존 시험지 그대로 응시", "원하는 영역으로 구성"],
@@ -690,7 +770,7 @@ elif page == "새 모의고사":
             else:
                 (st.warning if label == "OpenAI API 키" else st.error)(f"{label} — {fix}")
         if hard_ok and not ss.get("target") and sm:
-            lbl = f"{Path(cfg).stem}-{sha[:7]}"[:60]
+            lbl = D.describe_config(Path(cfg).stem, sm, [])[0]
             tp, msg = F.make_target(
                 wt, py, cfgp, lbl, S.get("hf_cache", ""), S.get("site_packages", "")
             )
@@ -711,6 +791,140 @@ elif page == "새 모의고사":
             st.rerun()
 
     # ---------------- STEP 4 ----------------
+    elif ss["step"] == 4 and ss.get("mode", 5) in (1, 2, 3):
+        mode = ss["mode"]
+        st.subheader(f"평가 실행 · 모드 {mode}: {O.MODES[mode]}")
+        tgt = yaml.safe_load(Path(ss["target"]).read_text(encoding="utf-8"))
+        exam = json.loads(Path(ss["exam"]).read_text(encoding="utf-8"))
+        cnt = O.split_counts(exam)
+        st.write(
+            f"시험지 {cnt['total']}문항 = 근거가 있는 문항 {cnt['answerable']} + 근거 부족(거부 기대) {cnt['no_evidence']}. 근거 부족 문항은 검색 지표의 분모에서 제외합니다(찾을 정답 근거가 없기 때문)."
+        )
+        st.caption(
+            "이 모드는 답변을 생성하지 않으므로 답변 정확도·추론·토큰·답변 비용은 **미측정**입니다. 다른 모드의 점수와 합치거나 비교하지 않습니다."
+        )
+        if mode == 1:
+            st.success("API 호출 0회(LLM·임베딩 모두). 키와 승인이 필요하지 않습니다.")
+            if st.button("데이터 품질 검사 실행", type="primary"):
+                res = O.chunk_quality(tgt["chunks_path"], exam)
+                p = O.save_result(1, ss["exam"], {"target": tgt["label"], **res})
+                ss["off_last"] = str(p)
+                st.rerun()
+        else:
+            wt = tgt["repo"]
+            cfg_rel = (
+                str(Path(tgt["config"]).relative_to(wt))
+                if str(tgt["config"]).startswith(str(wt))
+                else tgt["config"]
+            )
+            have, need = O.cache_coverage(wt, exam)
+            st.write(f"저장된 질문 임베딩: **{have}/{need}**")
+            st.warning(
+                "지원 범위: 기존 검색 도구(`brag.retrieve.tune`)의 Hit@k·정답 근거 coverage@k 입니다. 로컬 리랭커(cross-encoder) 평가와 MRR/Recall@K 는 이 도구가 제공하지 않아 지원하지 않습니다. 검색 결과를 흉내 낸(mock) 값은 사용하지 않습니다."
+            )
+            env = get_env()
+            if mode == 2:
+                st.success(
+                    "외부 호출 0회 보장: 실행 시 모든 외부 연결을 차단합니다(키 입력 불필요)."
+                )
+                if have < need:
+                    st.error(
+                        "저장된 질문 임베딩이 부족해 오프라인 평가를 할 수 없습니다(자산 부족)."
+                    )
+                    src = [s for s in env["asset_sources"] if O.query_cache_files(s)]
+                    if src and st.button("다른 로컬 폴더의 질문 임베딩 캐시 복사(복사만)"):
+                        st.write("복사됨:", O.copy_query_cache(src[0], wt))
+                        st.rerun()
+                    st.caption(
+                        "해결: ① 캐시가 있는 폴더에서 복사하거나 ② 모드 3(질문 임베딩 API 사용, 승인 필요)을 선택하세요. 자동으로 유료 모드로 바뀌지 않습니다."
+                    )
+                if have >= need and st.button("오프라인 검색 평가 실행", type="primary"):
+                    ev = O.export_eval_jsonl(
+                        exam, L.WORK / "offline" / f"eval-{datetime.now():%H%M%S}.jsonl"
+                    )
+                    r = O.run_tune(tgt["python"], wt, cfg_rel, ev, (5, 8), allow_api=False)
+                    if r["ok"]:
+                        ss["off_last"] = str(
+                            O.save_result(
+                                2,
+                                ss["exam"],
+                                {
+                                    "target": tgt["label"],
+                                    "table": r["table"],
+                                    "misses": r["misses"],
+                                    "answerable": need,
+                                    "api_calls": {"llm": 0, "embedding": 0},
+                                },
+                            )
+                        )
+                        st.rerun()
+                    st.error(r["reason"])
+            else:
+                missing = need - have
+                st.info(
+                    f"질문 임베딩 호출: 최대 {missing}회(캐시에 없는 질문만, 답변 생성 LLM 호출 없음). 호출당 상한 약 $0.000164(8192 토큰 가정) → 최대 ${missing * 0.000164:.4f}. 프로그램 내부 예약 장치는 이 모드에 적용되지 않으며, 호출 수는 질문 수로 제한됩니다."
+                )
+                a1 = st.checkbox("질문 임베딩 API(유료) 호출을 승인합니다")
+                key = (
+                    st.text_input("OPENAI_API_KEY (저장하지 않음)", type="password")
+                    if not env["api_key"]
+                    else ""
+                )
+                if st.button("실제 검색 평가 실행 (임베딩 API)", type="primary", disabled=not a1):
+                    k = (
+                        key
+                        or os.environ.get("OPENAI_API_KEY")
+                        or (F.read_env_key(env["env_file"][0]) if env["env_file"] else "")
+                    )
+                    if not k:
+                        st.error("API 키를 찾지 못했습니다.")
+                    else:
+                        ev = O.export_eval_jsonl(
+                            exam, L.WORK / "offline" / f"eval-{datetime.now():%H%M%S}.jsonl"
+                        )
+                        r = O.run_tune(
+                            tgt["python"], wt, cfg_rel, ev, (5, 8), allow_api=True, api_key=k
+                        )
+                        k = None
+                        if r["ok"]:
+                            ss["off_last"] = str(
+                                O.save_result(
+                                    3,
+                                    ss["exam"],
+                                    {
+                                        "target": tgt["label"],
+                                        "table": r["table"],
+                                        "misses": r["misses"],
+                                        "answerable": need,
+                                        "api_calls": {"llm": 0, "embedding": f"최대 {missing}"},
+                                    },
+                                )
+                            )
+                            st.rerun()
+                        st.error(r["reason"])
+        if ss.get("off_last"):
+            d = json.loads(Path(ss["off_last"]).read_text(encoding="utf-8"))
+            st.markdown(f"#### 결과 · 모드 {d['mode']} ({d['target']})")
+            if d["mode"] == 1:
+                st.metric("근거 페이지 청크·모델 태그 점검 통과", f"{d['pass']}/{d['n']}")
+                bad = [
+                    r for r in d["rows"] if r["근거 페이지에 청크 없음"] or r["대상 모델 태그 누락"]
+                ]
+                st.dataframe(pd.DataFrame(bad), hide_index=True, width="stretch")
+                st.caption(
+                    "미측정: "
+                    + ", ".join(d["not_measured"])
+                    + " — '태그 누락'은 점검 신호이며 검색 실패를 뜻하지 않습니다."
+                )
+            else:
+                st.dataframe(pd.DataFrame(d["table"]), hide_index=True, width="stretch")
+        c1, c2 = st.columns(2)
+        if c1.button("← 이전"):
+            ss["step"] = 3
+            st.rerun()
+        if c2.button("결과 목록 보기"):
+            go("내 성적표·오답노트")
+            st.rerun()
     elif ss["step"] == 4:
         st.subheader("시험 시작")
         tgt = yaml.safe_load(Path(ss["target"]).read_text(encoding="utf-8"))
@@ -721,12 +935,14 @@ elif page == "새 모의고사":
             st.markdown(f"**평가 대상** {tgt['label']} (SHA `{str(tgt['code_sha'])[:8]}`)")
             st.markdown(f"**시험** {n}문항 · `{exam.get('selection')}`")
             st.markdown(
-                f"**호출·비용 한도** LLM {lim['llm']}회 · 임베딩 {lim['emb']}회 · 최대 ${lim['usd']} (예약 상한, 실제 비용은 보통 훨씬 낮음)"
+                f"**호출·비용 한도(프로그램 내부 실행 상한)** LLM {lim['llm']}회 · 임베딩 {lim['emb']}회 · 예약 최대 ${lim['usd']:.4f} — 최악의 경우를 가정한 예약 상한이며 실제 청구액이 아닙니다(참고: 최신 제출 구성 Smoke4 4문항 실측은 문항당 약 $0.0003). 공급자(OpenAI) 쪽 한도는 확인되지 않았고 자동으로 확인 처리하지 않습니다."
             )
         with st.expander("한도 수정"):
             lim["llm"] = st.number_input("LLM 호출 상한", 1, 20000, lim["llm"])
             lim["emb"] = st.number_input("임베딩 호출 상한", 1, 50000, lim["emb"])
-            lim["usd"] = st.number_input("비용 상한(USD)", 0.01, 500.0, float(lim["usd"]))
+            lim["usd"] = st.number_input(
+                "비용 상한(USD)", 0.0001, 5000.0, float(lim["usd"]), step=0.01, format="%.4f"
+            )
         S["approver"] = st.text_input("승인자(본인 이름)", S.get("approver", ""))
         a1 = st.checkbox(
             "지금 공식 평가가 실행 중이 아님을 확인했습니다 (공식 평가와 API 사용량 한도를 공유합니다)"
@@ -812,7 +1028,9 @@ elif page == "내 성적표·오답노트":
     st.title("내 성적표 · 오답노트")
     runs = [p for p in files("runs", "*") if p.is_dir() and (p / "results.sqlite").exists()]
     if not runs:
-        st.info("아직 결과가 없습니다. '새 모의고사'로 시작하세요.")
+        st.info("아직 전체 RAG 평가 결과가 없습니다. '새 모의고사'로 시작하세요.")
+        st.markdown("#### 무과금·검색 평가 결과(모드 1~3)")
+        render_offline()
         st.stop()
     names = [str(p) for p in runs]
     idx = names.index(ss["view_run"]) if ss.get("view_run") in names else len(runs) - 1
@@ -820,7 +1038,15 @@ elif page == "내 성적표·오답노트":
     rows = L.load_results(rd)
     nr = L.numeric_rescore(rows)
     meta_p = rd.parent / f"{rd.name}.meta.json"
-    t1, t2, t3 = st.tabs(["성적표", "오답노트", "내보내기"])
+    t1, t2, t3, t4, t5 = st.tabs(
+        [
+            "성적표",
+            "오답노트",
+            "내보내기",
+            "기존 결과 재평가(모드 4)",
+            "무과금·검색 평가 결과(모드 1~3)",
+        ]
+    )
     with t1:
         n = len(rows)
         c = st.columns(5)
@@ -929,6 +1155,33 @@ elif page == "내 성적표·오답노트":
             code, o, e = L.cli("competition-report", "--plan", plan, "--run", rd, "--out", out)
             st.write(f"리포트 폴더: {out}" if code == 0 else (o or e)[-400:])
 
+    with t4:
+        st.info(
+            "저장된 응답을 규칙으로 다시 채점합니다(API 0회). 신규 실전 시험이 아니며, 같은 답변을 다시 읽는 것이므로 독립적인 성능 근거로 쓰지 마세요."
+        )
+        st.write(
+            "수치 사양 문항만 엄격 재채점, 나머지는 `REVIEW_REQUIRED`(사람 검수 필요)로 둡니다."
+        )
+        c = st.columns(3)
+        c[0].metric("수치 재채점 일치", sum(v == "MATCH_NUMERIC_STRICT" for v in nr.values()))
+        c[1].metric("수치 불일치·보류", sum(v != "MATCH_NUMERIC_STRICT" for v in nr.values()))
+        c[2].metric("사람 검수 필요(재채점 대상 아님)", len(rows) - len(nr))
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "qid": r["qid"],
+                        "원래 자동 채점": r["auto_grade"],
+                        "재채점": nr.get(r["qid"], "사람 검수 필요"),
+                    }
+                    for r in rows
+                ]
+            ),
+            hide_index=True,
+            width="stretch",
+        )
+    with t5:
+        render_offline()
 # ============================ 성능 비교 ============================
 elif page == "성능 비교":
     st.title("성능 비교")

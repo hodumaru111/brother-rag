@@ -199,15 +199,26 @@ def list_configs(wt):
 
 
 _SUMMARY_SCRIPT = r"""
-import json, os, sys
+import hashlib, json, os, sys
 os.environ["PYTHON_DOTENV_DISABLED"] = "1"
 sys.path.insert(0, sys.argv[1] + "/src")
 from brag.config import load_config
 c = load_config(sys.argv[2])
 o = c.get("optimization", {}) or {}
+def flat(d, pre=""):
+    out = {}
+    for k, v in d.items():
+        key = pre + k
+        if isinstance(v, dict):
+            out.update(flat(v, key + "."))
+        else:
+            out[key] = json.dumps(v, ensure_ascii=False, default=str)
+    return out
+fp = hashlib.sha256(json.dumps(c, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 print(json.dumps({"chunks": (c.get("data") or {}).get("chunks"), "index_dir": (c.get("data") or {}).get("index_dir"),
   "local_rerank": o.get("local_rerank"), "llm_rerank": o.get("llm_rerank"), "top_k_final": c.get("top_k_final"),
-  "generate_model": (c.get("generate") or {}).get("model"), "embedding": (c.get("embedding") or {}).get("model")}, ensure_ascii=False, default=str))
+  "generate_model": (c.get("generate") or {}).get("model"), "embedding": (c.get("embedding") or {}).get("model"),
+  "fingerprint": fp, "flat": flat(c)}, ensure_ascii=False, default=str))
 """
 
 

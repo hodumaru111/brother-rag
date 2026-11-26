@@ -152,25 +152,83 @@ def traits(summary):
     return t
 
 
-def eval_history(code_sha):
-    """Existing local results for this exact code SHA (exports in the UI workspace)."""
+def eval_history(code_sha, config_fp):
+    """Results that belong to THIS exact configuration: same Git SHA AND same config fingerprint, finished runs only.
+
+    Never matched by SHA alone (one PR can hold several configs). Returns [] when the fingerprint is unknown.
+    """
     out = []
+    if not config_fp:
+        return out
     for p in sorted((L.WORK / "exports").glob("*.eval-lab-result.json")):
         try:
             d = json.loads(p.read_text(encoding="utf-8"))
-            if d["conditions"]["code_sha"] == code_sha:
+            c = d["conditions"]
+            if (
+                c["code_sha"] == code_sha
+                and c["config_fingerprint"] == config_fp
+                and d.get("complete")
+            ):
                 q = d["questions"]
                 out.append(
                     {
                         "label": d["label"],
                         "n": len(q),
                         "evidence_ok": sum(bool(x["strict_gold_evidence"]) for x in q),
-                        "complete": d["complete"],
+                        "exam": str(c.get("exam_sha256", ""))[:8],
+                        "corpus": str(c.get("chunks_sha256", ""))[:8],
                     }
                 )
         except Exception:  # noqa: BLE001
             continue
     return out
+
+
+KEY_KO = {
+    "top_k_final": "최종 근거 수",
+    "optimization.local_rerank.per_model": "모델별 최소 근거 수",
+    "optimization.local_rerank.search_weight": "검색 순위 반영 비율",
+    "optimization.local_rerank.candidates": "리랭크 후보 수",
+    "optimization.local_rerank.max_chars": "리랭크 입력 글자 수",
+    "optimization.local_rerank.neighbors": "이웃 청크 추가 수",
+    "optimization.local_rerank.enabled": "로컬 리랭커",
+    "optimization.llm_rerank.enabled": "LLM 리랭크",
+}
+
+
+def diff_against(flat, base_flat, limit=6):
+    """Human-readable differences (real config values) of a config versus a reference config."""
+    keys = sorted(set(flat) | set(base_flat))
+    rows = []
+    for k in keys:
+        a, b = flat.get(k), base_flat.get(k)
+        if a != b and k != "name":
+            rows.append(
+                (KEY_KO.get(k, k), "(없음)" if a is None else a, "(없음)" if b is None else b)
+            )
+    return rows[:limit], len(rows)
+
+
+def describe_config(stem, summary, siblings, ref_flat=None):
+    """Name + explanation from resolved settings only (no guessing from file names)."""
+    parts = []
+    if summary.get("top_k_final"):
+        parts.append(f"최종 근거 {summary['top_k_final']}개")
+    lr = summary.get("local_rerank") or {}
+    if lr.get("enabled"):
+        parts.append(f"로컬 리랭커(후보 {lr.get('candidates')}개)")
+        if lr.get("per_model"):
+            parts.append(f"모델별 최소 {lr['per_model']}개 확보")
+        if lr.get("neighbors"):
+            parts.append(f"이웃 청크 {lr['neighbors']}개 추가")
+    elif (summary.get("llm_rerank") or {}).get("enabled"):
+        parts.append("LLM 리랭크")
+    name = " · ".join(parts) if parts else stem
+    diffs = []
+    if ref_flat is not None:
+        rows, n = diff_against(summary["flat"], ref_flat)
+        diffs = [f"{k}: {b} → {a}" for k, a, b in rows]
+    return name, diffs
 
 
 # ---------- environment auto-detection (bounded, no disk-wide scan) ----------
