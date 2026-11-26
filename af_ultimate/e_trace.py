@@ -13,6 +13,7 @@ REPO = Path(__file__).resolve().parents[1]
 WORK = Path(os.environ.get("AF_WORK") or REPO / ".cache" / "b2-chunk-optimization")
 sys.path[:0] = [str(REPO / "src"), str(REPO), str(WORK / "tools")]
 from af_ultimate import ablate as AB  # noqa: E402
+from af_ultimate import evalsets  # noqa: E402
 from af_ultimate.assembler import Assembler, Unit  # noqa: E402
 from af_ultimate.citation import AnchorIndex, is_evidence_only  # noqa: E402
 from af_ultimate.relidx import RelIndex  # noqa: E402
@@ -28,25 +29,18 @@ EP = {  # 후보 → (플래그, 프리셋). F14 는 같은 플래그 집합에 
     "EP3": (ACC[0] | {"F14"}, "accuracy"),
     "EP4": BAL,
     "EP5": (BAL[0] | {"F14"}, "balanced"),
+    "EP6": (LITE[0] | {"F14", "F14Q"}, "lite"),  # V2: F14 + 질문 관련성 가드(문서 보장 슬롯 보호)
 }
-# 새 실행의 사용 범위: 팀 DEV30 중 정답 근거가 있는 27문항. DEV_PUBLIC10(8)·그 밖 150문항은 사용하지 않는다(docs 부록 F)
-APPROVED = {"DEV30"}
+# 사용 범위: 현재 평가 프로필(P44 = DEV30 27 + DEV_PUBLIC10 8 + DRAFT10 9). P185 의 미확보·미승인 파일은 evalsets 가 시작 전에 막는다
+APPROVED = set(evalsets.PROFILES[evalsets.profile_name()])
 KEYS = ("hit_any", "full_any", "kf_cov", "fact_hit", "steps_hit", "tok_est")
 
 
 def approved_meta():
-    """사용 승인이 확인된 범위(저장소 eval/dev_team.jsonl 의 팀 DEV30)만 읽는다. DEV_PUBLIC10 은 개발용 공개 문항이나 명시적 사용 승인 기록을 찾지 못해 새 실행에서 제외한다. 문항 유형·핵심 사실·정답 근거는 이 파일에서만 가져온다(초안·홀드아웃·탐침·MOCK100 파일은 열지 않음)."""
-    meta, text = {}, {}
-    for f, lab in (("dev_team.jsonl", "DEV30"),):
-        for ln_ in open(REPO / "eval" / f, encoding="utf-8"):
-            if not ln_.strip():
-                continue
-            r = json.loads(ln_)
-            if r.get("answerable", True) and r.get(
-                "gold_evidence"
-            ):  # 근거 없는 문항은 Hit/Full 분모에서 제외
-                meta[(lab, r["qid"])] = {"cat": r["category"], "facts": r.get("key_facts") or []}
-                text[(lab, r["qid"])] = r["question"]
+    """사용 범위: 현재 평가 프로필(AF_EVAL_PROFILE, 기본 P185 → 공유 가능한 P44 권장)의 평가 가능 문항. 파일은 evalsets 가 SHA 를 대조해 읽는다(누락·불일치면 시작 전 중단)."""
+    items, _ = evalsets.load_items()
+    text = {(i["set"], i["qid"]): i["question"] for i in items}
+    meta = {k: v for k, v in evalsets.load_meta().items() if k in text}
     return meta, text
 
 
@@ -227,7 +221,7 @@ def main():
         tab = stage_table(rel, d0, meta_all, byq, rows, flags, pre)
         tabs[nm] = tab
         c = {}
-        for scope, ks in (("DEV30(answerable 27)", APPROVED),):
+        for scope, ks in ((f"{evalsets.profile_name()}(answerable)", APPROVED),):
             c[scope] = {
                 f"{a}->{b}": transitions(tab, a, b, ks)
                 for a, b in (

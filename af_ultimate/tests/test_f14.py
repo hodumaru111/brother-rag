@@ -119,12 +119,14 @@ class F14(unittest.TestCase):
         self.assertEqual(first, again)
 
 
+RUN_DIR = Path(
+    os.environ.get("AF_R_HYBRID_DIR") or WORK / "af_r_hybrid"
+)  # r_study --hybrid-only 출력 폴더(현재 프로필)
 HAVE = (WORK / "af_ultimate/capture/capture_AF-07d.json").is_file() and (
-    WORK / "af_r_hybrid/run_AF_nr_k5.json"
+    RUN_DIR / "run_AF_nr_k5.json"
 ).is_file()
 
 
-@unittest.skipUnless(HAVE, "185문항 하이브리드 실행 결과·AF 데이터 없음")
 class KnownRisks(unittest.TestCase):
     """특성화 시험: 현재 F14 가 '모델 커버리지'만 보고 판단하기 때문에 생기는 한계를 기록한다(좋은 동작이라는 뜻이 아님). 규칙을 바꾸면 이 시험도 함께 검토한다."""
 
@@ -176,13 +178,14 @@ class KnownRisks(unittest.TestCase):
         )  # 관련성·중복 판단 없음(F10 이 뒤에서 정리) → 위험
 
 
+@unittest.skipUnless(HAVE, "하이브리드 실행 결과(AF_R_HYBRID_DIR)·AF 데이터 없음")
 class Invariants(unittest.TestCase):
     def test_lite_f14_invariants_on_recorded_contexts(self):
         # 사용 범위: 팀 DEV30(정답 근거 있는 문항)만. 미승인·출처 불명 문항은 열지 않는다
         from af_ultimate import e_trace as T
         from af_ultimate.relidx import RelIndex
 
-        rows, byq, d0, meta = T.load(WORK / "af_r_hybrid")
+        rows, byq, d0, meta = T.load(RUN_DIR)
         rel = RelIndex(WORK, REPO)
         T.REL = rel
         a = T.stage_table(rel, d0, meta, byq, rows, *T.EP["EP0"])

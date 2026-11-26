@@ -291,6 +291,11 @@ class Assembler:
             )
             return True
 
+        if "FST" in self.flags and getattr(self.rel, "structure", None):
+            for su in self.rel.structure.units(
+                q, c["models"]
+            ):  # 구조·순서를 묻는 질문에만(본문은 기존 청크의 제목 줄)
+                add(su, "structure", "question", 0)
         spec_like = c["type"] in ("spec", "compare", "complex") or c["table_footnote"]
         atoms = [u for u in units if u.is_atom]
         if "F08" in self.flags and spec_like:
@@ -347,8 +352,14 @@ class Assembler:
         return out
 
     # ---------- 메인 ----------
+    def _qrel(self, text, question):
+        """질문 핵심어(모델 코드·조사 제외 토큰) 중 본문에 있는 비율. 질문·본문만 사용(Gold 없음)."""
+        qt = self._qtokens(question)
+        n = norm(text)
+        return sum(t in n for t in qt) / len(qt) if qt else 0.0
+
     # ---------- F14: 근거 보존(검색 상위 K 근거가 밀려난 경우 복원) ----------
-    def _f14(self, units, cands, ranked_ids, models, log):
+    def _f14(self, units, cands, ranked_ids, models, log, question=None, guard=False):
         """검색 순위 상위 K(=입력 근거 수) 밖에서 들어온 단위(문서 보장·모델 슬롯 등)가 상위 K 근거를 밀어냈다면, 그 단위를 밀려난 근거로 바꾼다.
         바꾸는 조건(모두 만족): 질문 모델 커버리지가 줄지 않음 · 밀려난 근거가 질문 모델에 적용됨 · 전체 글자 수가 늘지 않음. 규칙은 질문·검색 순위·모델 태그만 사용한다(Gold·qid 없음)."""
         info = log["f14"] = {"swapped": [], "kept": [], "skipped": []}
@@ -380,6 +391,15 @@ class Assembler:
                 out, models, n
             ):
                 info["kept"].append({"id": u.id, "why": "model_coverage"})
+                injected.pop(0)
+                continue
+            if (
+                guard
+                and question
+                and self._qrel(u.chunk.text, question) > self._qrel(d.text, question)
+            ):
+                # F14Q: 슬롯(문서 보장·QSG 등)이 밀려난 근거보다 질문과 더 관련 있으면 되돌리지 않는다(문서 커버리지 보호)
+                info["kept"].append({"id": u.id, "why": "question_relevance"})
                 injected.pop(0)
                 continue
             new_total = total - len(u.chunk.text) + len(d.text)
@@ -414,8 +434,10 @@ class Assembler:
         }
         units = list(base)
         stages = log["stage_ids"] = {"base": [u.id for u in units]}  # 단계별 근거 ID(진단용)
-        if "F14" in self.flags:
-            units = self._f14(units, cands or [], ranked_ids, c["models"], log)
+        if "F14" in self.flags or "F14Q" in self.flags:
+            units = self._f14(
+                units, cands or [], ranked_ids, c["models"], log, question, "F14Q" in self.flags
+            )
             stages["f14"] = [u.id for u in units]
             base = list(units)  # F13 의 '원본' 기준은 F14 복원 이후 컨텍스트
         if "F12" in self.flags:

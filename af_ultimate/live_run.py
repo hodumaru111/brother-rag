@@ -66,8 +66,18 @@ def plan_estimate(n_q, arms, rounds):
     """예상(추정) 비용·호출. budget_model.json(실측 원장 + 투영)을 쓰며 없으면 보수적 기본값."""
     m = json.loads(BUDGET.read_text(encoding="utf-8")) if BUDGET.is_file() else None
 
+    from af_ultimate.budget import PROJ_ALIAS
+
+    def src(a):  # 예산 모델 항목 이름(없으면 V2 기준 팔로 대체, 그것도 없으면 None=UNMEASURED)
+        if m and a in m["arms"]:
+            return a
+        return PROJ_ALIAS.get(a) if m and PROJ_ALIAS.get(a) in m["arms"] else None
+
     def per_q(a):
-        return m["arms"][a]["projected_usd_per_q"] if m and a in m["arms"] else 0.00075
+        return m["arms"][src(a)]["projected_usd_per_q"] if src(a) else 0.00075
+
+    # 예산 모델에 없는 팔은 비용을 모르는 것(UNMEASURED) — 임의 기본값으로 계획을 통과시키지 않는다(validate_caps 가 막는다)
+    unmeasured = sorted(a for a in arms if m and src(a) is None)
 
     calls_mean = m["measured"]["calls_per_q_mean"] if m else 7.0
     calls_p95 = m["measured"]["calls_per_q_p95"] if m else 9
@@ -77,10 +87,11 @@ def plan_estimate(n_q, arms, rounds):
         "est_usd": round(sum(per_q(a) for a in arms) * n_q * rounds, 5),
         "est_calls_mean": round(calls_mean * recs),
         "est_calls_p95_basis": calls_p95 * recs,
+        "unmeasured_arms": unmeasured,
     }
 
 
-def validate_caps(est, max_usd, max_calls, allow_high=False):
+def validate_caps(est, max_usd, max_calls, allow_high=False, mock=False):
     """사전 상한 검증. 반환: 오류 목록(비어 있어야 실행 가능)."""
     err = []
     if not (math.isfinite(max_usd) and max_usd > 0):
@@ -89,6 +100,10 @@ def validate_caps(est, max_usd, max_calls, allow_high=False):
         err.append("max-calls 가 양의 정수가 아님")
     if err:
         return err
+    if est.get("unmeasured_arms") and not mock:  # mock 은 API 0 이라 비용 모델이 필요 없음
+        err.append(
+            f"예산 모델에 없는 팔(비용 UNMEASURED): {est['unmeasured_arms']} — 예산 모델을 갱신하기 전에는 실행 불가"
+        )
     if max_usd > HARD_CEILING_USD and not allow_high:
         err.append(
             f"max-usd {max_usd} > 세션 상한 {HARD_CEILING_USD} (오타 방지; --allow-high-cap 으로만 허용)"
@@ -422,7 +437,7 @@ def main(argv=None):
     if unknown or len(set(a.arms)) != len(a.arms):
         raise SystemExit(f"팔 오류: {unknown or '중복'}")
     est = plan_estimate(len(qids), a.arms, a.rounds)
-    errs = validate_caps(est, a.max_usd, a.max_calls, a.allow_high_cap)
+    errs = validate_caps(est, a.max_usd, a.max_calls, a.allow_high_cap, mock=a.mock)
     print(
         json.dumps(
             {

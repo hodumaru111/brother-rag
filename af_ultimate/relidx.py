@@ -85,6 +85,18 @@ class RelIndex:
             self.conflicts[a].append((b, why))
             self.conflicts[b].append((a, why))
         self._cache = {}
+        self._repo = repo
+        self._structure = None
+
+    @property
+    def structure(self):
+        """문서 구조 색인(FST 옵트인용). 기존 조각 청크 파일이 없으면 None."""
+        if self._structure is None:
+            from .structure import StructureIndex
+
+            p = Path(self._repo) / "data/processed/chunks_sub400o3p_tf.jsonl"
+            self._structure = StructureIndex.from_jsonl(p) if p.is_file() else False
+        return self._structure or None
 
     # ---- 근거 전용 단위 ----
     def footnote_units(self, atom_id: str) -> list[Chunk]:
@@ -216,6 +228,30 @@ class RelIndex:
                 )
         self._cache[key] = u
         return u
+
+    def evidence_only_index(self) -> tuple[dict, set]:
+        """근거 전용 단위(91 각주·92 표 제목·94/95 절차 앞뒤)를 전부 미리 만들어 {ID: 본문 청크}로 돌려준다(오프라인 본문 조회용).
+        ID 는 내용 해시의 3자리 나머지라 드물게 같은 쪽에서 충돌할 수 있다 → 충돌 ID 는 두 번째 반환값(ambiguous)으로 분리하고 본문을 확정하지 않는다."""
+        found: dict = {}
+        amb: set = set()
+
+        def put(u):
+            if u is None:
+                return
+            old = found.get(u.chunk_id)
+            if old is not None and old.text != u.text:
+                amb.add(u.chunk_id)
+            found.setdefault(u.chunk_id, u)
+
+        for aid in self.atoms:
+            for u in self.footnote_units(aid):
+                put(u)
+            put(self.heading_unit(aid))
+        for cid in self.ev:
+            if cid.endswith(":0001"):
+                put(self.prev_tail(cid))
+                put(self.next_head(cid))
+        return found, amb
 
     def is_procedure_page(self, parent_id: str) -> bool:
         c = self.ev.get(parent_id)

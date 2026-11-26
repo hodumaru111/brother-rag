@@ -28,6 +28,16 @@ PROJ = {
     "C1-121": 3941.0,  # C0 + 슬롯 400자(+69 tok, 투영)
     "C1C2-121": 3811.0,
     "AF-U1-BAL-SEL": 3450.0,
+    # V2 후보(유료 평가 확정 3종 중 2종): 실측 없음. AF-U1-LITE-SEL 과 같은 입력 토큰으로 '상한 가정'한다 — FST 는 구조·순서 질문에만 구성 단위를 더해 입력이 늘 수 있고(증가분 UNMEASURED),
+    # RW0 는 재작성 추론 effort=none 이라 출력이 줄 수 있다(감소분 UNMEASURED). 어느 쪽도 0 으로 보지 않으며, 실제 상한은 실행기의 호출 전 비용 예약(--max-usd/--max-calls)이 강제한다.
+    "V2-U1-LITE-FST": 3190.0,
+    "V2-U1-LITE-RW0": 3190.0,
+}
+# 기존 예산 모델 파일(실측 원장 기반)에 항목이 없는 V2 팔을 읽을 때 쓰는 기준 팔(live_run.plan_estimate). 기준 팔 항목도 없으면 UNMEASURED 로 막는다.
+PROJ_ALIAS = {"V2-U1-LITE-FST": "AF-U1-LITE-SEL", "V2-U1-LITE-RW0": "AF-U1-LITE-SEL"}
+PROJ_BASIS = {
+    "V2-U1-LITE-FST": "투영(AF-U1-LITE-SEL 과 동일 가정; FST 추가 입력분 UNMEASURED)",
+    "V2-U1-LITE-RW0": "투영(AF-U1-LITE-SEL 과 동일 가정=상한; RW0 출력 감소분 UNMEASURED)",
 }
 
 
@@ -88,7 +98,9 @@ def main(ledger, out):
         arms[arm] = {
             "projected_usd_per_q": round(per_q, 6),
             "projected_chat_in_per_q": round(cin, 1),
-            "basis": "투영(추정)" if arm != "AF-07d" else "측정(기존 실제 실행) + 동일 재현 가정",
+            "basis": PROJ_BASIS.get(arm, "투영(추정)")
+            if arm != "AF-07d"
+            else "측정(기존 실제 실행) + 동일 재현 가정",
         }
     res = {
         "unit_prices_usd_per_1M": {

@@ -79,20 +79,36 @@ def gold_items(sets):
     return items
 
 
-def text_lookup():
-    rel = RelIndex(WORK, REPO)
-    by = dict(rel.ev)
-    for f in ("data/processed/chunks_sub400o3p_tf.jsonl", "data/processed/chunks_c1.jsonl"):
-        p = REPO / f
-        if p.is_file():
-            from brag.generate.store import ChunkStore
+# 같은 청크 ID(예: 'doc:p3:0001')라도 청크 세대마다 본문이 다르다(AF 부모 단위 ≠ C0 조각 ≠ C1). 구성(arm) 계열별로 본문 사전을 분리한다.
+ARM_FAMILY = {"C0-121": "C0", "C2-121": "C0", "C1-121": "C1", "C1C2-121": "C1"}  # 그 외 arm 은 AF
+FAMILY_STORE = {
+    "C0": "data/processed/chunks_sub400o3p_tf.jsonl",
+    "C1": "data/processed/chunks_c1.jsonl",
+}
 
-            by.update(ChunkStore.from_jsonl(p)._by_id)
-    return rel, by
+
+def text_lookup(family="AF", rel=None):
+    """(rel, 본문 사전). AF=rel.ev+근거 전용 단위, C0/C1=근거 전용 단위+해당 세대 청크 저장소(저장소 파일이 없으면 None=미측정)."""
+    rel = rel or RelIndex(WORK, REPO)
+    eo, amb = (
+        rel.evidence_only_index()
+    )  # 근거 전용 단위 본문 복원(결정적 생성). 충돌 ID 는 제외 → unresolved/ambiguous 로 집계
+    eo_ok = {k: v for k, v in eo.items() if k not in amb}
+    if family == "AF":
+        return rel, {**rel.ev, **eo_ok}
+    p = REPO / FAMILY_STORE[family]
+    if not p.is_file():
+        return rel, None
+    from brag.generate.store import ChunkStore
+
+    return rel, {**eo_ok, **ChunkStore.from_jsonl(p)._by_id}
 
 
 def analyze(recs, items, graded=None):
-    rel, by = text_lookup()
+    rel, _ = text_lookup("AF")
+    lookups = {"AF": text_lookup("AF", rel)[1]}
+    for fam in FAMILY_STORE:
+        lookups[fam] = text_lookup(fam, rel)[1]
     d0 = {}
     for ln_ in open(WORK / "D0-baseline/chunks.jsonl", encoding="utf-8"):
         c = json.loads(ln_)
@@ -101,6 +117,9 @@ def analyze(recs, items, graded=None):
     for (arm, qid), v in sorted(recs.items()):
         rec, tr = v["rec"], v["trace"]
         it = items.get(qid)
+        by = lookups[ARM_FAMILY.get(arm, "AF")]
+        if by is None:
+            continue  # 해당 청크 세대 파일 없음 → 행을 만들지 않음(미측정)
         ids = tr.get("af_ultimate_context") or (
             tr.get("context", [])
             + [i for i in tr.get("extra_rows", []) if i not in tr.get("context", [])]

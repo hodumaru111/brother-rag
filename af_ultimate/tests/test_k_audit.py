@@ -192,6 +192,34 @@ class LlmopsLoader(unittest.TestCase):
         self.assertEqual(LA._mean([1.0, None, 0.0]), 0.5)
         self.assertIsNone(LA._mean([None]))
 
+    def test_text_lookup_separates_chunk_families(self):
+        """같은 ID(':0001')의 AF 부모 본문이 C0 조각 본문으로 덮이지 않는다(계열별 사전)."""
+        import tempfile
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from af_ultimate import llmops_audit as LA
+
+        rel = SimpleNamespace(
+            ev={"d:p1:0001": "AF 부모"}, evidence_only_index=lambda: ({"eo:1": "근거전용"}, set())
+        )
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "data/processed").mkdir(parents=True)
+            (Path(d) / LA.FAMILY_STORE["C0"]).write_text("", encoding="utf-8")
+            fake = SimpleNamespace(_by_id={"d:p1:0001": "C0 조각"})
+            with (
+                mock.patch.object(LA, "REPO", Path(d)),
+                mock.patch("brag.generate.store.ChunkStore.from_jsonl", return_value=fake),
+            ):
+                af = LA.text_lookup("AF", rel)[1]
+                c0 = LA.text_lookup("C0", rel)[1]
+                c1 = LA.text_lookup("C1", rel)[1]
+        self.assertEqual(af["d:p1:0001"], "AF 부모")
+        self.assertEqual(c0["d:p1:0001"], "C0 조각")
+        self.assertIn("eo:1", c0)
+        self.assertIsNone(c1)  # C1 저장소 파일 없음 → 미측정
+        self.assertEqual(LA.ARM_FAMILY["C1C2-121"], "C1")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,7 +9,7 @@ import re
 
 from .text import is_subsequence_lines, nlines
 
-EVIDENCE_ONLY = re.compile(r":p\d+:9[1245]\d{3}$")
+EVIDENCE_ONLY = re.compile(r":p\d+:9[12456]\d{3}$")
 
 
 def is_evidence_only(cid: str) -> bool:
@@ -27,6 +27,16 @@ class AnchorIndex:
     def anchor(self, unit, partial=False):
         """단위 줄을 모두 포함하고 모델이 겹치는 같은 쪽 색인 청크. 우선순위: 모델 겹침 많은 것 → 짧은 것 → ID 순(결정적)."""
         ums = set(unit.applicable_models)
+        if re.search(r":96\d{3}$", unit.chunk_id):
+            # 구조 단위(FST)는 제목 목록이라 줄이 청크와 일치하지 않는다 → 같은 문서·첫 쪽에서 모델이 겹치는 청크 중 ID 가 가장 앞선 것(결정적)
+            cand = [
+                c
+                for c in self.by_page.get((unit.document_id, unit.page_start), [])
+                if ums & set(c.applicable_models)
+            ]
+            return min(
+                cand, key=lambda c: (-len(ums & set(c.applicable_models)), c.chunk_id), default=None
+            )
         best = None
         for c in self.by_page.get((unit.document_id, unit.page_start), []):
             if not (ums & set(c.applicable_models)) or not is_subsequence_lines(unit.text, c.text):

@@ -28,6 +28,28 @@ def jl(p):
 
 
 class Caps(unittest.TestCase):
+    def test_plan_estimate_marks_unmeasured_arms_and_blocks(self):
+        """예산 모델에 없는 팔을 임의 기본값으로 통과시키지 않는다. V2 확정 팔은 기준 팔(AF-U1-LITE-SEL) 항목으로 계산한다."""
+        import tempfile
+        from unittest import mock
+
+        from af_ultimate import live_run as LR
+
+        model = {
+            "measured": {"calls_per_q_mean": 6.8, "calls_per_q_p95": 8},
+            "arms": {"AF-U1-LITE-SEL": {"projected_usd_per_q": 0.0005}},
+        }
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "m.json"
+            f.write_text(json.dumps(model), encoding="utf-8")
+            with mock.patch.object(LR, "BUDGET", f):
+                ok = LR.plan_estimate(40, ["AF-U1-LITE-SEL", "V2-U1-LITE-FST", "V2-U1-LITE-RW0"], 2)
+                bad = LR.plan_estimate(40, ["V2-U1-LITE-Q"], 2)
+        self.assertEqual(ok["unmeasured_arms"], [])
+        self.assertAlmostEqual(ok["est_usd"], 0.0005 * 240, places=5)
+        self.assertEqual(bad["unmeasured_arms"], ["V2-U1-LITE-Q"])
+        self.assertTrue(LR.validate_caps(bad, 0.25, 2400))  # 비용 UNMEASURED → 실행 불가
+
     def test_validate_caps(self):
         from af_ultimate import live_run as LR
 

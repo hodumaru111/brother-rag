@@ -32,7 +32,20 @@ ULT = {
     # U1(통합 후보): AF 조립 뒤에 #121 줄 단위 추출(context_select)을 적용 — 신규 임베딩 0, 실제 생성 정확도는 미측정(오프라인 3문항 회귀 → 보류 후보)
     "AF-U1-LITE-SEL": ({"F10", "F12", "F13"}, "lite"),
     "AF-U1-BAL-SEL": ({"F08", "F09", "F10", "F11", "F12", "F13"}, "balanced"),
+    # V2 후보(무료 오프라인만 검증, 생성 정확도 미측정): AF-U1-LITE-SEL + F14(밀려난 검색 상위 근거 복원) + FST(구조·순서 질문에만 구성 단위)
+    "V2-U1-LITE": ({"F10", "F12", "F13", "F14", "FST"}, "lite"),
+    "V2-U1-LITE-Q": (
+        {"F10", "F12", "F13", "F14", "F14Q", "FST"},
+        "lite",
+    ),  # + 질문 관련성 가드(문서 보장 슬롯 보호)
+    # F14 제외 후보(B trace: QSG 개선 문항 다수의 정답 근거가 문서 보장 슬롯 8번째 자리로 도착 → F14 가 제거할 위험): 구조 단위(FST)만 추가
+    "V2-U1-LITE-FST": ({"F10", "F12", "F13", "FST"}, "lite"),
+    "V2-U1-LITE-RW0": (
+        {"F10", "F12", "F13", "FST"},
+        "lite",
+    ),  # V2-U1-LITE-FST 와 조립 동일, 질문 재작성 추론 effort=none (REWRITE ablation)
 }
+V2_RW0 = {"V2-U1-LITE-RW0"}
 # R 계열(최신 main #122 로컬 cross-encoder 통합, AF-07d 쪽 단위 색인 + AF 조립 + local_rerank). -RR: 재정렬 켬, -K5: 같은 구성에서 재정렬만 끈 대조
 R_SPEC = {
     "R1-BAL-RR": ("AF-ULT-BAL", True),
@@ -75,6 +88,10 @@ def r_overrides(cfg, rerank, k=5):
 U1_SELECT = {
     "AF-U1-LITE-SEL": dict(max_chars=700, by_rank=(1500, 1200, 1000, 900), protect_steps=True),
     "AF-U1-BAL-SEL": dict(max_chars=700, by_rank=(1500, 1200, 1000, 900), protect_steps=True),
+    **{
+        n: dict(max_chars=700, by_rank=(1500, 1200, 1000, 900), protect_steps=True)
+        for n in ("V2-U1-LITE", "V2-U1-LITE-FST", "V2-U1-LITE-Q", "V2-U1-LITE-RW0")
+    },
 }
 
 
@@ -157,6 +174,9 @@ def main():
             arms_arg.append(x)
     c0_arm = next((a for a in arms_arg if a in C0_ARMS), None)
     r_arm = next((a for a in arms_arg if a in R_SPEC or a in R_ADAPT), None)
+    v2_rw0 = next((a for a in arms_arg if a in V2_RW0), None)
+    if v2_rw0 and len(arms_arg) > 1:
+        raise SystemExit("V2-U1-LITE-RW0 는 설정이 달라 팔 하나씩 실행한다")
     if (c0_arm or r_arm) and len(arms_arg) > 1:
         raise SystemExit(
             "C0 계열 팔은 팔 하나씩 실행한다(설정·소스가 다름; live_run 이 자동으로 나눠 호출)"
@@ -175,6 +195,11 @@ def main():
             cfg["pricing"] = orig_lc(AF.BASE)["pricing"]  # 같은 단가표(비교 조건)
             if c0_arm in R_TOPK:
                 cfg["top_k_final"] = R_TOPK[c0_arm]
+        if v2_rw0 and Path(path) == Path(AF.BASE):
+            cfg["name"] = f"live_{v2_rw0}"
+            cfg["generation"]["reasoning_effort_by_purpose"] = {
+                "rewrite": "none"
+            }  # 나머지 설정 동일, 재작성만 none
         if r_arm and Path(path) == Path(AF.BASE):
             cfg["name"] = f"live_{r_arm}"
             cfg = (
