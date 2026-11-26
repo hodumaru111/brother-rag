@@ -32,9 +32,16 @@ def register_competition_commands(sub):
     candidates.add_argument("--gold-review")
     candidates.add_argument("--authority")
     prepare = sub.add_parser("competition-prepare", help="승인된 자체 문제만 동결; Smoke는 별도")
-    for key in ("bank", "gold-review", "authority", "out", "questions"):
-        prepare.add_argument("--" + key, required=True, type=int if key == "questions" else str)
+    for key in ("bank", "gold-review", "authority", "out"):
+        prepare.add_argument("--" + key, required=True, type=str)
+    prepare.add_argument("--questions", type=int, default=0)
     prepare.add_argument("--smoke", action="store_true")
+    prepare.add_argument("--qids", help="승인된 은행에서 고른 문항 ID(쉼표 구분) 부분 시험지")
+    prepare.add_argument(
+        "--full-bank",
+        action="store_true",
+        help="승인된 시험지 전체를 그대로 동결(문항 수 제한 없음)",
+    )
     prepare.add_argument("--profiles-config")
     prepare.add_argument("--profile", default="balanced")
     prepare.add_argument("--difficulty", choices=["상", "중", "하", "혼합"], default="혼합")
@@ -110,6 +117,8 @@ def run_competition_command(args):
                 profile=args.profile,
                 difficulty=args.difficulty,
                 smoke=args.smoke,
+                full_bank=args.full_bank,
+                qids=args.qids.split(",") if args.qids else None,
             )
             print(json.dumps({"status": "FROZEN_APPROVED_SELF_EXAM", "items": len(exam["items"])}))
         elif args.cmd == "competition-plan":

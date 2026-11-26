@@ -1,5 +1,24 @@
 # Competition MVP 빠른 시작 (A/B/C 팀원용)
 
+## 가장 빠른 방법 (웹)
+```powershell
+git clone https://github.com/hodumaru111/brother-rag.git C:\dev\brag-a-evaluation-lab
+cd C:\dev\brag-a-evaluation-lab
+git checkout feat/A-continuous-evaluation-lab-#112
+.\scripts\competition_mvp\Start-EvalLab.ps1
+```
+브라우저가 열리면 홈 → "새 모의고사 시작" → ① RAG 선택(GitHub PR/브랜치/main 카드) → ② 시험 선택 → ③ 환경 자동 점검 → ④ 시험 시작 → ⑤ 성적표. 끝나면 "내 성적표·오답노트 → 내보내기"로 결과 파일을 만들어 팀원과 공유하고 "성능 비교"에서 불러옵니다.
+- 필요: `gh auth login`(GitHub 조회), 평가할 RAG 의 Python 환경과 청크·색인(팀 공유 경로의 파일, Git 에 없음), 리랭커 구성이면 모델 캐시와 torch. 자동 탐색이 못 찾은 것만 화면이 묻습니다. API 키는 저장하지 않습니다.
+- 시험지: **기존 시험지 그대로 응시**(Smoke4, Day-4 Reasoning30, MIX-100 v2, V6 DEV112/Reason30, 승인 문항 종합), **원하는 영역으로 구성**(강의별 프로필 또는 유형·난이도·모델 필터 + Seed). 블라인드 3종(V6 Reason30B/MAX15/MAX15B)은 Git 에 없으며 원본 xlsx 로 로컬에서 가져옵니다(아래).
+- 문제 은행 가져오기(로컬, 원본 수정 없음, 해시 검증):
+  ```powershell
+  .\.venv\Scripts\python.exe -B -X utf8 scripts\competition_mvp\import_banks.py   # Downloads 의 MIX-100 v2 md 2개 + v6_test_questions_1126.xlsx
+  ```
+  블라인드 3종은 `.cache\evaluation-lablind-banks\`(Git 제외)에만 생성됩니다. 해시가 다르면 등록하지 않고 멈춥니다.
+- 아래부터는 웹을 쓰지 않고 터미널로 직접 하는 방법(고급)입니다.
+
+---
+
 내 PC에서 **내 RAG 구성**을 평가 대상으로 등록하고 승인된 Smoke4부터 실제 자체 평가를 돌리는 방법이다.
 상태: MVP. 아래 "검증 상태" 표를 먼저 읽는다. 공식 점수가 아니라 **자체 진단용**이다. 공식 비공개 문항·응답은 이 저장소에 없다.
 
@@ -12,7 +31,7 @@
 | 수치 사양 재채점 `rescore_numeric.py` | 작동 (수치 사양 4건 형식, 복합 추론에는 쓰지 말 것) |
 | 자동 채점 `answer_proxy` | **문자열 일치 근사**. 표기가 다르면 0점이 나올 수 있음(`REVIEW_REQUIRED`). 정답률로 읽지 말 것 |
 | 내 RAG 등록 | `make_target.py` 로 LOCAL 만 지원(저장소+config+Corpus+Index 필요). VM 대상은 **BLOCKED**(내부 호출량 보장 불가) |
-| 문제 은행 | Smoke4 4문항 승인됨. Reasoning 30문항은 **검수 대기 후보**(승인 전 평가 불가) |
+| 문제 은행 | Smoke4 4 + Day-4 Reasoning30 + MIX-100 v2 100 + V6 DEV112/Reason30 + 블라인드 60(로컬 전용). 승인은 A(전예진)가 전달한 승인 기록이며 B/C 승인 이벤트는 만들지 않음(독립 증빙 수준은 `banks/BANK_CATALOG.json`) |
 | 미검증 | 다른 PC 에서의 클린 설치 전체 재현, #125 R3-ADAPT-RR 등 실험 구성, Quick30/Reasoning 실제 실행, 문항 수 6~29개 동결(CLI 는 smoke 3~5 또는 정규 30/50/100 만) |
 
 ## 1. 저장소·브랜치

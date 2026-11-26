@@ -1,0 +1,8 @@
+{
+ "total_registered": 332,
+ "id_collisions_across_banks": {},
+ "identical_questions_across_banks": [],
+ "near_identical_pairs_jaccard_ge_0_8": [],
+ "note": "독립 시험지 원본은 중복이 있어도 삭제하지 않음. 중복 제거는 전체 승인 문항 혼합 출제에서만 적용. 블라인드와 개발용 간 중복은 blind_vs_dev 로 별도 표시",
+ "blind_vs_dev": []
+}

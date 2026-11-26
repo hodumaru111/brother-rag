@@ -1,0 +1,9 @@
+{
+ "scope": "SELF_EVALUATION",
+ "authorized_reviewers": {
+  "전예진": "A"
+ },
+ "required_roles": [
+  "A"
+ ]
+}

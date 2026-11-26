@@ -68,9 +68,20 @@ def test_exam_options_reflect_cli_limits():
     assert ("정규", 30) in L.exam_options(30) and ("정규", 50) not in L.exam_options(30)
 
 
-def test_unapproved_bank_has_no_gold_approval():
-    bank, review, auth = L.bank_paths("Reasoning 30 (검수 대기 후보)")
-    assert review is None and L.gold_status(bank, review, auth)["approved"] is False
+def test_blind_banks_live_outside_git_and_gold_needs_review_file():
+    entries = L.bank_entries()
+    assert any(e["blind"] for e in entries.values())
+    for e in entries.values():
+        if e["blind"]:
+            assert str(L.BLIND_DIR) in e["bank"]
+            if not e["available"]:
+                assert L.bank_paths([k for k, v in entries.items() if v is e][0]) == (
+                    None,
+                    None,
+                    None,
+                )
+    smoke = entries[L.SMOKE4_LABEL]
+    assert L.gold_status(smoke["bank"], None, None)["approved"] is False
 
 
 def test_all_lesson_profiles_are_exposed_from_existing_registry():

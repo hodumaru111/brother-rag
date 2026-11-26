@@ -1,0 +1,14 @@
+{
+ "scope": "SELF_EVALUATION",
+ "bank_fingerprint": "d75a9fc01999e9f466e00ebdde86b9d031cffc1451560b299902a4f9703d25c2",
+ "materials_authorized": true,
+ "hidden_materials_excluded": true,
+ "reviews": [
+  {
+   "reviewer": "전예진",
+   "role": "A",
+   "approved_at": "2026-11-26T16:02:08+09:00",
+   "decision": "APPROVED"
+  }
+ ]
+}

@@ -387,11 +387,47 @@ elif page == "새 모의고사":
     # ---------------- STEP 2 ----------------
     elif ss["step"] == 2:
         st.subheader("시험 선택")
-        mode = st.radio("시험지", ["기존 시험지 사용", "새 시험지 만들기"], horizontal=True)
+        mode = st.radio(
+            "어떻게 응시할까요?",
+            ["이미 준비한 시험지", "기존 시험지 그대로 응시", "원하는 영역으로 구성"],
+            horizontal=True,
+        )
         exams = [p for p in files("exams", "*.json") if not p.name.endswith(".bank.json")]
-        if mode == "기존 시험지 사용":
+        entries = L.bank_entries()
+
+        def freeze(args, bank, review, auth):
+            out = L.WORK / "exams" / f"exam-{datetime.now():%m%d-%H%M%S}.json"
+            code, o, e = L.cli(
+                "competition-prepare",
+                "--bank",
+                bank,
+                "--gold-review",
+                review,
+                "--authority",
+                auth,
+                "--out",
+                out,
+                *args,
+            )
+            if code == 0:
+                (L.WORK / "exams" / f"{out.stem}.bank.json").write_text(
+                    json.dumps([bank, review, auth]), encoding="utf-8"
+                )
+                ss["exam"] = str(out)
+                ss["step"] = 3
+                st.rerun()
+            st.error(
+                (o or e)
+                + (
+                    " → 승인된 문항이 이 프로필의 유형·난이도 배분을 채우지 못합니다."
+                    if "shortfall" in (o or e)
+                    else ""
+                )
+            )
+
+        if mode == "이미 준비한 시험지":
             if not exams:
-                st.info("준비된 시험지가 없습니다. '새 시험지 만들기'를 선택하세요.")
+                st.info("준비된 시험지가 없습니다. 다른 방식을 선택하세요.")
             else:
                 ex = st.selectbox("시험지", exams, format_func=lambda p: p.name)
                 e = json.loads(ex.read_text(encoding="utf-8"))
@@ -402,85 +438,117 @@ elif page == "새 모의고사":
                     ss["exam"] = str(ex)
                     ss["step"] = 3
                     st.rerun()
+        elif mode == "기존 시험지 그대로 응시":
+            show_blind = st.checkbox(
+                "블라인드 시험지도 보기 (개발·설정 최적화에 쓰지 않은 경우에만 의미가 있습니다)"
+            )
+            names = [k for k, v in entries.items() if show_blind or not v["blind"]]
+            name = st.selectbox("시험지", names)
+            en = entries[name]
+            bank, review, auth = L.bank_paths(name)
+            if not en["available"]:
+                st.error(
+                    "이 시험지는 Git 에 없습니다(블라인드). 원본 파일로 `import_banks.py` 를 로컬에서 실행해 가져와야 합니다."
+                )
+            else:
+                g = L.gold_status(bank, review, auth)
+                if en["blind"]:
+                    st.warning(
+                        "블라인드 시험지입니다. 질문·정답·풀이메모는 시험 전에 표시하지 않습니다. 화면에서 숨기는 것만으로 블라인드가 보장되지는 않으며, 이미 공개되었거나 설정 최적화에 쓰였다면 블라인드 성능으로 해석하지 마세요."
+                    )
+                n_ok = g["approved_count"]
+                st.write(
+                    f"등록 {en['registered']}문항 · 엔진 은행 {en.get('in_engine', en['registered'])}문항 · Gold 승인 등록 {n_ok}문항 → 실제 응시 가능 **{n_ok}문항**"
+                )
+                if en.get("excluded"):
+                    st.caption(
+                        f"엔진 스키마 제약으로 제외된 문항(삭제 아님, 원본은 registry 에 보존): {en['excluded']}"
+                    )
+                if en.get("independent_evidence"):
+                    st.caption("독립 검수 증빙: " + en["independent_evidence"])
+                st.caption(
+                    "시험지 전체를 있는 그대로 동결합니다(프로필 비율을 강제하지 않음). 난이도 `미지정` 은 원본에 난이도 컬럼이 없기 때문입니다."
+                )
+                if g["approved"] and st.button("시험지 준비", type="primary"):
+                    freeze(["--full-bank"], bank, review, auth)
         else:
-            name = st.selectbox("문제 은행", list(L.BANKS))
+            name = st.selectbox(
+                "문제 은행",
+                [k for k, v in entries.items() if not v["blind"]],
+                index=5 if len(entries) > 5 else 0,
+            )
             bank, review, auth = L.bank_paths(name)
             g = L.gold_status(bank, review, auth)
-            if g["approved"]:
-                st.success(f"Gold 승인됨 — 실제 출제 가능 {g['approved_count']}문항")
-            else:
-                st.error(f"Gold 미승인 — 평가에 사용할 수 없습니다 ({g['reason']})")
-            profs, _reg = L.load_profiles()
-            pid = st.radio(
-                "강의별 평가 프로필 (누구나 모든 프로필 선택 가능)",
-                list(profs),
+            items = g.get("items") or []
+            sub = st.radio(
+                "구성 방식",
+                ["강의별 프로필(엔진 배분)", "자유 구성(유형·난이도·모델 필터)"],
                 horizontal=True,
-                format_func=lambda k: f"{k} · {profs[k]['display_name']}",
             )
-            les = profs[pid]["lesson_ids"]
-            st.caption(
-                f"범위: {(str(min(les)) + '~' + str(max(les)) + '강') if les else ('전체 종합' if pid == 'balanced' else '사용자 지정')} · 강의-유형 대응은 가설(UNVERIFIED_USER_HYPOTHESIS)이며 공식 출제 비율이 아닙니다."
-            )
-            opts = L.exam_options(g["approved_count"])
-            if g["approved"] and not opts:
-                st.warning("승인 문항이 3개 미만이라 시험지를 만들 수 없습니다.")
-            if g["approved"] and opts:
-                choice = st.selectbox(
-                    "시험 크기",
-                    opts,
-                    format_func=lambda o: (
-                        f"간단 점검 {o}문항(프로필 미적용)"
-                        if isinstance(o, int)
-                        else f"정규 {o[1]}문항(프로필 적용)"
-                    ),
+            if sub.startswith("강의별"):
+                profs, _reg = L.load_profiles()
+                pid = st.radio(
+                    "강의별 평가 프로필 (누구나 모든 프로필 선택 가능)",
+                    list(profs),
+                    horizontal=True,
+                    format_func=lambda k: f"{k} · {profs[k]['display_name']}",
+                )
+                les = profs[pid]["lesson_ids"]
+                st.caption(
+                    f"범위: {(str(min(les)) + '~' + str(max(les)) + '강') if les else ('전체 종합' if pid == 'balanced' else '사용자 지정')} · 강의-유형 대응은 팀 가설(UNVERIFIED_USER_HYPOTHESIS)이며 공식 출제 비율이 아닙니다."
                 )
                 diff = st.selectbox("난이도", ["혼합", "하", "중", "상"])
-                if st.button("시험지 준비", type="primary"):
-                    out = L.WORK / "exams" / f"exam-{datetime.now():%m%d-%H%M%S}.json"
-                    args = [
-                        "competition-prepare",
-                        "--bank",
-                        bank,
-                        "--gold-review",
-                        review,
-                        "--authority",
-                        auth,
-                        "--out",
-                        out,
-                    ]
-                    args += (
-                        ["--questions", choice, "--smoke"]
-                        if isinstance(choice, int)
-                        else [
-                            "--questions",
-                            choice[1],
-                            "--difficulty",
-                            diff,
-                            "--profiles-config",
-                            L.PROFILES_YAML,
-                            "--profile",
-                            pid,
-                        ]
-                    )
-                    code, o, e = L.cli(*args)
-                    if code == 0:
-                        (L.WORK / "exams" / f"{out.stem}.bank.json").write_text(
-                            json.dumps([bank, review, auth]), encoding="utf-8"
-                        )
-                        ss["exam"] = str(out)
-                        ss["step"] = 3
-                        st.rerun()
+                cap = L.profile_capacity(bank, difficulty=diff)
+                st.write("**이 은행에서 실제로 출제 가능한 정규 시험 (30/50/100문항)**")
+                st.dataframe(
+                    pd.DataFrame(
+                        [{"프로필": k, **{f"{n}문항": v[n] for n in v}} for k, v in cap.items()]
+                    ),
+                    hide_index=True,
+                    width="stretch",
+                )
+                ok_sizes = [n for n, v in cap[pid].items() if v == "가능"]
+                if not ok_sizes:
                     st.error(
-                        (o or e)
-                        + (
-                            " → 승인된 문항이 이 프로필의 유형·난이도 배분을 채우지 못합니다."
-                            if "shortfall" in (o or e)
-                            else ""
-                        )
+                        "선택한 프로필은 이 조건에서 정규 시험을 만들 수 없습니다(승인된 문항의 유형·난이도가 배분에 부족). 난이도 `미지정` 문항은 프로필 배분에서 제외됩니다. '자유 구성' 또는 '기존 시험지 그대로 응시'를 이용하세요."
                     )
+                else:
+                    size = st.selectbox("시험 크기", ok_sizes)
+                    if st.button("시험지 준비", type="primary"):
+                        freeze(
+                            [
+                                "--questions",
+                                size,
+                                "--difficulty",
+                                diff,
+                                "--profiles-config",
+                                L.PROFILES_YAML,
+                                "--profile",
+                                pid,
+                            ],
+                            bank,
+                            review,
+                            auth,
+                        )
+            else:
+                cats = sorted({r["lab_category"] for r in items})
+                pick_c = st.multiselect("유형", cats)
+                pick_d = st.multiselect("난이도", sorted({r["difficulty"] for r in items}))
+                pick_m = st.multiselect(
+                    "대상 모델(하나라도 해당)",
+                    sorted({m for r in items for m in (r["item"].get("target_models") or [])}),
+                )
+                avail = L.subset_qids(items, pick_c, pick_d, pick_m)
+                st.write(f"조건에 맞는 승인 문항 **{len(avail)}개**")
+                if avail:
+                    cnt = st.number_input("출제 문항 수", 1, len(avail), min(len(avail), 30))
+                    seed = st.number_input("출제 Seed (같은 값이면 같은 문항)", 0, 999999, 0)
+                    if st.button("시험지 준비", type="primary"):
+                        ids = L.subset_qids(items, pick_c, pick_d, pick_m, int(cnt), seed)
+                        freeze(["--qids", ",".join(ids)], bank, review, auth)
             with st.expander("지원하지 않는 항목"):
                 st.write(
-                    "출제 Seed, custom 비율 직접 입력(동결 시), 이전 오답 재시험, 미승인 문항 실행, 6~29문항 정규 시험은 지원하지 않습니다."
+                    "프로필 custom 비율 직접 입력(정규 동결), 이전 오답 재시험, 미승인 문항 실행은 지원하지 않습니다. 자유 구성은 프로필 배분이 아닌 필터 기반 부분집합입니다."
                 )
         if st.button("← 이전"):
             ss["step"] = 1
@@ -789,6 +857,15 @@ elif page == "내 성적표·오답노트":
                 "강의(1~15강)별 성적은 문항 강의 태그가 없어 제공하지 않습니다. 표본이 작거나 유형이 편중되면 해석에 주의하세요."
             )
     with t2:
+        notes = {}
+        try:
+            ex_p = json.loads(meta_p.read_text(encoding="utf-8"))["exam"]
+            bank_p = json.loads(
+                Path(ex_p).with_name(Path(ex_p).stem + ".bank.json").read_text(encoding="utf-8")
+            )[0]
+            notes = L.registry_notes(bank_p)
+        except Exception:  # noqa: BLE001
+            notes = {}
         bad = [
             r
             for r in rows
@@ -804,6 +881,13 @@ elif page == "내 성적표·오답노트":
                 st.write("모델 답변:", r["answer"])
                 st.write("정답(Gold):", r["gold_answer"])
                 st.write("인용 근거:", r["evidence"], "· 진단:", r["diagnosis"])
+                if notes.get(r["qid"]):
+                    st.caption(
+                        "함정: "
+                        + str(notes[r["qid"]][0])
+                        + " / 풀이메모(검수용, RAG 에는 전달되지 않음): "
+                        + str(notes[r["qid"]][1])[:600]
+                    )
         st.caption(
             "검색/생성 원인을 확인할 trace 가 없는 항목은 원인을 확정하지 않습니다(NOT_OBSERVED)."
         )
@@ -885,27 +969,71 @@ elif page == "성능 비교":
 # ============================ 문제 은행 ============================
 elif page == "문제 은행":
     st.title("문제 은행")
-    name = st.selectbox("은행", list(L.BANKS))
-    bank, review, auth = L.bank_paths(name)
-    g = L.gold_status(bank, review, auth)
-    if g["approved"]:
-        st.success(f"Gold 승인됨 · {g['approved_count']}문항 평가 가능")
-    else:
-        st.error(f"Gold 미승인 · 평가 불가 ({g['reason']})")
-    items = g.get("items") or L.bank_summary(bank)
+    st.caption(
+        "등록 문항 = 가져온 전체, Gold 승인 등록 = 평가 계약상 승인 기록이 연결된 문항, 실제 출제 가능 = 엔진 스키마를 통과해 동결할 수 있는 문항입니다."
+    )
+    entries = L.bank_entries()
+    cat = {b["id"]: b for b in L.load_catalog()["banks"]}
     rows = []
-    for it in items:
-        i = it.get("item", it)
+    for nm, e in entries.items():
+        b, r, a_ = L.bank_paths(nm)
+        g = L.gold_status(b, r, a_) if b else {"approved_count": 0}
         rows.append(
             {
-                "qid": i.get("qid"),
-                "유형": it.get("primary_type") or it.get("lab_category") or i.get("category"),
-                "난이도": it.get("difficulty"),
-                "상태": it.get("review_status") or ("승인" if g["approved"] else "-"),
-                "질문": (i.get("question") or it.get("question", ""))[:80],
+                "시험지": nm,
+                "구분": e["group"],
+                "등록": e["registered"],
+                "Gold 승인 등록": g["approved_count"],
+                "실제 출제 가능": g["approved_count"] if b else 0,
+                "상태": "사용 가능" if e["available"] else "로컬 import 필요",
             }
         )
     st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+    name = st.selectbox("자세히 볼 시험지", list(entries))
+    en = entries[name]
+    bank, review, auth = L.bank_paths(name)
+    if not en["available"]:
+        st.error(
+            "이 블라인드 시험지는 Git 에 없습니다. 원본 xlsx 로 `scripts/competition_mvp/import_banks.py` 를 실행해 로컬에 가져오세요."
+        )
+        st.stop()
+    g = L.gold_status(bank, review, auth)
+    (st.success if g["approved"] else st.error)(
+        f"Gold 승인 등록 {g['approved_count']}문항"
+        if g["approved"]
+        else f"Gold 미승인 ({g['reason']})"
+    )
+    meta = cat.get(en["id"]) or {}
+    if meta:
+        st.write(
+            "유형(프로필용 매핑):", meta.get("lab_categories"), "· 난이도:", meta.get("difficulty")
+        )
+        st.caption(
+            "독립 검수 증빙: "
+            + str(meta.get("independent_evidence"))
+            + " · 승인 기록은 사용자(A)가 전달한 승인이며 B/C 승인 이벤트를 만들지 않았습니다."
+        )
+    if en["blind"]:
+        st.warning(
+            "🔒 블라인드: 질문·정답·풀이메모를 시험 전에 표시하지 않습니다(유형/난이도 집계만). 이미 공개되었거나 설정 최적화에 쓰였다면 블라인드로 해석하지 마세요."
+        )
+    else:
+        items = g.get("items") or L.bank_summary(bank)
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "qid": (it.get("item", it)).get("qid"),
+                        "유형": it.get("lab_category"),
+                        "난이도": it.get("difficulty"),
+                        "질문": ((it.get("item", it)).get("question") or "")[:80],
+                    }
+                    for it in items
+                ]
+            ),
+            width="stretch",
+            hide_index=True,
+        )
 
 # ============================ 환경 및 고급 설정 ============================
 else:

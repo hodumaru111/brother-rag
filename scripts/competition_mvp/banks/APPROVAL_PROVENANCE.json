@@ -1,0 +1,82 @@
+{
+ "note": "A 의 승인 전달과 독립 검수 증빙을 구분해 기록. B/C 승인 댓글·시각을 생성하지 않음.",
+ "entries": [
+  {
+   "bank": "MIX100_V2",
+   "approval_event": {
+    "reviewer": "전예진",
+    "role": "A",
+    "approved_at": "2026-11-26T16:02:08+09:00",
+    "basis": "A 가 사용자 메시지로 전체 문항 승인 완료를 전달(이 시각은 등록 시각)"
+   },
+   "independent_evidence": "B 의 PR#128 코멘트(2026-11-26T06:33:03Z)가 MIX-100 v2 답안지 원문 검수 완료·오류 0건을 보고(문항 ID별 승인 기록 아님)",
+   "fabricated_approvals": 0
+  },
+  {
+   "bank": "DAY4_REASONING30",
+   "approval_event": {
+    "reviewer": "전예진",
+    "role": "A",
+    "approved_at": "2026-11-26T16:02:08+09:00",
+    "basis": "A 가 사용자 메시지로 전체 문항 승인 완료를 전달(이 시각은 등록 시각)"
+   },
+   "independent_evidence": "B 코멘트(2026-11-26T06:33:03Z) 주제별 원문 일치 보고 + R-001 수정 제안(반영). T-033/T-040/T-041 은 C 의 PR#52 정식 APPROVED(2026-11-22T15:36:15Z)와 B 코멘트(2026-11-23T00:37:18Z)가 있으나 문항 단위 Gold 계약 연결은 아님. 나머지 문항은 독립 증빙 없음",
+   "fabricated_approvals": 0
+  },
+  {
+   "bank": "V6_DEV112",
+   "approval_event": {
+    "reviewer": "전예진",
+    "role": "A",
+    "approved_at": "2026-11-26T16:02:08+09:00",
+    "basis": "A 가 사용자 메시지로 전체 문항 승인 완료를 전달(이 시각은 등록 시각)"
+   },
+   "independent_evidence": "독립 검수 증빙을 이 작업에서 확인하지 못함(A 승인 전달만)",
+   "fabricated_approvals": 0
+  },
+  {
+   "bank": "V6_REASON30",
+   "approval_event": {
+    "reviewer": "전예진",
+    "role": "A",
+    "approved_at": "2026-11-26T16:02:08+09:00",
+    "basis": "A 가 사용자 메시지로 전체 문항 승인 완료를 전달(이 시각은 등록 시각)"
+   },
+   "independent_evidence": "독립 검수 증빙을 이 작업에서 확인하지 못함(A 승인 전달만)",
+   "fabricated_approvals": 0
+  },
+  {
+   "bank": "V6_REASON30B",
+   "approval_event": {
+    "reviewer": "전예진",
+    "role": "A",
+    "approved_at": "2026-11-26T16:02:08+09:00",
+    "basis": "A 가 사용자 메시지로 전체 문항 승인 완료를 전달(이 시각은 등록 시각)"
+   },
+   "independent_evidence": "독립 검수 증빙을 이 작업에서 확인하지 못함(A 승인 전달만)",
+   "fabricated_approvals": 0
+  },
+  {
+   "bank": "V6_MAX15",
+   "approval_event": {
+    "reviewer": "전예진",
+    "role": "A",
+    "approved_at": "2026-11-26T16:02:08+09:00",
+    "basis": "A 가 사용자 메시지로 전체 문항 승인 완료를 전달(이 시각은 등록 시각)"
+   },
+   "independent_evidence": "독립 검수 증빙을 이 작업에서 확인하지 못함(A 승인 전달만)",
+   "fabricated_approvals": 0
+  },
+  {
+   "bank": "V6_MAX15B",
+   "approval_event": {
+    "reviewer": "전예진",
+    "role": "A",
+    "approved_at": "2026-11-26T16:02:08+09:00",
+    "basis": "A 가 사용자 메시지로 전체 문항 승인 완료를 전달(이 시각은 등록 시각)"
+   },
+   "independent_evidence": "독립 검수 증빙을 이 작업에서 확인하지 못함(A 승인 전달만)",
+   "fabricated_approvals": 0
+  }
+ ]
+}

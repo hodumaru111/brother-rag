@@ -1,0 +1,344 @@
+{
+ "schema": "bank-catalog-1",
+ "generated_at": "2026-11-26T16:02:08+09:00",
+ "sources": [
+  {
+   "file": "brother_mix_100_v2_reasoning_questions.md",
+   "sha256": "a652801e307ff33bbd9b791b25cd305cd26ea8c5e7d05d3c3f1aa9e940ada08a",
+   "verified_against_expected": true
+  },
+  {
+   "file": "brother_mix_100_v2_reasoning_answer_key.md",
+   "sha256": "80f2aa992bbfb2dec3aea1fd7fbc00b924fec06a485d3005ff364f08ca28696a",
+   "verified_against_expected": true
+  },
+  {
+   "file": "v6_test_questions_1126.xlsx",
+   "sha256": "e317edec8c717f7991fbe72c5ec8bc660464f5843031da49856132d5965f2df4",
+   "verified_against_expected": true
+  }
+ ],
+ "set_description_sheet": [
+  [
+   "세트",
+   "문항 수",
+   "블라인드",
+   "설명",
+   "원본 위치",
+   "원본 파일"
+  ],
+  [
+   "dev112",
+   112,
+   "아니오",
+   "개발용 112문항 (공개 DEV 10 + 확장 70 + 11/24 추가 32)",
+   "cloudkit day4 (저장소 eval/ 여러 파일을 합친 것)",
+   "dev112_1126.jsonl"
+  ],
+  [
+   "reason30",
+   30,
+   "아니오 (11/26 오답 분석에 씀)",
+   "추론형 30문항",
+   "저장소 eval/reason30_1126_questions.jsonl",
+   "reason30_1126.jsonl"
+  ],
+  [
+   "reason30b",
+   30,
+   "예",
+   "추론형 30문항 B",
+   "저장소 eval/reason30b_1126_questions.jsonl",
+   "reason30b_1126.jsonl"
+  ],
+  [
+   "max15",
+   15,
+   "예",
+   "어려운 15문항 (대상 모델만)",
+   "클라우드 키트 day7 (저장소에 없음)",
+   "max15_1126.jsonl"
+  ],
+  [
+   "max15b",
+   15,
+   "예",
+   "어려운 15문항 B (대상 모델만, 11/27 MAXIMUM 대비)",
+   "클라우드 키트 day8 (저장소에 없음)",
+   "max15b_1126.jsonl"
+  ],
+  [
+   "합계",
+   202,
+   null,
+   null,
+   null,
+   null
+  ],
+  [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  [
+   "메모",
+   "V6(PR #43) 실제 API 시험(11/26 10:09~10:23 KST)에 쓴 다섯 세트 그대로입니다. 블라인드 세트는 설정을 고를 때 보지 않고 점수만 세던 세트라, 이 문항에 맞춰 고치면 이후 비교에서 블라인드 의미가 없어집니다.",
+   null,
+   null,
+   null,
+   null
+  ]
+ ],
+ "banks": [
+  {
+   "id": "MIX100_V2",
+   "label": "MIX-100 v2",
+   "set": "mix100_v2",
+   "blind": false,
+   "registered": 100,
+   "in_engine_bank": 100,
+   "excluded_by_engine": 0,
+   "excluded_reasons": {},
+   "lab_categories": {
+    "model_compare": 26,
+    "multi_evidence": 11,
+    "usage_setup": 34,
+    "table_footnote_exception": 13,
+    "troubleshooting": 6,
+    "no_evidence": 10
+   },
+   "difficulty": {
+    "중": 49,
+    "상": 48,
+    "하": 3
+   },
+   "bank": "MIX100_V2.bank.json",
+   "review": "MIX100_V2.review.json",
+   "authority": "GOLD_AUTHORITY_A_ONLY.json",
+   "registry": "MIX100_V2.registry.json",
+   "location": "repo banks/",
+   "bank_sha256": "f26681d149bb1c6f06f51775e3732f9e4bc73884ede92c15658b1d83f87205cb",
+   "approval": "A 승인 전달(사용자 메시지) 기록",
+   "independent_evidence": "B 의 PR#128 코멘트(2026-11-26T06:33:03Z)가 MIX-100 v2 답안지 원문 검수 완료·오류 0건을 보고(문항 ID별 승인 기록 아님)"
+  },
+  {
+   "id": "DAY4_REASONING30",
+   "label": "Day-4 Reasoning30",
+   "set": "day4_reasoning30",
+   "blind": false,
+   "registered": 30,
+   "in_engine_bank": 30,
+   "excluded_by_engine": 0,
+   "excluded_reasons": {},
+   "lab_categories": {
+    "multi_evidence": 13,
+    "model_compare": 6,
+    "table_footnote_exception": 4,
+    "usage_setup": 1,
+    "qsg": 2,
+    "troubleshooting": 1,
+    "no_evidence": 3
+   },
+   "difficulty": {
+    "상": 15,
+    "중": 12,
+    "하": 3
+   },
+   "bank": "DAY4_REASONING30.bank.json",
+   "review": "DAY4_REASONING30.review.json",
+   "authority": "GOLD_AUTHORITY_A_ONLY.json",
+   "registry": "DAY4_REASONING30.registry.json",
+   "location": "repo banks/",
+   "bank_sha256": "ca95185c723f3346319e3e5d94256b7448616ba36ce17fce1013eea325c9990b",
+   "approval": "A 승인 전달(사용자 메시지) 기록",
+   "independent_evidence": "B 코멘트(2026-11-26T06:33:03Z) 주제별 원문 일치 보고 + R-001 수정 제안(반영). T-033/T-040/T-041 은 C 의 PR#52 정식 APPROVED(2026-11-22T15:36:15Z)와 B 코멘트(2026-11-23T00:37:18Z)가 있으나 문항 단위 Gold 계약 연결은 아님. 나머지 문항은 독립 증빙 없음"
+  },
+  {
+   "id": "V6_DEV112",
+   "label": "V6 DEV112",
+   "set": "dev112",
+   "blind": false,
+   "registered": 112,
+   "in_engine_bank": 112,
+   "excluded_by_engine": 0,
+   "excluded_reasons": {},
+   "lab_categories": {
+    "single_spec": 32,
+    "model_compare": 20,
+    "multi_evidence": 23,
+    "no_evidence": 15,
+    "usage_setup": 20,
+    "troubleshooting": 2
+   },
+   "difficulty": {
+    "미지정": 112
+   },
+   "bank": "V6_DEV112.bank.json",
+   "review": "V6_DEV112.review.json",
+   "authority": "GOLD_AUTHORITY_A_ONLY.json",
+   "registry": "V6_DEV112.registry.json",
+   "location": "repo banks/",
+   "bank_sha256": "d8ed674ef0d65dc62a1d0412dfaa1e6beb8225b13c73328b2937d669512cee1a",
+   "approval": "A 승인 전달(사용자 메시지) 기록",
+   "independent_evidence": "독립 검수 증빙을 이 작업에서 확인하지 못함(A 승인 전달만)"
+  },
+  {
+   "id": "V6_REASON30",
+   "label": "V6 Reason30",
+   "set": "reason30",
+   "blind": false,
+   "registered": 30,
+   "in_engine_bank": 30,
+   "excluded_by_engine": 0,
+   "excluded_reasons": {},
+   "lab_categories": {
+    "multi_evidence": 9,
+    "model_compare": 8,
+    "usage_setup": 4,
+    "no_evidence": 5,
+    "single_spec": 1,
+    "troubleshooting": 1,
+    "qsg": 2
+   },
+   "difficulty": {
+    "미지정": 30
+   },
+   "bank": "V6_REASON30.bank.json",
+   "review": "V6_REASON30.review.json",
+   "authority": "GOLD_AUTHORITY_A_ONLY.json",
+   "registry": "V6_REASON30.registry.json",
+   "location": "repo banks/",
+   "bank_sha256": "e43321c9b15e783823532c53b9f8e8bcbf9204322f9e9e65e9229ce4a05f9b52",
+   "approval": "A 승인 전달(사용자 메시지) 기록",
+   "independent_evidence": "독립 검수 증빙을 이 작업에서 확인하지 못함(A 승인 전달만)"
+  },
+  {
+   "id": "V6_REASON30B",
+   "label": "V6 Reason30B",
+   "set": "reason30b",
+   "blind": true,
+   "registered": 30,
+   "in_engine_bank": 28,
+   "excluded_by_engine": 2,
+   "excluded_reasons": {
+    "1 validation error for EvalItem   Value error, 대상 10개 모델이 아닌": 2
+   },
+   "lab_categories": {
+    "model_compare": 5,
+    "single_spec": 1,
+    "usage_setup": 6,
+    "multi_evidence": 9,
+    "troubleshooting": 1,
+    "qsg": 3,
+    "no_evidence": 5
+   },
+   "difficulty": {
+    "미지정": 30
+   },
+   "bank": "V6_REASON30B.bank.json",
+   "review": "V6_REASON30B.review.json",
+   "authority": "GOLD_AUTHORITY_A_ONLY.json",
+   "registry": "V6_REASON30B.registry.json",
+   "location": "blind-local-only (.cache/evaluation-lab/blind-banks, not in Git)",
+   "bank_sha256": "2c43b7027e635fccf9cc1d8141c98f9dddaed76ddee317c1954a8b80730d6f87",
+   "approval": "A 승인 전달(사용자 메시지) 기록",
+   "independent_evidence": "독립 검수 증빙을 이 작업에서 확인하지 못함(A 승인 전달만)"
+  },
+  {
+   "id": "V6_MAX15",
+   "label": "V6 MAX15",
+   "set": "max15",
+   "blind": true,
+   "registered": 15,
+   "in_engine_bank": 15,
+   "excluded_by_engine": 0,
+   "excluded_reasons": {},
+   "lab_categories": {
+    "qsg": 1,
+    "multi_evidence": 6,
+    "single_spec": 1,
+    "usage_setup": 2,
+    "model_compare": 4,
+    "no_evidence": 1
+   },
+   "difficulty": {
+    "미지정": 15
+   },
+   "bank": "V6_MAX15.bank.json",
+   "review": "V6_MAX15.review.json",
+   "authority": "GOLD_AUTHORITY_A_ONLY.json",
+   "registry": "V6_MAX15.registry.json",
+   "location": "blind-local-only (.cache/evaluation-lab/blind-banks, not in Git)",
+   "bank_sha256": "d7de85271564a15ddd98522022120492c4baa00a196f22788131e179c2864341",
+   "approval": "A 승인 전달(사용자 메시지) 기록",
+   "independent_evidence": "독립 검수 증빙을 이 작업에서 확인하지 못함(A 승인 전달만)"
+  },
+  {
+   "id": "V6_MAX15B",
+   "label": "V6 MAX15B",
+   "set": "max15b",
+   "blind": true,
+   "registered": 15,
+   "in_engine_bank": 15,
+   "excluded_by_engine": 0,
+   "excluded_reasons": {},
+   "lab_categories": {
+    "multi_evidence": 5,
+    "model_compare": 4,
+    "usage_setup": 1,
+    "troubleshooting": 1,
+    "qsg": 1,
+    "no_evidence": 3
+   },
+   "difficulty": {
+    "미지정": 15
+   },
+   "bank": "V6_MAX15B.bank.json",
+   "review": "V6_MAX15B.review.json",
+   "authority": "GOLD_AUTHORITY_A_ONLY.json",
+   "registry": "V6_MAX15B.registry.json",
+   "location": "blind-local-only (.cache/evaluation-lab/blind-banks, not in Git)",
+   "bank_sha256": "68394271aacd875fb2c59b1d950c9bb6e11a7cd89108d1374fa90caa5a8a8e21",
+   "approval": "A 승인 전달(사용자 메시지) 기록",
+   "independent_evidence": "독립 검수 증빙을 이 작업에서 확인하지 못함(A 승인 전달만)"
+  },
+  {
+   "id": "ALL_APPROVED_NONBLIND",
+   "label": "승인 문항 종합(개발용 전체)",
+   "set": "union",
+   "blind": false,
+   "registered": 276,
+   "in_engine_bank": 276,
+   "excluded_by_engine": 0,
+   "excluded_reasons": {},
+   "dropped_duplicates": 0,
+   "lab_categories": {
+    "single_spec": 37,
+    "multi_evidence": 56,
+    "model_compare": 60,
+    "table_footnote_exception": 17,
+    "usage_setup": 59,
+    "qsg": 4,
+    "troubleshooting": 10,
+    "no_evidence": 33
+   },
+   "difficulty": {
+    "중": 65,
+    "상": 63,
+    "하": 6,
+    "미지정": 142
+   },
+   "bank": "ALL_APPROVED_NONBLIND.bank.json",
+   "review": "ALL_APPROVED_NONBLIND.review.json",
+   "authority": "GOLD_AUTHORITY_A_ONLY.json",
+   "registry": "ALL_APPROVED_NONBLIND.registry.json",
+   "location": "repo banks/",
+   "bank_sha256": "73e098472e0dda1ea3c8ee081c3ec5751cbca7225851980496aed4e0a68bf41d",
+   "approval": "구성 은행들의 승인(A 전달)을 합친 은행",
+   "independent_evidence": "구성 은행별 증빙 수준 참조"
+  }
+ ]
+}

@@ -271,20 +271,105 @@ def copy_assets_from(src_repo, wt, summary):
 
 
 # ---------- banks / Gold state ----------
-BANKS = {
-    "Smoke4 (승인됨)": (
-        "SMOKE4_APPROVED_BANK.json",
-        "SMOKE4_GOLD_REVIEW.json",
-        "GOLD_AUTHORITY.json",
-    ),
-    "Reasoning 30 (검수 대기 후보)": ("DAY4_REASONING_30_CANDIDATE_BANK.json", None, None),
-}
+BANKS_DIR = MVP / "banks"
+BLIND_DIR = ROOT / ".cache" / "evaluation-lab" / "blind-banks"
+SMOKE4_LABEL = "Smoke4 · 연결 점검 4문항"
+
+
+def load_catalog():
+    p = BANKS_DIR / "BANK_CATALOG.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"banks": []}
+
+
+def bank_entries():
+    """Ordered name -> entry. Dev banks first, blind banks last. Blind banks exist only if imported locally (never in Git)."""
+    out = {
+        SMOKE4_LABEL: {
+            "id": "SMOKE4",
+            "blind": False,
+            "bank": str(BANKS_DIR / "SMOKE4_APPROVED_BANK.json"),
+            "review": str(BANKS_DIR / "SMOKE4_GOLD_REVIEW.json"),
+            "authority": str(BANKS_DIR / "GOLD_AUTHORITY.json"),
+            "registry": None,
+            "available": True,
+            "registered": 4,
+            "group": "개발용",
+        }
+    }
+    order = [
+        "DAY4_REASONING30",
+        "MIX100_V2",
+        "V6_DEV112",
+        "V6_REASON30",
+        "ALL_APPROVED_NONBLIND",
+        "V6_REASON30B",
+        "V6_MAX15",
+        "V6_MAX15B",
+    ]
+    cat = {b["id"]: b for b in load_catalog()["banks"]}
+    for bid in order:
+        b = cat.get(bid)
+        if not b:
+            continue
+        base = BLIND_DIR if b["blind"] else BANKS_DIR
+        ok = (base / b["bank"]).exists()
+        name = ("🔒 블라인드 · " if b["blind"] else "") + b["label"]
+        out[name] = {
+            "id": bid,
+            "blind": b["blind"],
+            "bank": str(base / b["bank"]),
+            "review": str(base / b["review"]),
+            "authority": str(BANKS_DIR / b["authority"]),
+            "registry": str(base / b["registry"]),
+            "available": ok,
+            "registered": b["registered"],
+            "in_engine": b["in_engine_bank"],
+            "excluded": b["excluded_reasons"],
+            "independent_evidence": b.get("independent_evidence"),
+            "group": "블라인드(로컬 전용)" if b["blind"] else "개발용",
+        }
+    return out
 
 
 def bank_paths(name):
-    b, r, a = BANKS[name]
-    base = MVP / "banks"
-    return str(base / b), (str(base / r) if r else None), (str(base / a) if a else None)
+    e = bank_entries()[name]
+    if not e["available"]:
+        return None, None, None
+    return e["bank"], e["review"], e["authority"]
+
+
+def profile_capacity(bank, sizes=(30, 50, 100), difficulty="혼합"):
+    """Which lesson profiles can really be frozen from this bank (uses the engine's own selection; nothing is faked)."""
+    sys.path.insert(0, str(ROOT / "src"))
+    from brag.evaluate.lab import competition_exam as CE
+
+    b = CE.read_json(bank)
+    profs, _ = load_profiles()
+    out = {}
+    for pid in profs:
+        row = {}
+        for n in sizes:
+            try:
+                CE.choose(b, n, profiles=PROFILES_YAML, profile=pid, difficulty=difficulty)
+                row[n] = "가능"
+            except Exception as exc:  # noqa: BLE001
+                m = str(exc)
+                row[n] = "문항 부족" if "shortfall" in m else ("출제 불가: " + m[:50])
+        out[pid] = row
+    return out
+
+
+def registry_notes(bank_path):
+    """qid -> (trap, solve memo) from the bank registry; used only for post-run wrong-answer analysis (never sent to the RAG)."""
+    reg = Path(str(bank_path).replace(".bank.json", ".registry.json"))
+    if not reg.exists():
+        return {}
+    d = json.loads(reg.read_text(encoding="utf-8"))
+    return {
+        i["qid"]: (i.get("trap"), i.get("solve_memo"))
+        for i in d.get("items", [])
+        if i.get("trap") or i.get("solve_memo")
+    }
 
 
 def gold_status(bank, review, authority):
@@ -571,3 +656,20 @@ def compare_breakdown(docs, key):
             g["numeric_match"] += q.get("numeric_rescore") == "MATCH_NUMERIC_STRICT"
             g["input_tokens"] += q["input_tokens"]
     return out
+
+
+def subset_qids(items, cats=None, diffs=None, models=None, n=None, seed=0):
+    """Pick an approved subset by filters; deterministic sampling by seed (selection happens here, the engine freezes the exact ids)."""
+    import random
+
+    rows = items
+    if cats:
+        rows = [r for r in rows if r["lab_category"] in cats]
+    if diffs:
+        rows = [r for r in rows if r["difficulty"] in diffs]
+    if models:
+        rows = [r for r in rows if set(models) & set(r["item"].get("target_models") or [])]
+    ids = sorted(r["item"]["qid"] for r in rows)
+    if n and n < len(ids):
+        ids = sorted(random.Random(int(seed)).sample(ids, n))
+    return ids

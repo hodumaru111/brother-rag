@@ -68,7 +68,10 @@ def validate_bank(bank):
         questions.add(question_hash(item.question))
         if _secret(json.dumps(row)):
             raise ValueError("credential_in_bank")
-        if row["difficulty"] not in {"상", "중", "하"} or row["lab_category"] not in CATEGORIES:
+        if (
+            row["difficulty"] not in {"상", "중", "하", "미지정"}
+            or row["lab_category"] not in CATEGORIES
+        ):
             raise ValueError("invalid_bank_profile")
         if row["source_review"] not in {"SOURCE_VERIFIED", "REVIEW_REQUIRED"}:
             raise ValueError("invalid_source_review")
@@ -140,8 +143,29 @@ def verify_gold_review(bank, review, authority):
     return digest(review)
 
 
-def choose(bank, count, *, profiles=None, profile="balanced", difficulty="혼합", smoke=False):
+def choose(
+    bank,
+    count,
+    *,
+    profiles=None,
+    profile="balanced",
+    difficulty="혼합",
+    smoke=False,
+    full_bank=False,
+    qids=None,
+):
     validate_bank(bank)
+    if qids:  # explicit approved subset (e.g. chosen by filters/seed in the UI); every id must exist in the approved bank
+        want = list(dict.fromkeys(qids))
+        by_id = {r["item"]["qid"]: r for r in bank["items"]}
+        missing = [q for q in want if q not in by_id]
+        if missing:
+            raise ValueError("unknown_qids_in_subset:" + ",".join(missing[:5]))
+        rows = [by_id[q] for q in sorted(want)]
+        return rows, {"mode": "subset", "requested": len(rows)}
+    if full_bank:  # freeze every approved item of this bank as-is (independent paper); no profile/difficulty quota
+        rows = sorted(bank["items"], key=lambda row: row["item"]["qid"])
+        return rows, {"mode": "full_bank", "requested": len(rows)}
     if type(count) is not int or (count not in {3, 4, 5} if smoke else count not in {30, 50, 100}):
         raise ValueError("smoke_3_to_5_separate_from_exam_30_50_100")
     rows = sorted(bank["items"], key=lambda row: row["item"]["qid"])

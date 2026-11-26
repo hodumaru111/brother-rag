@@ -1,0 +1,12 @@
+{
+ "schema": "bank-registry-1",
+ "bank_id": "ALL_APPROVED_NONBLIND",
+ "members": [
+  "SMOKE4",
+  "DAY4_REASONING30",
+  "MIX100_V2",
+  "V6_DEV112",
+  "V6_REASON30"
+ ],
+ "dropped_duplicates": []
+}
