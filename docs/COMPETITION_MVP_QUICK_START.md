@@ -105,6 +105,7 @@ cd $R
 - 코드를 내려받기 전에 변경 파일과 분류(RAG 후보/문서·테스트만)를 보여주고 동의를 받는다. 누락된 청크/색인은 자동 성공 처리하지 않고 경로를 표시하며, 이미 있는 다른 로컬 checkout 에서 복사만 지원한다(다운로드 없음).
 - 승인·공식 평가 비실행·단가 수용 확인란과 API 키 입력은 사용자가 직접 한다. 키는 저장하지 않고 실행 프로세스 환경에만 전달한다.
 - 결과는 `.cache\evaluation-lab\ui\` 아래 로컬 저장. 내보내기(`*.eval-lab-result.json`)를 다른 팀원 파일과 가져와 비교한다: 시험지·Gold·정책·반복·완료 여부가 다르면 비교 차단, 코퍼스/색인이 다르면 '참고용' 체크 시에만 허용.
+- 강의별 평가 프로필(Phase 2 기존 엔진 재사용, `scripts/competition_mvp/configs/exam-profiles.yaml`): balanced / baseline(1~3강) / scale(4~6강) / structure(7~9강) / workflow(10~12강) / integration(13~15강) / custom 을 모의고사 구성에서 역할과 무관하게 선택하고 `profile-preview` 배분을 본다. 정규 30/50/100문항 동결에 프로필이 적용되며(smoke 는 미적용) 승인 문항이 배분을 못 채우면 막힌다. 성적표·비교에서 유형/난이도별 성능을 보여 준다. 프로필의 강의-유형 상관은 `UNVERIFIED_USER_HYPOTHESIS`(공식 출제 비율 아님). custom 값 덮어쓰기는 미리보기만, 문항별 강의(1~15강) 태그 성적은 미제공.
 - **미구현/미지원**: 중앙 서버·실시간 DB 동기화, 출제 Seed, 직접 비율 편집, 이전 오답 재시험(새 은행 Gold 재검수 필요), 6~29문항 정규 동결, VM 대상, **#125 AF Ultimate**(자체 harness `af_ultimate.live` 가 `RagPipeline` 을 monkeypatch 하는 방식이라 현재 Adapter(`build_pipeline(config)`)로는 R3-ADAPT-RR 이 적용되지 않음 - 별도 어댑터 필요).
 - **검증 범위**: Streamlit AppTest 로 전 메뉴 렌더, 서버 기동(health 200), GitHub 조회, 병합 커밋 worktree, config 해석, 자산 점검·복사, 내보내기·비교(V7CR vs XRR20K5MX)를 실제로 확인했다. 브라우저 클릭과 UI 의 유료 실행 버튼 경로는 이 PC 에서 아직 확인하지 않았다(엔진 경로는 CLI 로 검증).
 

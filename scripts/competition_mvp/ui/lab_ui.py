@@ -24,6 +24,18 @@ REPO = "hodumaru111/brother-rag"
 RAG_PREFIXES = ("src/brag/", "configs/", "af_ultimate/")
 NON_RAG_ROOTS = ("docs/", "tests/", "eval/", ".github/")
 EXPORT_SCHEMA = "eval-lab-result-1"
+PROFILES_YAML = MVP / "configs" / "exam-profiles.yaml"
+CATEGORY_ORDER = [
+    "single_spec",
+    "model_compare",
+    "usage_setup",
+    "table_footnote_exception",
+    "troubleshooting",
+    "multi_evidence",
+    "qsg",
+    "no_evidence",
+]
+DIFF_LABEL = {"하": "low", "중": "mid", "상": "high", "혼합": "mixed"}
 
 
 def sh(cmd, cwd=None, env=None, timeout=180):
@@ -386,6 +398,7 @@ def export_result(plan_path, run_dir, out_path, label=""):
     plan = json.loads(Path(plan_path).read_text(encoding="utf-8"))
     b, t = plan["binding"], plan["targets"][0]
     rows = load_results(run_dir)
+    exam, qmeta = exam_info(plan_path)
     prog = run_progress(run_dir, plan["total_runs"])
     nr = numeric_rescore(rows)
     doc = {
@@ -406,12 +419,15 @@ def export_result(plan_path, run_dir, out_path, label=""):
             "chunks_sha256": t["chunks_sha256"],
             "index_version": t["index_version"],
         },
+        "exam_selection": exam.get("selection"),
         "complete": prog["done"] == plan["total_runs"]
         and not (prog["budget"] or {}).get("uncertain"),
         "usage": prog["budget"],
         "questions": [
             {
                 "qid": r["qid"],
+                "type": (qmeta.get(r["qid"]) or {}).get("type"),
+                "difficulty": (qmeta.get(r["qid"]) or {}).get("difficulty"),
                 "status": r["status"],
                 "abstained": r["abstained"],
                 "strict_gold_evidence": r["strict_gold_evidence"],
@@ -475,3 +491,77 @@ def compare_table(docs):
 
 def safe_name(s):
     return re.sub(r"[^A-Za-z0-9_.-]", "_", s)[:60]
+
+
+# ---------- existing lesson profiles (Phase 2 engine reused; nothing re-implemented) ----------
+def load_profiles(path=None):
+    import yaml
+
+    d = yaml.safe_load(Path(path or PROFILES_YAML).read_text(encoding="utf-8"))
+    return {p["profile_id"]: p for p in d["profiles"]}, d
+
+
+def profile_preview(
+    profile, questions=30, difficulty="mixed", cat_w=None, diff_w=None, tags=None, path=None
+):
+    """Calls the existing `profile-preview` command (no evaluation, no API)."""
+    args = [
+        "profile-preview",
+        "--profiles-config",
+        str(path or PROFILES_YAML),
+        "--profile",
+        profile,
+        "--questions",
+        questions,
+        "--difficulty",
+        difficulty,
+    ]
+    if cat_w:
+        args += ["--category-weights", cat_w]
+    if diff_w:
+        args += ["--difficulty-weights", diff_w]
+    if tags:
+        args += ["--focus-tags", tags]
+    code, out, err = cli(*args)
+    return (json.loads(out) if out.startswith("{") else None), (err or out if code else "")
+
+
+def exam_info(plan_path):
+    plan = json.loads(Path(plan_path).read_text(encoding="utf-8"))
+    exam = json.loads(Path(plan["exam_path"]).read_text(encoding="utf-8"))
+    return exam, {
+        i["item"]["qid"]: {"type": i.get("lab_category"), "difficulty": i.get("difficulty")}
+        for i in exam["items"]
+    }
+
+
+def breakdown(rows, qmeta, key, nr=None):
+    """Per-type / per-difficulty results from stored data (strict evidence, numeric rescore, tokens)."""
+    out = {}
+    for r in rows:
+        k = (qmeta.get(r["qid"]) or {}).get(key) or "(없음)"
+        g = out.setdefault(
+            k, {"n": 0, "answered": 0, "evidence_ok": 0, "numeric_match": 0, "input_tokens": 0}
+        )
+        g["n"] += 1
+        g["answered"] += r["status"] == "answered" and not r["abstained"]
+        g["evidence_ok"] += bool(r["strict_gold_evidence"])
+        g["numeric_match"] += (nr or {}).get(r["qid"]) == "MATCH_NUMERIC_STRICT"
+        g["input_tokens"] += r["input_tokens"]
+    return out
+
+
+def compare_breakdown(docs, key):
+    """Per-type/difficulty comparison across exported results (same exam only; caller checks comparability)."""
+    out = {}
+    for d in docs:
+        for q in d["questions"]:
+            k = q.get(key) or "(없음)"
+            g = out.setdefault(k, {}).setdefault(
+                d["label"], {"n": 0, "evidence_ok": 0, "numeric_match": 0, "input_tokens": 0}
+            )
+            g["n"] += 1
+            g["evidence_ok"] += bool(q["strict_gold_evidence"])
+            g["numeric_match"] += q.get("numeric_rescore") == "MATCH_NUMERIC_STRICT"
+            g["input_tokens"] += q["input_tokens"]
+    return out

@@ -315,9 +315,54 @@ elif page == "모의고사 구성":
     name = st.selectbox("은행(승인된 것만 시험지로 동결 가능)", list(L.BANKS))
     bank, review, auth = L.bank_paths(name)
     g = L.gold_status(bank, review, auth)
+    profs, reg = L.load_profiles()
+    st.subheader("평가 프로필 (Phase 2 기존 프로필 엔진 재사용)")
+    pid = st.radio(
+        "프로필 (역할과 무관하게 모두 선택 가능)",
+        list(profs),
+        horizontal=True,
+        format_func=lambda k: f"{k} · {profs[k]['display_name']}",
+    )
+    prof = profs[pid]
+    les = prof["lesson_ids"]
+    scope = (
+        f"{min(les)}~{max(les)}강"
+        if les
+        else ("전체 강의 종합" if pid == "balanced" else "사용자 지정")
+    )
+    st.write(
+        f"범위: **{scope}** · 검증상태 `{prof['verification_status']}` · 강의-유형 상관 `{reg['correlation_status']}`(가설, 공식 출제 비율 아님)"
+    )
+    cw, dw = prof.get("category_weights"), prof.get("difficulty_weights")
+    st.write(
+        "유형 비율(8유형):",
+        dict(zip(L.CATEGORY_ORDER, cw, strict=True)) if cw else "기본 균형",
+        "· 난이도 비율(하/중/상):",
+        dw,
+        "· 초점 태그:",
+        prof.get("focus_tags"),
+    )
+    pq = st.number_input("미리보기 문항 수", 3, 100, 30)
+    cw_in = dw_in = tg_in = None
+    if pid == "custom":
+        st.caption(
+            "custom 미리보기: 아래 값으로 배분을 계산합니다. 시험지 동결은 프로필 ID 만 받으므로 custom 값 덮어쓰기는 동결에 적용되지 않습니다(미지원)."
+        )
+        cw_in = st.text_input("유형 비율 CSV (합 100, 8개)", "") or None
+        dw_in = st.text_input("난이도 비율 CSV (하/중/상, 합 100)", "") or None
+        tg_in = st.text_input("초점 태그 CSV", "") or None
+    prev, perr = L.profile_preview(pid, int(pq), "mixed", cw_in, dw_in, tg_in)
+    with st.expander("배분 미리보기 (profile-preview, 평가·API 없음)", expanded=False):
+        if prev:
+            st.json(prev.get("allocation", prev))
+        else:
+            st.error(perr or "미리보기 실패")
+    st.caption(
+        "시스템 검증(API 계약, 도구 인자, MCP 권한, 메모리 복원, 워크플로 중지 등)은 프로필 파일 기준 NOT_IMPLEMENTED 로 평가 대상이 아닙니다."
+    )
     if not g["approved"]:
         st.error(
-            "이 은행은 Gold 미승인 문항이라 정식 평가로 동결할 수 없습니다. 검수 후 gold-review 를 등록하세요."
+            "이 은행은 Gold 미승인 문항이라 정식 평가로 동결할 수 없습니다(프로필 미리보기는 위에서 가능). 검수 후 gold-review 를 등록하세요."
         )
         st.stop()
     n_ok = g["approved_count"]
@@ -334,8 +379,9 @@ elif page == "모의고사 구성":
         format_func=lambda o: f"smoke {o}문항" if isinstance(o, int) else f"정규 {o[1]}문항",
     )
     diff = st.selectbox("난이도", ["혼합", "하", "중", "상"])
-    prof = st.text_input("출제 프로필 YAML(선택, --profiles-config)", "")
-    prof_id = st.text_input("프로필 ID", "balanced")
+    st.caption(
+        "smoke(3~5문항)는 프로필을 적용하지 않습니다. 정규 30/50/100문항은 선택한 프로필의 유형·난이도 배분을 승인 문항이 채워야 하며, 부족하면 동결이 막힙니다."
+    )
     st.caption(
         "출제 Seed·직접 비율 편집·이전 오답 재시험은 미구현입니다(선택은 qid 정렬 결정론, 오답 재시험은 새 은행 Gold 재검수 필요). 동일 문항 A/B 는 같은 시험지를 여러 대상에 재사용해 비교합니다."
     )
@@ -356,11 +402,23 @@ elif page == "모의고사 구성":
         if isinstance(choice, int):
             args += ["--questions", choice, "--smoke"]
         else:
-            args += ["--questions", choice[1], "--difficulty", diff]
-            if prof:
-                args += ["--profiles-config", prof, "--profile", prof_id]
+            args += [
+                "--questions",
+                choice[1],
+                "--difficulty",
+                diff,
+                "--profiles-config",
+                L.PROFILES_YAML,
+                "--profile",
+                pid,
+            ]
         code, o, e = L.cli(*args)
-        (st.success if code == 0 else st.error)(o or e)
+        msg = o or e
+        if "shortfall" in msg:
+            msg += (
+                " → 승인된 문항이 이 프로필의 유형·난이도 배분을 채우지 못합니다(Gold 문항 부족)."
+            )
+        (st.success if code == 0 else st.error)(msg)
         if code == 0:
             st.session_state["bank_for_exam"] = {out.name: [bank, review, auth]}
             (L.WORK / "exams" / (out.stem + ".bank.json")).write_text(
@@ -650,6 +708,25 @@ elif page in ("성적표", "오답 분석", "결과 내보내기"):
         st.warning(
             "auto_grade/answer_proxy 는 문자열 일치 근사(REVIEW_REQUIRED 포함)입니다. 수치 재채점은 단순 수치 사양 문항에만 유효하고 복합 추론은 사람이 사실·조건·결론별로 검수해야 합니다."
         )
+        meta_p = rd.parent / f"{rd.name}.meta.json"
+        if meta_p.exists():
+            exam, qmeta = L.exam_info(json.loads(meta_p.read_text(encoding="utf-8"))["plan"])
+            sel = exam.get("selection") or {}
+            st.subheader("시험 구성 · 유형/난이도별 성능")
+            st.write(
+                f"시험 모드: `{sel.get('mode')}` · 요청 {sel.get('requested')}문항 · 프로필: `{sel.get('profile', '미적용(smoke 또는 프로필 정보 없음)')}`"
+            )
+            for key, title in (("type", "유형별"), ("difficulty", "난이도별")):
+                bd = L.breakdown(rows, {q: {key: m.get(key)} for q, m in qmeta.items()}, key, nr)
+                st.write(f"**{title}**")
+                st.dataframe(
+                    pd.DataFrame([{"구분": k, **v} for k, v in bd.items()]),
+                    width="stretch",
+                    hide_index=True,
+                )
+            st.caption(
+                "강의(1~15강)별 성적은 문항에 강의 태그가 붙어 있지 않아 제공하지 않습니다(프로필의 유형·난이도 배분 기준으로만 해석). 표본이 작거나 유형이 편중되면 해석에 주의하세요."
+            )
     elif page == "오답 분석":
         bad = [
             r
@@ -706,6 +783,29 @@ elif page == "구성별 성능 비교":
         if ok:
             st.success("동일 시험 조건 확인됨(시험지·Gold·정책·반복·완료 여부)")
             st.dataframe(pd.DataFrame(L.compare_table(docs)), width="stretch", hide_index=True)
+            for key, title in (("type", "유형별"), ("difficulty", "난이도별")):
+                cb = L.compare_breakdown(docs, key)
+                if any(k != "(없음)" for k in cb):
+                    st.write(f"**{title} 비교** (근거 충족 / 수치 일치 / 입력 토큰 합, 문항 수)")
+                    st.dataframe(
+                        pd.DataFrame(
+                            [
+                                {
+                                    "구분": k,
+                                    **{
+                                        lb: f"ev {v['evidence_ok']}/{v['n']} · num {v['numeric_match']} · tok {v['input_tokens']}"
+                                        for lb, v in per.items()
+                                    },
+                                }
+                                for k, per in cb.items()
+                            ]
+                        ),
+                        width="stretch",
+                        hide_index=True,
+                    )
+            st.caption(
+                "프로필 정보는 내보내기의 exam_selection 에 들어 있고, 같은 시험지끼리만 비교됩니다. 이전 버전 내보내기에는 유형/난이도 필드가 없을 수 있습니다."
+            )
             st.dataframe(
                 pd.DataFrame(
                     [

@@ -71,3 +71,46 @@ def test_exam_options_reflect_cli_limits():
 def test_unapproved_bank_has_no_gold_approval():
     bank, review, auth = L.bank_paths("Reasoning 30 (검수 대기 후보)")
     assert review is None and L.gold_status(bank, review, auth)["approved"] is False
+
+
+def test_all_lesson_profiles_are_exposed_from_existing_registry():
+    profs, reg = L.load_profiles()
+    assert list(profs) == [
+        "balanced",
+        "baseline",
+        "scale",
+        "structure",
+        "workflow",
+        "integration",
+        "custom",
+    ]
+    assert profs["baseline"]["lesson_ids"] == [1, 2, 3] and profs["integration"]["lesson_ids"] == [
+        13,
+        14,
+        15,
+    ]
+    assert reg["correlation_status"] == "UNVERIFIED_USER_HYPOTHESIS"
+    prev, err = L.profile_preview("structure", 30)
+    assert prev and not err and prev["profile"]["profile_id"] == "structure"
+
+
+def test_breakdown_groups_by_type_and_difficulty():
+    rows = [
+        {
+            "qid": "a",
+            "status": "answered",
+            "abstained": False,
+            "strict_gold_evidence": True,
+            "input_tokens": 10,
+        },
+        {
+            "qid": "b",
+            "status": "answered",
+            "abstained": True,
+            "strict_gold_evidence": False,
+            "input_tokens": 5,
+        },
+    ]
+    q = {"a": {"type": "single_spec"}, "b": {"type": "no_evidence"}}
+    out = L.breakdown(rows, q, "type", {"a": "MATCH_NUMERIC_STRICT"})
+    assert out["single_spec"]["numeric_match"] == 1 and out["no_evidence"]["answered"] == 0
