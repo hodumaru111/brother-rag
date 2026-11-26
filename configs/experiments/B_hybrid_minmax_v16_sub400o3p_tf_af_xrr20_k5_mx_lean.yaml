@@ -1,0 +1,8 @@
+extends: B_hybrid_minmax_v15_sub400o3p_tf_af_xrr20_k5_mx_lean.yaml
+# 토큰 절감 v16: lean v15 + 프롬프트 v16(규칙 압축 1,354자 -> 728자, 조건·각주·탈락 사유는 생략 금지) + 다음 조각 1 -> 2
+# (v15 MIX-100 v2: 근거 축소로 정답 쪽이 빠진 손실과 짧게 쓰기 규칙의 각주 누락 손실을 되찾는 목적)
+generation:
+  prompt_version: v16
+optimization:
+  local_rerank:
+    next_chunks: 2
