@@ -1,0 +1,5 @@
+extends: B_hybrid_minmax_v13_sub400o3p_tf_af_xrr20_k5_mx_sq3nx3_r8.yaml
+# #129 + B2: 검색·색인·리랭킹·적용 모델 청크·보강(sq3nx3, r8)·후처리는 v13 구성과 동일. 생성 프롬프트만 v14_b2(v13 규칙 + B2 유효 규칙, 규칙 단위 통합).
+# 적용: 이 설정을 선택. 롤백: v13 설정(B_hybrid_minmax_v13_..._r8.yaml)으로 되돌리면 됨(v13.md 는 변경하지 않음).
+generation:
+  prompt_version: v14_b2
