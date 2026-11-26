@@ -10,6 +10,11 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "competition_mvp" / "ui"))
 import discover as D  # noqa: E402
 import lab_ui as L  # noqa: E402
+
+pytest.importorskip(
+    "streamlit"
+)  # optional UI dependency (requirements-ui.txt); skipped where it is not installed
+pytest.importorskip("pandas")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 APP = str(Path(__file__).resolve().parents[1] / "scripts" / "competition_mvp" / "ui" / "app.py")
