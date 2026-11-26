@@ -1,0 +1,258 @@
+"""Discovery helpers for the beginner-friendly UI: PR relevance, PR<->config relationship, environment auto-detection.
+
+Principles: nothing hard-coded to a PR number/SHA; relationships are derived from PR files/title/body and are only
+recommended when there is evidence; unknown stays unknown (the developer picks manually).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+
+import lab_ui as L
+
+# Observed review roles on this repo (editable in "환경 및 고급 설정"). Used only for the A/B/C filter.
+DEFAULT_ROLES = {"wjs0951467-wq": "A", "lsh0555": "B", "hodumaru111": "C"}
+EVAL_LAB_PREFIXES = (
+    "src/brag/evaluate/",
+    "scripts/competition_mvp/",
+    "docs/EVALUATION_LAB",
+    "docs/COMPETITION_MVP",
+)
+SPECIAL = {"af_ultimate/": "AF Ultimate 실험 harness(자체 monkeypatch 방식)"}
+
+
+def paths_of(pr):
+    return [f["path"] for f in pr.get("files", [])]
+
+
+def pr_kind(pr):
+    """RAG_CANDIDATE | EVAL_LAB | DOCS_OR_TESTS_ONLY | UNKNOWN. Evaluation Lab / docs / tests PRs are hidden by default."""
+    paths = paths_of(pr)
+    if not paths:
+        return "UNKNOWN"
+    rag = [p for p in paths if p.startswith(L.RAG_PREFIXES) and not p.startswith(EVAL_LAB_PREFIXES)]
+    if rag:
+        return "RAG_CANDIDATE"
+    if any(p.startswith(EVAL_LAB_PREFIXES) for p in paths):
+        return "EVAL_LAB"
+    if all(p.startswith(L.NON_RAG_ROOTS) or p.endswith(".md") for p in paths):
+        return "DOCS_OR_TESTS_ONLY"
+    return "UNKNOWN"
+
+
+def special_flags(pr):
+    return [why for pre, why in SPECIAL.items() if any(p.startswith(pre) for p in paths_of(pr))]
+
+
+def role_of(pr, roles):
+    return roles.get((pr.get("author") or {}).get("login", ""), "?")
+
+
+def submission_hint(gh):
+    """The 'submitted baseline' cannot be known from Git alone. Suggest PRs that other PR bodies/titles call the submitted configuration."""
+    hits = {}
+    for p in gh["prs"]:
+        text = (p.get("title") or "") + "\n" + (p.get("body") or "")
+        for m in re.finditer(r"제출\s*(?:구성|기준)[^#\n]{0,25}#(\d+)", text):
+            hits.setdefault(int(m.group(1)), []).append(
+                f"PR #{p['number']} 본문: ...{m.group(0)[:60]}"
+            )
+    return hits
+
+
+def _text(pr):
+    return ((pr.get("title") or "") + "\n" + (pr.get("body") or "")).lower()
+
+
+def _mention_len(stem, text):
+    """Longest underscore-token suffix of the config stem (>=2 tokens) that appears as a whole token run in text; 0 if none."""
+    toks = stem.lower().split("_")
+    for k in range(len(toks), 1, -1):
+        suffix = "_".join(toks[-k:])
+        if re.search(r"(?<![a-z0-9_])" + re.escape(suffix) + r"(?![a-z0-9_])", text):
+            return k
+    return 0
+
+
+def candidate_configs(pr, wt_configs):
+    """Configs this PR touched (certain) plus configs whose distinguishing name is mentioned in PR title/body (mentioned)."""
+    touched = [
+        p for p in paths_of(pr) if p.startswith("configs/") and p.endswith((".yaml", ".yml"))
+    ]
+    text = _text(pr)
+    mentioned = [
+        c for c in wt_configs if c not in touched and _mention_len(Path(c).stem, text) >= 3
+    ]
+    return touched, mentioned
+
+
+def recommend_config(pr, touched, mentioned, hint_token=None):
+    """Recommend only with unambiguous evidence; otherwise None (the developer chooses).
+
+    1) another PR names the submitted config next to this PR number (hint_token) and exactly one candidate matches it;
+    2) exactly one candidate is named in this PR's title/body; 3) the PR touched/mentioned only one config.
+    """
+    allc = touched + mentioned
+    if hint_token:
+        hit = [c for c in allc if Path(c).stem.lower().endswith(hint_token.lower())]
+        if len(hit) == 1:
+            return hit[0], f"다른 PR 이 이 PR 의 '{hint_token}' 를 제출 구성으로 지칭"
+    text = _text(pr)
+    named = [c for c in allc if _mention_len(Path(c).stem, text) >= 3]
+    if len(named) == 1:
+        return named[0], "PR 제목/본문에서 이 구성만 이름이 언급됨"
+    if len(allc) == 1:
+        return allc[0], "이 PR 이 다룬 유일한 구성"
+    return None, ""
+
+
+def submission_config_token(gh, pr_number):
+    """Config name that another PR wrote right after '제출 구성(#<pr_number> ...)', if any."""
+    for p in gh["prs"]:
+        text = (p.get("title") or "") + chr(10) + (p.get("body") or "")
+        m = re.search(
+            r"제출\s*(?:구성|기준)[^#\n]{0,25}#" + str(pr_number) + r"[\s`]*([A-Za-z0-9_]{4,})",
+            text,
+        )
+        if m:
+            return m.group(1)
+    return None
+
+
+def friendly_name(stem):
+    """Readable Korean-friendly label from observable tokens only (no invented marketing names)."""
+    toks = stem.split("_")
+    out = []
+    for t in toks:
+        out.append(
+            {
+                "B": "",
+                "hybrid": "하이브리드검색",
+                "minmax": "점수정규화",
+                "rerank": "LLM리랭크",
+                "xrr20": "로컬리랭커(후보20)",
+                "mx": "모델슬롯",
+            }.get(t, t)
+        )
+    return " ".join(x for x in out if x) or stem
+
+
+def traits(summary):
+    """Traits derived only from resolved flags (stated as config facts, not performance claims)."""
+    t = []
+    lr, ll = (summary.get("local_rerank") or {}), (summary.get("llm_rerank") or {})
+    t.append("로컬 리랭커 사용" if lr.get("enabled") else "로컬 리랭커 없음")
+    t.append("LLM 리랭크 사용(호출·토큰 증가)" if ll.get("enabled") else "LLM 리랭크 없음")
+    if summary.get("top_k_final"):
+        t.append(f"최종 근거 {summary['top_k_final']}개")
+    return t
+
+
+def eval_history(code_sha):
+    """Existing local results for this exact code SHA (exports in the UI workspace)."""
+    out = []
+    for p in sorted((L.WORK / "exports").glob("*.eval-lab-result.json")):
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+            if d["conditions"]["code_sha"] == code_sha:
+                q = d["questions"]
+                out.append(
+                    {
+                        "label": d["label"],
+                        "n": len(q),
+                        "evidence_ok": sum(bool(x["strict_gold_evidence"]) for x in q),
+                        "complete": d["complete"],
+                    }
+                )
+        except Exception:  # noqa: BLE001
+            continue
+    return out
+
+
+# ---------- environment auto-detection (bounded, no disk-wide scan) ----------
+def _importable(py, mods):
+    r = subprocess.run(
+        [
+            py,
+            "-E",
+            "-c",
+            "import importlib.util as u,sys;print(','.join(m for m in sys.argv[1:] if u.find_spec(m)))",
+            *mods,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    return set(r.stdout.strip().split(",")) if r.returncode == 0 else set()
+
+
+def discover_env(settings):
+    """Look only at: saved settings, env vars, this repo's git worktrees/siblings (depth 1). Returns what was found; failures stay failures."""
+    found = {
+        "rag_python": [],
+        "hf_cache": [],
+        "site_packages": [],
+        "env_file": [],
+        "asset_sources": [],
+        "api_key": False,
+        "notes": [],
+    }
+    roots = []
+    code, out, _ = L.sh(["git", "-C", str(L.ROOT), "worktree", "list", "--porcelain"])
+    for line in out.splitlines():
+        if line.startswith("worktree "):
+            roots.append(Path(line[9:].strip()))
+    if L.ROOT.parent.exists():
+        roots += [p for p in sorted(L.ROOT.parent.iterdir())[:80] if p.is_dir() and p not in roots]
+    roots = [r for r in roots if "ui\\worktrees" not in str(r) and "ui/worktrees" not in str(r)][
+        :90
+    ]
+    if settings.get("rag_python") and Path(settings["rag_python"]).exists():
+        found["rag_python"].append(settings["rag_python"])
+    for r in roots:
+        for rel in (".venv/Scripts/python.exe", ".venv/bin/python"):
+            py = r / rel
+            if (
+                py.exists()
+                and str(py) not in found["rag_python"]
+                and (r / "src" / "brag" / "pipeline.py").exists()
+            ):
+                found["rag_python"].append(str(py))
+        for rel in ("hf", ".cache/huggingface/hub"):
+            if (r / rel / "models--BAAI--bge-reranker-v2-m3").exists():
+                found["hf_cache"].append(str(r / rel))
+        if (r / "site" / "torch").exists():
+            found["site_packages"].append(str(r / "site"))
+        if (r / ".env").exists() and any(
+            ln.strip().startswith("OPENAI_API_KEY=")
+            for ln in (r / ".env").read_text(encoding="utf-8", errors="ignore").splitlines()
+        ):
+            found["env_file"].append(str(r / ".env"))
+        if (r / "data" / "processed").exists() and any(
+            (r / "data" / "processed").glob("chunks_*.jsonl")
+        ):
+            found["asset_sources"].append(str(r))
+    for var in ("HF_HUB_CACHE", "HF_HOME"):
+        v = os.environ.get(var)
+        if v:
+            for cand in (Path(v), Path(v) / "hub"):
+                if (cand / "models--BAAI--bge-reranker-v2-m3").exists():
+                    found["hf_cache"].append(str(cand))
+    home_hf = Path.home() / ".cache" / "huggingface" / "hub"
+    if (home_hf / "models--BAAI--bge-reranker-v2-m3").exists():
+        found["hf_cache"].append(str(home_hf))
+    found["api_key"] = bool(os.environ.get("OPENAI_API_KEY")) or bool(found["env_file"])
+    for k in ("rag_python", "hf_cache", "site_packages", "env_file", "asset_sources"):
+        found[k] = list(dict.fromkeys(found[k]))
+    found["python_ok"] = {}
+    for py in found["rag_python"][:6]:
+        mods = _importable(py, ["openai", "yaml", "torch", "sentence_transformers"])
+        found["python_ok"][py] = {
+            "RAG 기본 패키지": {"openai", "yaml"} <= mods,
+            "torch/리랭커": {"torch", "sentence_transformers"} <= mods,
+        }
+    return found

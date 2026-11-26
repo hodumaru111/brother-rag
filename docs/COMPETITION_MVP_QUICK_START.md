@@ -100,7 +100,7 @@ cd $R
 .\.venv\Scripts\python.exe -m pip install -r scripts\competition_mvp\ui\requirements-ui.txt
 .\.venv\Scripts\streamlit run scripts\competition_mvp\ui\app.py --server.address 127.0.0.1
 ```
-메뉴: 대시보드 / GitHub 연동·RAG 구성 선택 / 로컬 구성 등록 / 문제 은행 / 모의고사 구성 / Preflight·시험 실행 / 실행 진행률 / 성적표 / 오답 분석 / 구성별 성능 비교 / 결과 내보내기.
+메뉴: 홈 / 새 모의고사 / 내 성적표·오답노트 / 성능 비교 / 문제 은행 / 환경 및 고급 설정. 홈의 "새 모의고사 시작" → ① RAG 선택(추천·병합 완료·개발 중·최신 main·등록된 구성, 담당자 필터·검색, 문서/테스트/평가 도구 PR 은 기본 숨김) → ② 시험 선택(기존 시험지 또는 프로필·크기·난이도로 새로 만들기, Gold 상태·출제 가능 수 표시) → ③ 환경 자동 점검(RAG Python·청크·색인·리랭커·API 키를 이 PC 에서 찾고 여러 개일 때만 선택 요청) → ④ 시험 시작(한도 요약·승인 확인란·키) → ⑤ 성적표. PR 을 고르면 그 PR 이 바꾼 config 만 후보로 보여 주고(관계 근거가 없으면 임의로 연결하지 않음), 추천은 근거가 있을 때만 표시한다. 전체 YAML 목록·경로·SHA 는 "고급"에 있다.
 - GitHub 는 `gh` CLI(`gh auth login`)로 읽기 전용 조회(main·PR·브랜치, 10분 캐시 + 새로고침). 병합 PR 은 병합 커밋을 고정, 열린 PR/브랜치는 가져온 SHA 를 고정하고 `.cache\evaluation-lab\ui\worktrees\<sha>` 격리 worktree 에서만 사용한다(기존 작업 폴더·main 불변).
 - 코드를 내려받기 전에 변경 파일과 분류(RAG 후보/문서·테스트만)를 보여주고 동의를 받는다. 누락된 청크/색인은 자동 성공 처리하지 않고 경로를 표시하며, 이미 있는 다른 로컬 checkout 에서 복사만 지원한다(다운로드 없음).
 - 승인·공식 평가 비실행·단가 수용 확인란과 API 키 입력은 사용자가 직접 한다. 키는 저장하지 않고 실행 프로세스 환경에만 전달한다.

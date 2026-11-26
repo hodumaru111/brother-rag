@@ -38,7 +38,7 @@
     "DCP-T830DW",
     "DCP-T730DW"
    ],
-   "gold_answer_candidate": "DCP-T830DW ADF148~355.6mm는180mm를 포함한다.; DCP-T830DW는 유선LAN 지원 모델이다.; DCP-T730DW 최소210mm이므로180mm 조건을 만족하지 않는다. LAN 미지원을 추측할 필요 없이 이 조건으로 제외한다.",
+   "gold_answer_candidate": "DCP-T830DW ADF148~355.6mm는180mm를 포함한다.; DCP-T830DW는 유선LAN 지원 모델이다.; DCP-T730DW 는 ADF 길이 조건(최소 210mm 이므로 180mm 불충족, p459)과 유선 LAN 조건(p462 유선 LAN 목록에 DCP-T730DW 가 명시적으로 없음) 두 조건 모두 불충족하여 제외된다.",
    "facts": [
     {
      "fact_id": "fact-1",
@@ -60,18 +60,38 @@
     },
     {
      "fact_id": "fact-3",
-     "text": "DCP-T730DW 최소210mm이므로180mm 조건을 만족하지 않는다. LAN 미지원을 추측할 필요 없이 이 조건으로 제외한다.",
+     "text": "DCP-T730DW 는 ADF 길이 조건(최소 210mm 이므로 180mm 불충족, p459)과 유선 LAN 조건(p462 유선 LAN 목록에 DCP-T730DW 가 명시적으로 없음) 두 조건 모두 불충족하여 제외된다.",
      "support_options": [
       [
-       "MAN-INKJET-CVT830#p459"
+       "MAN-INKJET-CVT830#p459",
+       "MAN-INKJET-CVT830#p462"
       ]
      ]
     }
    ],
-   "review_status": "NEW_REVIEW_REQUIRED",
+   "review_status": "REVISED_PENDING_APPROVAL_ON_FINAL_TEXT",
    "note": "",
    "spacing_fix_candidate": null,
-   "extra": {}
+   "extra": {},
+   "revision_history": [
+    {
+     "revision": 1,
+     "reason": "B 리뷰 제안(PR#128 comment): 추측 표현 제거, 문서 근거(p459·p462) 기반 두 조건 불충족으로 정정",
+     "source": "https://github.com/hodumaru111/brother-rag/pull/128#issuecomment-7184541188",
+     "previous_fact": {
+      "fact_id": "fact-3",
+      "text": "DCP-T730DW 최소210mm이므로180mm 조건을 만족하지 않는다. LAN 미지원을 추측할 필요 없이 이 조건으로 제외한다.",
+      "support_options": [
+       [
+        "MAN-INKJET-CVT830#p459"
+       ]
+      ]
+     },
+     "previous_answer_candidate": "DCP-T830DW ADF148~355.6mm는180mm를 포함한다.; DCP-T830DW는 유선LAN 지원 모델이다.; DCP-T730DW 최소210mm이므로180mm 조건을 만족하지 않는다. LAN 미지원을 추측할 필요 없이 이 조건으로 제외한다.",
+     "changed_semantics": "정답 모델(DCP-T830DW)과 fact-1·fact-2 불변. fact-3 의 제외 사유만 정밀화(근거에 p462 추가)",
+     "approval": "수정본 기준 재승인 필요(이전 검수는 승계하지 않음)"
+    }
+   ]
   },
   {
    "qid": "R-002",

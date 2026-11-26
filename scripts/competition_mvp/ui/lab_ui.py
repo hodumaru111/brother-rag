@@ -75,7 +75,12 @@ def load_cache():
 
 def sync_github(force=False, max_age_s=600, repo=REPO):
     cache = load_cache()
-    if cache and not force and time.time() - cache["fetched_at"] < max_age_s:
+    if (
+        cache
+        and cache.get("v") == 2
+        and not force
+        and time.time() - cache["fetched_at"] < max_age_s
+    ):
         return cache
     code, out, err = sh(["gh", "api", f"repos/{repo}/commits/main"])
     if code:
@@ -98,7 +103,7 @@ def sync_github(force=False, max_age_s=600, repo=REPO):
             "--limit",
             "120",
             "--json",
-            "number,title,state,mergedAt,author,headRefName,headRefOid,isDraft,updatedAt,mergeCommit",
+            "number,title,body,files,state,mergedAt,author,headRefName,headRefOid,isDraft,updatedAt,mergeCommit",
         ]
     )
     if code:
@@ -116,6 +121,7 @@ def sync_github(force=False, max_age_s=600, repo=REPO):
     )
     branches = [json.loads(line) for line in out.splitlines() if line.strip()] if not code else []
     cache = {
+        "v": 2,
         "fetched_at": time.time(),
         "repo": repo,
         "main": main,

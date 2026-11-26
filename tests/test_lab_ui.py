@@ -114,3 +114,102 @@ def test_breakdown_groups_by_type_and_difficulty():
     q = {"a": {"type": "single_spec"}, "b": {"type": "no_evidence"}}
     out = L.breakdown(rows, q, "type", {"a": "MATCH_NUMERIC_STRICT"})
     assert out["single_spec"]["numeric_match"] == 1 and out["no_evidence"]["answered"] == 0
+
+
+def test_pr_relevance_and_config_relationship_need_evidence():
+    import discover as D
+
+    def pr(files, title="", body=""):
+        return {"title": title, "body": body, "files": [{"path": p} for p in files]}
+
+    assert D.pr_kind(pr(["docs/a.md"])) == "DOCS_OR_TESTS_ONLY"
+    assert (
+        D.pr_kind(pr(["src/brag/evaluate/lab/cli.py", "scripts/competition_mvp/x.py"]))
+        == "EVAL_LAB"
+    )
+    assert D.pr_kind(pr(["src/brag/pipeline.py"])) == "RAG_CANDIDATE"
+    assert D.special_flags(pr(["af_ultimate/live.py"]))
+    cfgs = [
+        "configs/experiments/B_x_xrr20_k5.yaml",
+        "configs/experiments/B_x_xrr20_k5_mx.yaml",
+        "configs/base.yaml",
+    ]
+    p = pr(cfgs[:2], "local rerank", "no names here")
+    touched, mentioned = D.candidate_configs(p, cfgs)
+    assert touched == cfgs[:2] and mentioned == []
+    assert (
+        D.recommend_config(p, touched, mentioned)[0] is None
+    )  # two candidates, no evidence -> no recommendation
+    assert (
+        D.recommend_config(p, touched, mentioned, "xrr20_k5_mx")[0] == cfgs[1]
+    )  # evidence from another PR
+    assert D.recommend_config(pr(cfgs[:1]), cfgs[:1], [])[0] == cfgs[0]  # only one candidate
+
+
+def test_make_target_refuses_uncommitted_changes_and_missing_index_meta(tmp_path):
+    import subprocess
+    import sys
+
+    repo = tmp_path / "rag"
+    (repo / "src" / "brag").mkdir(parents=True)
+    (repo / "configs").mkdir()
+    (repo / "src" / "brag" / "__init__.py").write_text("", encoding="utf-8")
+    (repo / "src" / "brag" / "config.py").write_text(
+        "def load_config(p):\n    return {'data': {'chunks': 'c.jsonl', 'index_dir': 'idx'}}\n",
+        encoding="utf-8",
+    )
+    (repo / "configs" / "a.yaml").write_text("x: 1\n", encoding="utf-8")
+    for cmd in (
+        ["init", "-q"],
+        ["add", "."],
+        ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "i"],
+    ):
+        subprocess.run(["git", "-C", str(repo), *cmd], check=True, capture_output=True)
+    (repo / "configs" / "a.yaml").write_text("x: 2\n", encoding="utf-8")  # uncommitted change
+    script = Path(__file__).resolve().parents[1] / "scripts" / "competition_mvp" / "make_target.py"
+
+    def run():
+        return subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(script),
+                "--label",
+                "T",
+                "--repo",
+                str(repo),
+                "--python",
+                sys.executable,
+                "--config",
+                "configs/a.yaml",
+                "--out",
+                str(tmp_path / "o.yaml"),
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env={**__import__("os").environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        )
+
+    r = run()
+    assert r.returncode != 0 and "커밋하지 않은 변경" in (r.stdout + r.stderr)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-qam",
+            "c",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    (repo / "c.jsonl").write_text("{}\n", encoding="utf-8")
+    (repo / "idx").mkdir()
+    r = run()
+    assert r.returncode != 0 and "index_meta.json" in (r.stdout + r.stderr)

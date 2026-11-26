@@ -1,0 +1,41 @@
+{
+ "schema": "day4-reasoning-30-review-evidence-1",
+ "source_review": {
+  "url": "https://github.com/hodumaru111/brother-rag/pull/128#issuecomment-7184541188",
+  "reviewer": "B 임서현(lsh0555)",
+  "created_at": "2026-11-26T06:33:03Z",
+  "reviewed_sha": "1c924cc",
+  "kind": "GitHub 코멘트(Draft PR, 정식 APPROVED 리뷰 아님)",
+  "api_calls": 0
+ },
+ "scope_confirmed": "30문항이 공식 비공개 문항이 아닌 팀 자체 문항임을 확인",
+ "result": "정답 오류 없음(원문 대조). 자동 대조에서 걸린 7건은 질문에 나온 값/표기 차이로 오류 아님",
+ "flagged_not_errors": {
+  "R-001": "질문의 180mm",
+  "R-007": "질문의 330mm",
+  "R-018": "질문의 320mm",
+  "R-019": "질문의 180mm",
+  "R-006": "쉼표 표기",
+  "R-015": "모델명 표기"
+ },
+ "verified_topics": [
+  "ADF 길이",
+  "유선 LAN 목록",
+  "다용도 용지함 80매+Letter/A4 이상 1매 각주",
+  "출력 용지함 50매",
+  "무게",
+  "LCD",
+  "메모리",
+  "인쇄 속도",
+  "광학 해상도",
+  "주소록 200·바로가기 10·동보 260/250",
+  "자동 양면 스캔(L2885만)",
+  "Progressive JPEG 미지원",
+  "특수 청소"
+ ],
+ "per_question_gold_approval": "없음. B 코멘트는 문항 ID별 명시 승인이 아니라 주제별 원문 일치 보고이며 Gold 승인으로 등록하지 않았다. 문항별 승인/수정 의견(검수표)과 승인 시각을 별도로 받아야 한다.",
+ "revisions": {
+  "R-001": "B 제안 반영(제외 사유 두 조건 불충족, p459·p462). 수정본 기준 승인 필요"
+ },
+ "cross_check_hint": "MIX-100 v2 (B 원문 검수 완료·오류 0 보고)와 근거 쪽이 겹침(p459·460·462·624~627)"
+}

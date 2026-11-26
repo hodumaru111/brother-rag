@@ -1,0 +1,15 @@
+{
+ "schema": "mix100-v2-review-status-1",
+ "status": "BLOCKED_REVIEWED_FILE_NOT_AVAILABLE",
+ "reported_by": "B 임서현(lsh0555) PR#128 comment 2026-11-26T06:33:03Z",
+ "reported": "MIX-100 v2 답안지 원문 검수 완료, 오류 0건",
+ "have": "보고 문장만 있음(문항 ID별 검수 기록·파일·fingerprint 없음)",
+ "need": [
+  "B 가 실제 검수한 MIX-100 v2 파일(질문·Gold·필수 사실·근거 페이지)",
+  "문항별 승인 범위·시각 또는 '전 문항 승인' 명시 문장",
+  "v2 와 기존 MIX100 파일 구분(파일명·SHA256)"
+ ],
+ "not_used": "저장소의 로컬 .cache 안 공식 평가 로그 추출물(vm_mix100_*)은 공식 비공개 자료일 수 있어 사용하지 않음",
+ "next": "파일 수령 후 fingerprint 확인 -> Reasoning30 과 중복 문항 식별 -> 기존 Gold 계약(gold-authority/gold-review)에 실제 승인 시각으로 등록 -> 정규 프로필 출제 연결",
+ "approved_count_registered": 0
+}
