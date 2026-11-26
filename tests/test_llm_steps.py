@@ -880,3 +880,35 @@ def test_v13_submission_config_chain():
     assert cfg["optimization"]["extra_rows"]["max_chunks"] == 8
     assert cfg["optimization"]["doc_coverage"]["into_context"] is False
     assert cfg["data"]["chunks"].endswith("chunks_sub400o3p_tf_af.jsonl")
+
+
+def test_v15_lean_config_chain():
+    from brag.config import load_config
+    from brag.generate.prompt import load_template
+
+    cfg = load_config(
+        "configs/experiments/B_hybrid_minmax_v15_sub400o3p_tf_af_xrr20_k5_mx_lean.yaml"
+    )
+    lr = cfg["optimization"]["local_rerank"]
+    assert cfg["generation"]["prompt_version"] == "v15" and load_template("v15")
+    assert (lr["per_query"], lr["next_chunks"]) == (1, 1)
+    assert (
+        cfg["optimization"]["extra_rows"]["max_chunks"],
+        cfg["optimization"]["extra_rows"]["max_chars"],
+    ) == (4, 200)
+
+
+def test_v16_lean_config_chain():
+    from brag.config import load_config
+    from brag.generate.prompt import load_template
+
+    cfg = load_config(
+        "configs/experiments/B_hybrid_minmax_v16_sub400o3p_tf_af_xrr20_k5_mx_lean.yaml"
+    )
+    lr = cfg["optimization"]["local_rerank"]
+    tpl = load_template("v16")
+    assert cfg["generation"]["prompt_version"] == "v16"
+    assert "INSUFFICIENT_EVIDENCE" in tpl and "설명서에서 확인되지 않습니다" in tpl
+    assert "{context}" in tpl and "{question}" in tpl and "{models}" in tpl
+    assert (lr["per_query"], lr["next_chunks"]) == (1, 2)
+    assert cfg["optimization"]["extra_rows"]["max_chunks"] == 4
