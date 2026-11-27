@@ -1,7 +1,7 @@
 # Day-5 DEV30 회귀 재분류 (v2 gold → v3 데이터)
 
 작성: 2026-11-27 · 작업자: Claude(A 담당 보조) · 상태: **분석 완료 / 사람 교차 검수 대기**
-기존 v2 평가셋(`eval/dev_team.jsonl`)은 수정하지 않았다. 별도 gold 후보는 `eval/day5_dev30_v3_gold_candidates.jsonl` (모델 답변에 맞춰 바꾸지 않고, 원문 PDF 텍스트로 확인한 사실만 근거로 썼다).
+기존 v2 평가셋(`eval/dev_team.jsonl`)은 수정하지 않았다. 별도 gold 후보는 `docs/DAY5_DEV30_V3_GOLD_CANDIDATES.jsonl` (모델 답변에 맞춰 바꾸지 않고, 원문 PDF 텍스트로 확인한 사실만 근거로 썼다).
 
 ## 1. 이번 분석이 바뀐 점: 운영 리랭커를 실제로 썼다
 
@@ -53,4 +53,4 @@
 
 - 확인된 **TRUE_REGRESSION 은 T-003 1건**(D1 한정, 검색 단계). 나머지는 대체 근거 인정(T-011·T-013)·정책 판단(T-031)이거나 어제만의 현상(T-007·T-011).
 - D0 도 DEV30 에서 기준선보다 낮다(Composite 대리 94.9, T-028 정답 쪽 소실, T-013 인용 이동). 1회 실행의 잡음 범위와 겹친다.
-- gold 후보 3건은 모두 **교차 검수 대기**다. 사람(B/C)이 `eval/day5_dev30_v3_gold_candidates.jsonl` 을 원문과 대조해 확정해야 한다.
+- gold 후보 3건은 모두 **교차 검수 대기**다. 사람(B/C)이 `docs/DAY5_DEV30_V3_GOLD_CANDIDATES.jsonl` 을 원문과 대조해 확정해야 한다.

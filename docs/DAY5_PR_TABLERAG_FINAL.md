@@ -133,7 +133,7 @@ MAXIMUM30, 독립 2회 실행:
 어제는 기본 venv 만 보고 재현 불가로 판단했다. 기존 환경 `C:\dev\brag-a-rr-env`(`site`: torch 2.15 CPU·transformers 5.24·sentence-transformers 6.3, `hf`: `BAAI/bge-reranker-v2-m3` revision `953dc6f6`, `model.safetensors` 2.27GB)가 정상이었다. #129 설정이 요구하는 모델(`local_rerank.model`)과 같다. 신규 다운로드·torch 재설치·CUDA 없음. 로딩 12초(CPU, 오프라인), 점수 출력 확인(관련 쌍 .58 vs 무관 .02). 주의: 캐시가 `hf\` 바로 아래라 `HF_HOME` 이 아니라 **`HF_HUB_CACHE`** 로 지정해야 한다. 재현 방법은 `exp_day5/README.md`.
 
 ### 10.2 DEV30 회귀 재분류 → `docs/DAY5_DEV30_REGRESSION_TRIAGE.md`
-운영 구성 DEV30(1회)에서 확인된 **TRUE_REGRESSION 은 T-003 1건**(D1 한정, 검색 단계: 정답 청크가 Hybrid 후보 풀(20) 경계에서 신규 브로슈어 청크 2개에 밀려 소실, 생성은 정직). T-011·T-013 은 값이 같은 대체 근거(브로슈어), T-031 은 신규 자료로 부분 답변 가능(정책 결정 필요). 기존 v2 평가셋은 수정하지 않고 gold 후보를 별도 파일(`eval/day5_dev30_v3_gold_candidates.jsonl`)에 두었다 — 전부 교차 검수 대기.
+운영 구성 DEV30(1회)에서 확인된 **TRUE_REGRESSION 은 T-003 1건**(D1 한정, 검색 단계: 정답 청크가 Hybrid 후보 풀(20) 경계에서 신규 브로슈어 청크 2개에 밀려 소실, 생성은 정직). T-011·T-013 은 값이 같은 대체 근거(브로슈어), T-031 은 신규 자료로 부분 답변 가능(정책 결정 필요). 기존 v2 평가셋은 수정하지 않고 gold 후보를 별도 파일(`docs/DAY5_DEV30_V3_GOLD_CANDIDATES.jsonl`)에 두었다 — 전부 교차 검수 대기.
 
 ### 10.3 관계 사실 데이터 품질 최종 점검 (`exp_day5/audit_quality.py`, API 0)
 범위: 사실 180건 전체, D1 신규 청크 244개 전체. 결과 **문제 0건**(점검기를 고쳐 가며 얻은 결과이며, 고친 내용은 점검기의 가정 오류였고 데이터 수정은 없었다).
@@ -189,3 +189,9 @@ MAXIMUM30, 독립 2회 실행:
 - 모든 비교는 1회 실행. DEV30 은 D0·D1 만 운영 구성으로 돌렸고 D2·D3 는 돌리지 않았다(DEV30 에서 D3 절차 질문 3건에 연결이 발생하므로 B 의 확인이 필요).
 - 사람 교차 검수 전(평가셋 `DRAFT_A`, 사실 `auto_grid`). Day-5 공식 범위 확정은 저장소에서 확인되지 않았다.
 - 지연은 일부 구간에서 다른 작업과 동시에 실행돼 오염됐을 수 있다.
+
+### 10.7 B 검수 대응 (11/27)
+- **CI**: `validate_jsonl --type eval eval/*.jsonl` 실패는 gold 후보 파일(평가셋이 아님, `question` 필드 없음)이 `eval/` 에 있었기 때문. `docs/DAY5_DEV30_V3_GOLD_CANDIDATES.jsonl` 로 이동하고 참조를 갱신했다. 기존 평가셋의 gold·question 은 수정하지 않았다(`eval/day5_dev_v3.jsonl` 유지).
+- **원문 문구**: `exp_day5/curated.py` 에서 브로슈어 홍보 문구(값·인용문·각주 문장)를 제거하고 **PDF 쪽·줄 좌표·텍스트 해시 앵커**로 바꿨다. 빌드 때 같은 좌표의 줄을 PDF 에서 추출해 해시가 맞아야 쓰고 값은 그 추출 텍스트로 만든다. 재빌드한 `facts.jsonl`·D0·D1 청크 SHA 가 이전과 **바이트 동일**(`a8fa1439…`, `98bd6066…`, `d36f9127…`)이라 데이터 재현성이 유지된다. 테스트 `test_curated_anchors.py`(앵커 재현·변조 거부·코드에 원문 문장 없음).
+  - 남은 것: 이력(커밋 `e50417c`, 이미 push 됨)에는 이전 문구가 남아 있다. 이력 정리(force-push 등)는 팀 규칙·B/C 의 fetch 상태에 영향을 주므로 **하지 않았고 결정이 필요**하다. 또한 `test_brochure.py` 오라클·`build_evalset.py` 의 정답/체크 문자열에는 브로슈어의 짧은 **수치·사양 값**이 들어 있다(홍보 문장은 아님). 평가셋 정답에는 불가피하다고 보나 규칙 해석은 B 확인 사항이다.
+- **팀 데이터 패키지**: HANDOFF 6.6.
