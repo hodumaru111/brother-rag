@@ -1,0 +1,4 @@
+﻿extends: HANDOFF_F2.yaml
+# Candidate only; existing F2 data/attach/reason settings remain inherited.
+generation:
+  prompt_version: v17_subq_safe
