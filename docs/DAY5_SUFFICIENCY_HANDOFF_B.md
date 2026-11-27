@@ -42,6 +42,7 @@ BASE 는 A 가 이미 측정했지만 G2 이후에는 **같은 환경·같은 �
 | REASON | `HANDOFF_reason.yaml` | BASE + 결정론 추론(`optimization.reasoning`) |
 | F1 | `HANDOFF_F1.yaml` | v16 프롬프트 + 다음 조각 2·하위 검색어 보장 1 + 겹친 줄 제거(text 청크만) + 결정론 추론 + 각주 덧붙임, 관계 사실 prepend |
 | F2 | `HANDOFF_F2.yaml` | F1 에서 관계 사실 배치만 `after3` |
+| F4 | `HANDOFF_F4.yaml` | F2 + D2 `strict_match` + 요구사항 단위 근거 선택(`selector`: coverage·dynamic_k·rows_quota). 브랜치 `exp/A-day5-safe-match`(코드 필요, #135 에는 없음). A 최소 검증(1회, F5 코드): MAX30 87.6·DEV30 92.5 · 별칭 추가 후 보류 C 재확인(F6) 100.0, G1 전 항목 PASS(MAX30·C·DEV30) — 보고서 13.6 |
 | F3 | `HANDOFF_F3.yaml` | F2 에서 겹친 줄 제거만 끈 구성(A 미실행, G2 후보 — dedupe 단독 이득이 없었던 점 검증) |
 
 HANDOFF 설정은 A 의 `SUFF_*` 설정과 **해석된 값이 같고**(경로 표기만 상대 경로) 그 동일성은 자동 점검했다. 각주·범례 동반 근거는 서버 설정 `api.companion_footnotes`(기본 꺼짐)이며 평가 도구가 API 변환 단계에서 켠 결과(`api`)와 끈 결과(`plain`)를 모두 낸다.
@@ -72,6 +73,8 @@ HANDOFF 설정은 A 의 `SUFF_*` 설정과 **해석된 값이 같고**(경로 �
 ```powershell
 # G0 (API 0)
 python -m exp_day5.handoff_eval check
+# G1(통합 명령, API 0, 브랜치 exp/A-day5-safe-match): python -m exp_day5.handoff_eval g1 --set max30 --run <후보 run> --base-run <기준선 run>
+# 부분 문항 실행: python -m exp_day5.handoff_eval run --arms F4 --sets max30 --only D5-009,D5-011 --draws 1
 # G1 (API 0, 저장된 실행 기록 + 청크로) — 후보 실행 기록이 아직 없으면 A 가 넘긴 기록(.cache/suff/runs, 별도 전달)을 쓴다
 python -m exp_day5.suff_funnel --eval <eval> --run <run> --chunks data/processed/chunks_sub400o3p_tf_af_bro_v3_d1.jsonl
 python -m exp_day5.lite_offline --eval <eval> --run <run> --chunks data/processed/chunks_sub400o3p_tf_af_bro_v3_d1.jsonl
