@@ -1,0 +1,18 @@
+extends: DAY5_v13_bro_v3_d3_xdoc.yaml
+# [인계용 F1 = SUFF_pdr] 프롬프트 v16 + 다음 조각 2·하위 검색어 보장 1(보충 칸은 v13 값 8x300 유지) + 겹친 줄 제거(text 청크만)
+# + 결정론 추론 + 각주 덧붙임. 관계 사실 배치는 기준선과 같은 prepend. 모두 기본 꺼짐 옵션을 켠 구성이며 상대 경로만 쓴다.
+generation:
+  prompt_version: v16
+optimization:
+  local_rerank:
+    next_chunks: 2
+    per_query: 1
+  dedupe_overlap:
+    enabled: true
+  reasoning:
+    enabled: true
+    facts: .cache/day5/build/facts.jsonl
+    add_sources: true
+    max_add: 4
+  footnote_attach:
+    enabled: true

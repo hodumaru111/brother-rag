@@ -22,6 +22,9 @@ from brag.generate.select import select_lines, simple_tokenize
 from brag.generate.store import ChunkStore
 from brag.generate.units import UnitIndex
 from brag.models import extract_models, in_scope_codes
+from brag.reason.dedupe import dedupe_overlap
+from brag.reason.footnote import footnote_notes
+from brag.reason.hook import Reasoner
 from brag.retrieve.base import Retriever
 from brag.retrieve.cross_rerank import ensure_models, expand_neighbors, next_subchunks
 from brag.retrieve.llm_rerank import LLMReranker, RerankError
@@ -298,6 +301,13 @@ class RagPipeline:
         cr = opt.get("citation_repair") or {}
         self.repair_prompt = str(cr.get("prompt", "cite_repair_v1")) if cr.get("enabled") else None
         self.repair_min_remaining_s = float(cr.get("min_remaining_s", 8))
+        # 결정론 추론(optimization.reasoning, 기본 꺼짐): 구조화 사실로 코드 판단 → 생성 질문에 판단 블록 + 근거 청크 보충
+        rs = opt.get("reasoning") or {}
+        self.reasoner = Reasoner(rs) if rs.get("enabled") else None
+        # 각주 덧붙임(optimization.footnote_attach, 기본 꺼짐): 답변에 쓴 값의 측정 기준 각주를 인용 청크 원문 그대로 덧붙임
+        self.footnote_attach = bool((opt.get("footnote_attach") or {}).get("enabled"))
+        # 겹친 줄 제거(optimization.dedupe_overlap, 기본 꺼짐): 같은 쪽 조각 청크의 반복 줄을 생성 입력에서 지운다(정보 손실 없음)
+        self.dedupe_overlap = bool((opt.get("dedupe_overlap") or {}).get("enabled"))
         for step, name in (
             (self.rewrite, "rewrite_v1"),
             (self.verify_prompt and {"prompt": self.verify_prompt}, "verify_v1"),
@@ -739,8 +749,39 @@ class RagPipeline:
                 h.model_copy(update={"rank": n}) for n, h in enumerate(order, 1)
             ]
 
+        if self.dedupe_overlap:
+            chunks = dedupe_overlap(chunks)
+            tr["context"] = [c.chunk_id for c in chunks]
+        gen_question = question
+        if self.reasoner is not None:
+            prepared, tr["reason"] = self.reasoner.prepare(
+                question, models, queries[1:], chunks, self.store.get
+            )
+            if prepared is not None:  # None 이면 기존 RAG 그대로(fallback)
+                gen_question = question + prepared.hint
+                if prepared.add:
+                    chunks = chunks + prepared.add
+                    in_final = {h.chunk_id for h in retrieval[self.stage]}
+                    tail = list(retrieval[self.stage])
+                    for c in (
+                        prepared.add
+                    ):  # 근거는 최종 hits 안에서만 인용되므로 보충 청크도 꼬리에 둔다
+                        if c.chunk_id not in in_final:
+                            tail.append(
+                                RetrievalHit(
+                                    chunk_id=c.chunk_id,
+                                    rank=len(tail) + 1,
+                                    score=0.0,
+                                    document_id=c.document_id,
+                                    page_start=c.page_start,
+                                    page_end=c.page_end,
+                                    applicable_models=c.applicable_models,
+                                )
+                            )
+                    retrieval[self.stage] = tail
+                    tr["context"] = [c.chunk_id for c in chunks]
         gen = generate_answer(
-            question,
+            gen_question,
             chunks,
             models,
             deadline,
@@ -755,6 +796,9 @@ class RagPipeline:
                 else {}
             ),
         )
+        if self.footnote_attach and gen.status == Status.ANSWERED and gen.answer:
+            cited = [c for c in (self.store.get(x) for x in gen.citations) if c is not None]
+            gen.answer = footnote_notes(gen.answer, cited)
         return PipelineResult(
             answer=gen.answer,
             status=gen.status,

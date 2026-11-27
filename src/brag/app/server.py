@@ -76,8 +76,12 @@ def create_app(
     api_cfg = cfg["api"]
     timeout_s = float(api_cfg["server_timeout_s"])
     pipe = pipeline if pipeline is not None else build_pipeline(cfg)
+    footnotes = None
     if lookup is None and isinstance(pipe, RagPipeline):
         lookup = pipe.store.get
+        footnotes = (
+            pipe.store.footnotes
+        )  # api.companion_footnotes(기본 꺼짐)일 때만 convert 가 쓴다
     sha = git_sha if git_sha is not None else current_git_sha()
     config_name = cfg.get("name")
     models = reported_models(cfg)
@@ -137,7 +141,7 @@ def create_app(
             result, latency_ms = await run_in_threadpool(
                 answer_with_timeout, pipe, req.question, timeout_s
             )
-            resp, dropped = to_response(result, api_cfg, lookup)
+            resp, dropped = to_response(result, api_cfg, lookup, footnotes)
             resp.usage = build_usage(result.llm_calls, models)
             _log_event(
                 event="invoke",

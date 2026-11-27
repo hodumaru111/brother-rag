@@ -1,0 +1,5 @@
+extends: SUFF_pd.yaml
+# + 관계 사실 배치 prepend → after3 (D2 무조건 prepend 가 설명서 근거를 밀어내는 문제 완화)
+optimization:
+  relation:
+    place: after3

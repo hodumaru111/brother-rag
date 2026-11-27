@@ -1,0 +1,9 @@
+extends: SUFF_d3.yaml
+# Day-5 결정론 추론 결합 RAG(기본 꺼짐 옵션을 켠 비교 구성). 사실 저장소는 D1 관계 사실(facts.jsonl, 로컬 절대 경로·저장소에 없음).
+# footnote_attach 는 켜지 않는다: attach 는 같은 답변에 api_replay 로 붙여(생성 호출 0) 분리 측정한다.
+optimization:
+  reasoning:
+    enabled: true
+    facts: C:/dev/brag-a-day5-prtr/.cache/day5/build/facts.jsonl
+    add_sources: true
+    max_add: 4

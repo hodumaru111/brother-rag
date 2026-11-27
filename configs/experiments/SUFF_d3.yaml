@@ -1,0 +1,9 @@
+extends: DAY5_v13_bro_v3_d3_xdoc.yaml
+# Day-5 충분 근거 생성(ESG) 비교용 기준 구성: D3(D1 데이터 + 관계 검색 + 교차 문서 연결). 데이터·색인·facts 는 로컬 절대 경로(저장소에 없음).
+# ESG 층은 설정이 아니라 exp_day5.suff_run 의 --esg 플래그로 켠다(pipeline.py 무수정).
+data:
+  chunks: C:/dev/brag-a-day5-prtr/data/processed/chunks_sub400o3p_tf_af_bro_v3_d1.jsonl
+  index_dir: C:/dev/brag-a-day5-prtr/data/index.sub400o3ptf_af_bro_v3_d1
+optimization:
+  relation:
+    facts: C:/dev/brag-a-day5-prtr/.cache/day5/build/facts.jsonl

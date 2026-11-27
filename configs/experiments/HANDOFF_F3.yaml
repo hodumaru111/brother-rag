@@ -1,0 +1,5 @@
+extends: HANDOFF_F2.yaml
+# [인계용 F3 = F2 − 겹친 줄 제거] F2 에서 dedupe_overlap 만 끈 구성. 단독 실측에서 dedupe 가 이득이 없었던 점(보고서 12.4)을 검증하는 G2 후보. A 는 아직 실행하지 않았다.
+optimization:
+  dedupe_overlap:
+    enabled: false

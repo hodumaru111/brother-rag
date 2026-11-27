@@ -1,0 +1,10 @@
+extends: SUFF_pda.yaml
+# 최종 후보 B: 후보 A(SUFF_pdr) 에서 관계 사실 배치만 after3
+optimization:
+  reasoning:
+    enabled: true
+    facts: C:/dev/brag-a-day5-prtr/.cache/day5/build/facts.jsonl
+    add_sources: true
+    max_add: 4
+  footnote_attach:
+    enabled: true
