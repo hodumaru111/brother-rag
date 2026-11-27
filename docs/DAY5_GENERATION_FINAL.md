@@ -49,3 +49,10 @@ rendered chars 768 / 923 / 885. Exact chars/bytes, heuristic tokens only; no rea
 context truncation/performance inference. Original #137 instruction structure reused.
 Commit fbae6c2 contains candidate and 3 passing contract tests. No old tests/replays
 repeated. GNU make remains unavailable; new files pass Ruff and commit guards.
+
+
+Draft: https://github.com/hodumaru111/brother-rag/pull/140 (base PR135).
+Related preparation: PR139 search provenance, PR141 reranker swap profiles.
+Candidate implementation fbae6c2, equal-input audit 210a117. Final HEAD is this
+small documentation commit; use git rev-parse HEAD. Do not repeat completed tests.
+Actual generation accuracy/independent regression and final parent binding remain.
