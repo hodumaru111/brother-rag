@@ -1,0 +1,6 @@
+extends: B_hybrid_minmax_v13cx_sub400o3p_tf_af_xrr20_k5_mx_sq3nx3_r8.yaml
+# CX + Day-5 브로슈어 D1 데이터(#133 A 데이터 패키지: 청크 3,299·색인, SHA 은 docs/PUBLIC_V3_HANDOFF.md·#133 인계 문서 참고).
+# 청크·색인 파일은 Git 에 없다. 패키지를 저장소 루트에 풀어야 시작된다.
+data:
+  chunks: data/processed/chunks_sub400o3p_tf_af_bro_v3_d1.jsonl
+  index_dir: data/index.sub400o3ptf_af_bro_v3_d1

@@ -1,0 +1,8 @@
+extends: B_hybrid_minmax_v16_sub400o3p_tf_af_xrr20_k5_mx_lean.yaml
+# B 제안 V16CX (11/27): v16 lean(#131, 현재 운영) + 답변 완전성 지침 프롬프트(v16_cx) + 부분 답변 유지 + 근거 순서 first_last (#142 옵션).
+# 검색·색인·리랭커(bge 크로스 인코더 후보 20)·근거 조립(하위 검색어 1, 다음 조각 2, 보강 칸 4×200)은 v16 lean 그대로.
+generation:
+  prompt_version: v16_cx
+  keep_partial_answer: true
+optimization:
+  context_order: first_last
