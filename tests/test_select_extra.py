@@ -55,3 +55,21 @@ def test_constraint_block_shows_only_relevant_exception_sentences_and_respects_m
     assert (
         constraint_block("무관한 질문입니다", chunks, [M])[0] == ""
     )  # 겹침이 낮으면 덧붙이지 않는다
+
+
+def test_order_rows_prefers_relevant_value_rows_after_required_ones():
+    """rows_quota: 요구사항 행 다음은 질문 핵심어 겹침(수치를 묻는 질문이면 값이 있는 행 우선)으로, 동점은 기존 순위."""
+    s = sel(rows_quota=True)
+    applic = ch("ap", "기능 적용 모델 > 팩스 > 바로 가기 만들기 적용 모델 | 팩스 | MFC-L2805DW")
+    value = ch("val", "사양 > 바로 가기 | 10 위치 MFC-L2805DW")
+    other = ch("oth", "관련 없는 청소 방법 설명")
+    req = ch("req", "브로슈어 사양표 팩스 기능")
+    from brag.reason.select import Requirement
+
+    reqs = [Requirement("MFC-L2805DW", "팩스", "TRUE", ["req"])]
+    q = "MFC-L2805DW 팩스의 바로 가기에는 몇 개의 위치를 저장할 수 있나요?"
+    out = [c.chunk_id for c in s.order_rows([applic, other, value, req], reqs, q)]
+    assert out[0] == "req" and out.index("val") < out.index("ap") < out.index("oth")
+    # 질문 없이 호출하면 기존 순서(하위 호환), 요구사항이 없으면 그대로
+    assert [c.chunk_id for c in s.order_rows([applic, value], reqs)] == ["ap", "val"]
+    assert s.order_rows([applic, value], [], q) == [applic, value]

@@ -86,3 +86,14 @@ def test_cross_model_feature_presence_does_not_certify_absence(dash):
     assert a.chunk_ids[0] in verdict.chunk_ids
     if dash:
         assert "synthetic:dash" in verdict.chunk_ids
+
+
+def test_candidate_config_enables_companion_footnotes_like_the_evaluation():
+    from brag.config import load_config
+
+    for name in ("bge_v16", "bge_v17"):
+        cfg = load_config(f"configs/final_preparation/{name}.yaml")
+        assert cfg["api"]["companion_footnotes"] is True  # 평가 Evidence 와 운영 응답이 같은 경로
+        assert (
+            cfg["optimization"]["footnote_attach"]["enabled"] is True
+        )  # 답변 각주는 파이프라인이 넣는다

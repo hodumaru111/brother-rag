@@ -188,8 +188,14 @@ def main():
                 raw = record.model_dump(mode="json")
                 append(dest / "records.jsonl", raw)
                 append(dest / "trace.jsonl", {"qid": item["qid"], **trace})
+                # 운영 서버와 같은 변환: 동반 근거는 설정(api.companion_footnotes)을 따른다(하드코딩 금지). 답변의 ESG 각주 덧붙임은
+                # 파이프라인(optimization.footnote_attach)이 이미 답변에 넣었으므로 attach=False 가 운영 응답과 같다
                 converted, _, _ = api_record(
-                    raw, cfg["api"], pipe.store, companion=True, attach=False
+                    raw,
+                    cfg["api"],
+                    pipe.store,
+                    companion=bool(cfg["api"].get("companion_footnotes", False)),
+                    attach=False,
                 )
                 append(dest / "api/records.jsonl", converted)
                 print("DONE", arm, name, draw, item["qid"], result.status, round(ms), flush=True)

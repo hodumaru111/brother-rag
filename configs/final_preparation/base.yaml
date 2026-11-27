@@ -7,6 +7,8 @@ integration_review:
   approved: false
   semantic_contract_bound: false
   candidate_sha: null
+api:
+  companion_footnotes: true  # 운영 응답에서도 동반 근거(각주 범례)를 켠다 — 평가의 Evidence 와 같은 경로(#143 평가는 이를 하드코딩했었다)
 generation:
   prompt_version: v16
 optimization:
