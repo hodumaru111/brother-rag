@@ -107,6 +107,8 @@ api:                       # Runner 호출용 Agent API 서버 (docs/API.md, 역
     laser_ko: MAN-LASER-CVL2508
     qsg_inkjet_ko: QSG-INKJET-CVT830
     qsg_laser_ko: QSG-LASER-CVL2480
+    bro_inkjet_t830: BRO-INKJET-T830
+    bro_laser_l2805: BRO-LASER-L2805
 
 pricing:                   # USD / 1M tokens, Standard(비배치). 기준일과 출처를 반드시 기입
   as_of: "2026-11-22"

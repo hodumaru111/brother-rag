@@ -1,0 +1,6 @@
+extends: B_hybrid.yaml
+# Six-document page baseline. Select explicitly; existing v2 paths stay unchanged.
+# Brochure tables have known model/spec misattribution risks.
+data:
+  chunks: data/processed/chunks_v3_page.jsonl
+  index_dir: data/index.v3_page

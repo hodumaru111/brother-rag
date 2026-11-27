@@ -73,12 +73,16 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 | `laser_ko` | `MAN-LASER-CVL2508` |
 | `qsg_inkjet_ko` | `QSG-INKJET-CVT830` |
 | `qsg_laser_ko` | `QSG-LASER-CVL2480` |
+| `bro_inkjet_t830` | `BRO-INKJET-T830` |
+| `bro_laser_l2805` | `BRO-LASER-L2805` |
 
 - 대응표는 코드에 하드코딩하지 않고 `configs/` 에 둔다 (AGENTS.md 설정 규칙).
 - 새 공식 PDF는 `make add-doc`이 대응표 한 줄을 추가한다 (docs/DEPLOY.md §4-4). 이 표도 같은 PR에서 갱신한다. 테스트는 설정에서 허용 ID를 읽는다.
 - 대응이 없는 문서는 근거에서 뺀다.
 - 대응 근거: 공지 "초기 공개 데이터"(데이터셋 BROTHER10-PUBLIC-v1)의 SHA-256·쪽수가 manifest 와 같다 (잉크젯 `8887de50…` 466쪽, 레이저 `b53fe978…` 633쪽).
 - Day-2 공지(BROTHER10-PUBLIC-v2)로 빠른 설정 가이드 2종이 추가됐다. 응답 ID는 파일명에서 `.pdf` 를 뺀 값이고 `pdf_page` 는 PDF 1부터 (잉크젯 QSG `9c48b9b7…` 7쪽, 레이저 QSG `46ae3f93…` 2쪽). 레이저 QSG 는 범위 밖 모델(HL-L2480DW 등)도 함께 다루므로, 기존 설명서처럼 대상 5개 모델만 태깅한다.
+
+- Day-5 PUBLIC-v3 브로슈어 2종은 위 ID를 사용한다(사용자 전달 기준). 레이저 브로슈어는 PDF 1쪽이 인쇄 2쪽이다. 인용에는 항상 PDF 쪽을 사용한다. 공통 v3 경로·재현·배포 제약은 [PUBLIC_V3_HANDOFF.md](PUBLIC_V3_HANDOFF.md)를 따른다. 기존 API 변환 코드는 설정을 읽으므로 수정하지 않는다.
 
 ### 필드 대응
 | 응답 | 출처 |
@@ -226,11 +230,11 @@ HTTP 200, `{"status": "ok"}` 를 10초 안에 돌려준다. 다른 필드를 더
 - 검색·생성 오류와 타임아웃 → 200 + 거부 형식, 60초 안에 응답
 - 요청에 추가 필드가 있거나 비정상 본문이어도 200 + 형식 유지
 - 응답이 64KB 이하, `answer` 비어 있지 않음, `evidence` 최대 5개, `retrieved_chunk_ids` 최대 20개
-- 응답 문서 ID 가 네 허용값(설명서 2종 + Day-2 QSG 2종) 중 하나이고 `pdf_page` 가 정수 또는 null
+- 응답 문서 ID 가 설정의 여섯 허용값(설명서 2종 + QSG 2종 + v3 브로슈어 2종) 중 하나이고 `pdf_page` 가 정수 또는 null
 - **ID·페이지 변환 검증** (A가 만든 실제 청크로):
   - 내부 `chunk_id` → 응답용 청크 ID → 내부 `chunk_id` 왕복 변환이 같은 값으로 돌아옴
   - `evidence[].document_id` 가 manifest `document_id` 의 대응값(`inkjet_ko`→`MAN-INKJET-CVT830`, `laser_ko`→`MAN-LASER-CVL2508`, `qsg_inkjet_ko`→`QSG-INKJET-CVT830`, `qsg_laser_ko`→`QSG-LASER-CVL2480`)과 일치
-  - `pdf_page` 가 청크 `page_start`(PDF 기준 1부터)와 같고 문서 쪽수(466 / 633 / 7 / 2) 범위 안. 인쇄 쪽번호로 바뀌지 않음
+  - `pdf_page` 가 청크 `page_start`(PDF 기준 1부터)와 같고 문서 쪽수(466 / 633 / 7 / 2 / 8 / 6) 범위 안. 인쇄 쪽번호로 바뀌지 않음
   - 공개 DEV 문항의 정답 근거(문서+페이지)가 `evidence` 에 그대로 나오는지 확인
 - `evidence` 의 청크가 모두 `retrieved_chunk_ids` 안에 있음
 - 내부 오류·타임아웃 문항의 `RunRecord.status` 가 `insufficient_evidence` 로 바뀌지 않음
