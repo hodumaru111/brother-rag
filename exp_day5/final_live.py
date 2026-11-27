@@ -35,6 +35,11 @@ ARMS = {
     "v17": {"prompt": "v17_subq_safe"},
     "coverage": {"coverage": True},
     "subq_hint": {"hint": True},
+    # CX(#142) 정책 이식 후보(기존 v16 기준선과 개별·결합 효과 비교)
+    "cx": {"prompt": "v16_cx"},
+    "kp": {"partial": True},
+    "fl": {"order": "first_last"},
+    "cxall": {"prompt": "v16_cx", "partial": True, "order": "first_last"},
 }
 
 
@@ -70,9 +75,70 @@ def sample(items, n):
     return out
 
 
+def compare(a, sets, graders):
+    """screen 결과(arm 별 r1)를 같은 문항의 기준선(--base 의 v16 r1·r2, 이미 채점·저장된 기록)과 비교한다. 생성 호출 0, 신규 답변 채점만."""
+    import statistics
+
+    arms = a.arms or [x.name for x in sorted(a.out.iterdir()) if x.is_dir() and x.name in ARMS]
+    out = {}
+    for arm in arms:
+        for name, items in sets.items():
+            d = a.out / arm / name / "r1" / "api"
+            if not (d / "records.jsonl").exists():
+                continue
+            qids = {
+                json.loads(x)["qid"]
+                for x in (d / "records.jsonl").read_text("utf-8").splitlines()
+                if x.strip()
+            }
+            sub = {r["qid"]: r for r in items if r["qid"] in qids}
+            base_dirs = [
+                b / "api"
+                for b in sorted((a.base / "v16" / name).glob("r*"))
+                if (b / "api/records.jsonl").exists()
+            ]
+            for label, dirs in (("base", base_dirs), (arm, [d])):
+                s = summarize(sub, graders[name], dirs)
+                out[f"{name}/{label}/{arm}"] = {
+                    k: s[k]
+                    for k in (
+                        "runs",
+                        "n",
+                        "answer_sem",
+                        "evidence",
+                        "composite",
+                        "composite_min_of_runs",
+                        "unjust_refusal_per_run",
+                        "normal_refusal_per_run",
+                        "false_answer_per_run",
+                        "p95_latency_s",
+                    )
+                } | {"tok_q": s["tokens_per_q"]["total"]}
+                t = out[f"{name}/{label}/{arm}"]
+                print(
+                    f"{name:6}{label:>6} vs {arm:6} n={t['n']:2} A={t['answer_sem']:.3f} E={t['evidence']:.3f} "
+                    f"C={t['composite']:.1f} unj={t['unjust_refusal_per_run']:.1f} norm={t['normal_refusal_per_run']:.1f} "
+                    f"false={t['false_answer_per_run']:.1f} tok={t['tok_q']:.0f} p95={t['p95_latency_s']:.1f}",
+                    flush=True,
+                )
+    (a.out / "compare_summary.json").write_text(
+        json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    _ = statistics
+
+
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--phase", choices=["screen", "full", "report"], required=True)
+    p.add_argument("--phase", choices=["screen", "full", "report", "compare"], required=True)
+    p.add_argument(
+        "--arms", nargs="+", choices=list(ARMS), help="screen/compare 대상 구성(기본: 전부)"
+    )
+    p.add_argument(
+        "--screen-sets",
+        default="max30",
+        help="screen 대상 '평가셋:문항수,...' 예) max30:12,dev30:6",
+    )
+    p.add_argument("--base", type=Path, help="compare 기준선 출력 폴더(full 단계 결과, v16 r1·r2)")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--arm", choices=list(ARMS), default="v16")
     p.add_argument("--sample", type=int, default=6)
@@ -129,6 +195,9 @@ def main():
                 flush=True,
             )
 
+    if a.phase == "compare":
+        compare(a, sets, graders)
+        return
     if a.phase == "report":
         for arm in ARMS:
             for name, items in sets.items():
@@ -139,7 +208,11 @@ def main():
     with embedding_meter(cfg, ledger):
         pipe = build_pipeline(cfg)
         plan = (
-            [(arm, "max30", sample(sets["max30"], a.sample), 1) for arm in ARMS]
+            [
+                (arm, name, sample(sets[name], int(n)), 1)
+                for arm in (a.arms or list(ARMS))
+                for name, n in (x.split(":") for x in a.screen_sets.split(","))
+            ]
             if a.phase == "screen"
             else [
                 (a.arm, name, items, draw)
@@ -152,12 +225,16 @@ def main():
             pipe.prompt_version = variant.get("prompt", "v16")
             pipe.selector.coverage = variant.get("coverage", False)
             pipe.cfg["optimization"]["subq"]["hint_enabled"] = variant.get("hint", False)
+            pipe.keep_partial_answer = variant.get("partial", False)
+            pipe.context_order = variant.get("order", "")
             dest = a.out / arm / name / f"r{draw}"
             dest.mkdir(parents=True, exist_ok=True)
             snapshot = deepcopy(cfg)
             snapshot["generation"]["prompt_version"] = pipe.prompt_version
             snapshot["optimization"]["selector"]["coverage"] = pipe.selector.coverage
             snapshot["optimization"]["subq"]["hint_enabled"] = variant.get("hint", False)
+            snapshot["generation"]["keep_partial_answer"] = pipe.keep_partial_answer
+            snapshot["optimization"]["context_order"] = pipe.context_order
             (dest / "config.json").write_text(
                 json.dumps(snapshot, ensure_ascii=False, indent=2), encoding="utf-8"
             )

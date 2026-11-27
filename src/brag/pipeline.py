@@ -73,6 +73,13 @@ def manifest_pages(path: str | Path) -> dict[str, int]:
     return {d["document_id"]: int(d["pages"]) for d in docs}
 
 
+def order_first_last(chunks: list[Chunk]) -> list[Chunk]:
+    """1등 근거는 맨 앞, 2등 근거는 맨 뒤에 둔다 (긴 입력 중간의 근거를 덜 쓰는 경향 대응; CX #142). 3개 미만이면 그대로."""
+    if len(chunks) < 3:
+        return list(chunks)
+    return [chunks[0], *chunks[2:], chunks[1]]
+
+
 def _replace_keeping_docs(chunks: list[Chunk], added: list[Chunk], limit: int) -> list[Chunk]:
     """보강 근거(added)를 넣고 limit 개로 맞춘다. 빼는 근거는 순위가 낮은 것부터, 같은 문서 근거가 2개 이상
     남는 문서의 것만 뺀다. 문서별 보강의 목적(문서 다양성)이 하나뿐인 다른 문서 근거를 밀어내지 않게 한다.
@@ -308,6 +315,12 @@ class RagPipeline:
         self.reasoner = Reasoner(rs) if rs.get("enabled") else None
         # 각주 덧붙임(optimization.footnote_attach, 기본 꺼짐): 답변에 쓴 값의 측정 기준 각주를 인용 청크 원문 그대로 덧붙임
         self.footnote_attach = bool((opt.get("footnote_attach") or {}).get("enabled"))
+        # 부분 답변 유지(generation.keep_partial_answer, 기본 꺼짐): 확인된 서술 뒤 '못 찾음'이 붙은 답을 거부로 바꾸지 않는다(CX #142)
+        self.keep_partial_answer = bool(cfg["generation"].get("keep_partial_answer", False))
+        # 근거 순서(optimization.context_order, 기본 그대로): first_last = 1등 근거 맨 앞·2등 근거 맨 뒤. 최종 근거 선택·압축 뒤, 결정론 힌트 번호 계산 전에 적용
+        self.context_order = str(opt.get("context_order") or "")
+        if self.context_order not in ("", "first_last"):
+            raise ValueError("optimization.context_order 는 first_last 만 지원합니다")
         # 겹친 줄 제거(optimization.dedupe_overlap, 기본 꺼짐): 같은 쪽 조각 청크의 반복 줄을 생성 입력에서 지운다(정보 손실 없음)
         self.dedupe_overlap = bool((opt.get("dedupe_overlap") or {}).get("enabled"))
         # 예외·금지·제한 조건 강조(optimization.constraint_hint, 기본 꺼짐): 컨텍스트의 예외 문장을 일반 값보다 우선하는 조건으로 생성 질문 뒤에 덧붙인다
@@ -825,6 +838,10 @@ class RagPipeline:
                         sel_reqs, chunks, bool(rinfo.get("complete")), question, term_ids
                     )
                 tr["context"] = [c.chunk_id for c in chunks]
+        if self.context_order == "first_last" and len(chunks) >= 3:
+            # 프롬프트 번호 순서만 바꾼다(검색 순위·응답 retrieved 순서는 그대로, 인용은 청크 ID 로 되돌림). 힌트 번호·관측 스냅샷은 이 순서를 따른다
+            chunks = order_first_last(chunks)
+            tr["context"] = [c.chunk_id for c in chunks]
         gen_question = question
         if self.reasoner is not None:
             prepared, tr["reason"] = self.reasoner.prepare(
@@ -876,6 +893,7 @@ class RagPipeline:
             verify_prompt=self.verify_prompt,
             repair_prompt=self.repair_prompt,
             repair_min_remaining_s=self.repair_min_remaining_s,
+            keep_partial=self.keep_partial_answer,
             **(
                 {"observe_context": True}
                 if self.cfg.get("optimization", {}).get("subq", {}).get("enabled", False)

@@ -1,0 +1,7 @@
+extends: bge_v16.yaml
+# 실험 후보(#143 bge_v16 은 복귀용으로 그대로 보존): CX(#142) 정책 이식 — v16_cx 프롬프트(중복 제거), 부분 답변 유지, 1등 근거 맨 앞·2등 맨 뒤.
+generation:
+  prompt_version: v16_cx
+  keep_partial_answer: true
+optimization:
+  context_order: first_last
