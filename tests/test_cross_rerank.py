@@ -137,3 +137,32 @@ def test_next_subchunks_limit_missing_and_fact_rows():
     assert next_subchunks([_sub(5, 1)], store.get, 0) == []
     assert next_subchunks([_sub(7, 1)], store.get, 2) == []  # 저장소에 없으면 넣지 않는다
     assert next_subchunks([_sub(5, 201)], store.get, 2) == []  # 표 사실 문장(>200)은 대상 아님
+
+
+def test_quantize_option_validation_and_kwargs(monkeypatch):
+    import sys
+    import types
+
+    import pytest
+
+    seen = {}
+
+    class FakeCE:
+        def __init__(self, model, **kw):
+            seen.update(kw)
+
+    monkeypatch.setitem(
+        sys.modules, "sentence_transformers", types.SimpleNamespace(CrossEncoder=FakeCE)
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "transformers",
+        types.SimpleNamespace(BitsAndBytesConfig=lambda **k: ("bnb", k)),
+    )
+    with pytest.raises(ValueError, match="quantize"):
+        CrossEncoderReranker("m", candidate_k=3, max_chars=10, quantize="int4")
+    CrossEncoderReranker("m", candidate_k=3, max_chars=10)
+    assert "model_kwargs" not in seen  # 기본(양자화 없음)은 기존 호출 그대로
+    CrossEncoderReranker("m", candidate_k=3, max_chars=10, device="cuda", quantize="int8")
+    assert seen["model_kwargs"] == {"quantization_config": ("bnb", {"load_in_8bit": True})}
+    assert seen["device"] == "cuda"
