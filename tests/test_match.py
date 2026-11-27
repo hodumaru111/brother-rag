@@ -151,6 +151,7 @@ def store_fn(tmp_path):
         fact(T730, "기능", "인쇄, 스캔, 복사"),
         fact(T830, "기능", "인쇄, 스캔, 복사"),
         fact(T930, "기능", "인쇄, 스캔, 복사, 팩스"),
+        fact(T730, "모뎀 속도", "-", status="dash_marked", section="팩스 기능"),
         fact(T830, "모뎀 속도", "-", status="dash_marked", section="팩스 기능"),
         fact(T930, "모뎀 속도", "14.4kbps", section="팩스 기능"),
         fact(T830, "Scan To 기능", "이미지, OCR, 이메일, 파일"),

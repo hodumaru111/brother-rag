@@ -29,6 +29,17 @@ from brag.reason.match import (
     procedural_reason,
     uncovered,
 )
+from brag.reason.units import (
+    BASE_UNIT,
+    THRESHOLD,
+    UNITS,
+    Threshold,
+    canon,
+    convert,
+    judge,
+    parse_thresholds,
+    values_in_dim,
+)
 
 TRUE, FALSE, UNKNOWN = "TRUE", "FALSE", "UNKNOWN"
 FUNCTION_LISTS = {
@@ -138,6 +149,15 @@ class Clause:
     terms: list[str] = field(default_factory=list)  # 값에 기재돼야 하는 용어
     qualifier: str | None = None
     aux: bool = False  # 보조 근거 줄(판정 논리에는 넣지 않고 값만 보여 준다)
+    link: Clause | None = field(
+        default=None, repr=False, compare=False
+    )  # 보조 줄이 짝지어진 구역 요구(같은 객체)
+    negate: bool = False  # '~가 없는/않는' — 이 요구의 TRUE/FALSE 를 뒤집는다(UNKNOWN 은 그대로)
+    cmps: list[Threshold] = field(
+        default_factory=list
+    )  # 수치 조건(예: 9kg 이하) — 단위가 같은 차원일 때만 환산해 비교한다
+    pos: int | None = field(default=None, compare=False)  # 질문 안 위치(절별 극성·연결어 해석용)
+    end: int | None = field(default=None, compare=False)
 
 
 @dataclass
@@ -152,6 +172,9 @@ class Plan:
     unaccounted: list[str] = field(
         default_factory=list
     )  # 질문에 나온 항목·모드 약어 중 어느 요구사항에도 반영되지 않은 것
+    asked: list[str] = field(
+        default_factory=list
+    )  # 질문이 묻는 속성 차원(비교 시 어느 수치를 쓸지 고른다)
 
 
 @dataclass
@@ -209,6 +232,14 @@ class FactStore:
             )
         return cls(cells)
 
+    def function_list_has(self, term: str) -> bool:
+        """어느 모델이든 제품 '기능' 목록에 이 기능이 적혀 있는가 — 목록이 그 기능의 유무를 구분하는 항목인지(목록 미기재 = 없음의 근거가 되는지) 판단한다."""
+        return any(
+            c.has(term)
+            for c in self.cells
+            if compact(c.attr) in {compact(f) for f in FUNCTION_LISTS}
+        )
+
     def find(self, model: str, clause: Clause) -> list[Cell]:
         out = []
         for c in self.by_model.get(model, []):
@@ -221,6 +252,77 @@ class FactStore:
 
 
 TOKEN = r"[A-Za-z][A-Za-z0-9+\-]{1,}|[가-힣]{2,}|\d+(?:\.\d+)?(?:매|초|kg|dB|dpi|%|페이지|GHz|MB)?"
+
+
+def _pos(pat: str, question: str) -> int | None:
+    m = re.search(pat, question, re.I)
+    return m.start() if m else None
+
+
+def _at(pat: str, question: str) -> dict:
+    m = re.search(pat, question, re.I)
+    return {"pos": m.start(), "end": m.end()} if m else {}
+
+
+NEG_CUE = re.compile(r"없|않|미지원|제외|못\s*하")
+OWN_PRED = re.compile(r"있|없|않|지원|포함|가진|갖춘|가능|이고|이며|이면서|하고|면서|제외")
+CONN_OR = re.compile(r"거나|또는|혹은")
+
+
+def _attach_thresholds(
+    thresholds: list[Threshold], main: list[Clause], store: FactStore
+) -> list[str]:
+    """수치 조건을 값에 같은 차원의 수치가 있는 항목에 붙인다. 붙일 곳이 없거나 모호하면 그 조건 문구를 돌려준다(부분 이해 → 전체 결론 보류)."""
+    left: list[str] = []
+    for t in thresholds:
+        cands = [
+            c
+            for c in main
+            if any(
+                values_in_dim(cell.value, t.dim) for m in store.models for cell in store.find(m, c)
+            )
+        ]
+        if len(cands) > 1:
+            before = [c for c in cands if c.pos is not None and c.pos < t.pos]
+            cands = [max(before, key=lambda c: c.pos or 0)] if before else []
+        if len(cands) == 1:
+            cands[0].cmps.append(t)
+        else:
+            left.append(t.text)
+    return left
+
+
+def _polarity_pass(question: str, main: list[Clause], op: str) -> tuple[str | None, str]:
+    """절마다 극성(~없는/않는)과 절 사이 연결어(AND/OR)를 읽어 clause.negate 와 op 를 정한다.
+    해석이 불확실하면(위치 불명·AND/OR 혼합·부정 표현이 어느 절에 걸리는지 불명) (None, 사유) → 호출자는 RAG 로 fallback."""
+    if len(main) == 1:
+        if op == "NOT":
+            main[0].negate = True
+        return op, "ok"
+    if any(c.pos is None or c.end is None for c in main):
+        return (None, "polarity_unresolved") if op in ("NOT", "OR") else (op, "ok")
+    order = sorted(main, key=lambda c: c.pos or 0)
+    segs: list[str] = []
+    for i, c in enumerate(order):
+        nxt = order[i + 1].pos if i + 1 < len(order) else len(question)
+        segs.append(question[c.end : nxt])
+    pol = [False] * len(order)
+    for i in range(len(order) - 1, -1, -1):
+        shared = i + 1 < len(order) and not OWN_PRED.search(segs[i])
+        pol[i] = pol[i + 1] if shared else bool(NEG_CUE.search(segs[i]))
+    between = segs[:-1]
+    has_or = any(CONN_OR.search(b) for b in between)
+    has_and = any(OWN_PRED.search(b) and not CONN_OR.search(b) for b in between)
+    if has_or and has_and:
+        return None, "mixed_connectors"
+    if op == "NOT" and not any(pol):
+        return None, "polarity_unresolved"
+    for c, n in zip(order, pol, strict=True):
+        c.negate = n
+    new_op = "OR" if has_or else "AND"
+    if new_op == "AND" and all(pol):
+        new_op = "NOT"
+    return new_op, "ok"
 
 
 def _tokens(q: str) -> list[str]:
@@ -254,6 +356,8 @@ def analyze_ex(
     # ADF 의 매수·폭·길이를 직접 물으면 ADF 는 '대상 항목'이고, 스캔 속도·해상도처럼 다른 항목의 조건으로 쓰이면 '조건 한정어'다
     adf_entity = "ADF" in quals and bool(asked_dims(question) & {"capacity", "extent"})
     qtext = ADF_PHRASE.sub(" ", question) if "ADF" in quals and not adf_entity else question
+    thresholds = parse_thresholds(question)
+    qtext = THRESHOLD.sub(" ", qtext)  # 수치 조건 문구(9kg 이하)는 값 용어가 아니라 비교 조건이다
     clauses: list[Clause] = []
     seen: set[str] = set()
     trigger: list[str] = []
@@ -271,7 +375,7 @@ def analyze_ex(
             )  # 쓴 구절은 지운다(일반 별칭이 다시 잡지 않게)
             if avail and avail[0] not in seen:
                 seen.add(avail[0])
-                clauses.append(Clause("attr", avail))
+                clauses.append(Clause("attr", avail, **_at(pat, question)))
     for sq in subqueries or []:  # 질문 분해 결과 재사용: 질문 본문에서 못 찾은 항목만 보충
         for pat, keys in ALIASES:
             if re.search(pat, ADF_PHRASE.sub(" ", sq), re.I):
@@ -286,7 +390,7 @@ def analyze_ex(
             qtext = qtext[: m.start()] + " " + qtext[m.end() :]
             if key not in seen:
                 seen.add(key)
-                clauses.append(Clause("attr", [key]))
+                clauses.append(Clause("attr", [key], **_at(pat, question)))
             implied.append((key, term))
     qc = compact(qtext)
     if (
@@ -296,17 +400,18 @@ def analyze_ex(
         and "자동문서급지대" not in seen
     ):
         seen.add("자동문서급지대")
-        clauses.append(Clause("attr", ["자동문서급지대"]))
+        clauses.append(Clause("attr", ["자동문서급지대"], **_at(ADF_PHRASE.pattern, question)))
         quals = [q for q in quals if q != "ADF"]
     for word, (section, pat) in SECTION_CLAUSES.items():
         if re.search(pat, qtext) and compact(section) in store.sections:
             if not any(compact("모뎀속도") in {compact(a) for a in c.key} for c in clauses):
-                clauses.append(Clause("section", [section]))
+                sec_cl = Clause("section", [section], **_at(pat, question))
+                clauses.append(sec_cl)
                 trigger.append(compact(word).lower())
                 if (
                     compact("기능") in store.attr_names
-                ):  # 기능 목록에 그 기능이 있는지도 함께 보여 준다
-                    clauses.append(Clause("attr", ["기능"], terms=[word], aux=True))
+                ):  # 기능 목록에 그 기능이 있는지도 함께 보여 준다(참고·교차 확인용 — 목록이 모든 기능을 나열한다고 가정하지 않는다)
+                    clauses.append(Clause("attr", ["기능"], terms=[word], aux=True, link=sec_cl))
 
     def listed_in_values(
         name: str,
@@ -373,6 +478,7 @@ def analyze_ex(
         if any(tl in a or a in tl for a in attr_words):
             continue
         terms.append(t)
+    unattached = _attach_thresholds(thresholds, [c for c in clauses if not c.aux], store)
     op = "NONE"
     if OP_EQ.search(question):
         op = "EQ"
@@ -407,6 +513,10 @@ def analyze_ex(
     if len(quals) == 1:
         for c in main:
             c.qualifier = quals[0]
+    if kind == "lookup" and any(c.cmps for c in main):
+        kind = "filter"  # 수치 조건이 있으면 값을 알려 주는 조회가 아니라 조건 판정이다(모델이 하나여도)
+        if op == "NONE":
+            op = "AND"
     if kind == "filter" and op == "NONE":
         op = "AND"
     if (
@@ -415,6 +525,7 @@ def analyze_ex(
         and len(main) == 1
         and not main[0].terms
         and not main[0].qualifier
+        and not main[0].cmps
     ):
         kind, op = "lookup", "NONE"  # 걸러 낼 조건이 없는 항목 한 개: 판정이 아니라 조회다
     main = [c for c in clauses if not c.aux]
@@ -453,19 +564,41 @@ def analyze_ex(
                 if re.search(pat, question, re.I)
             }:
                 unacc.append(w)
-    unacc = list(dict.fromkeys(unacc))
+    unacc = list(dict.fromkeys(unacc + unattached))
+    polarity_reason = "ok"
+    if kind == "filter":
+        new_op, polarity_reason = _polarity_pass(question, [c for c in clauses if not c.aux], op)
+        if new_op is not None:
+            op = new_op
+    main_now = [c for c in clauses if not c.aux]
+    pol_all = [c.negate for c in main_now]
     info = {
         "reason": "ok",
-        "polarity": "negative" if op == "NOT" else "positive",
+        "polarity": "negative"
+        if pol_all and all(pol_all)
+        else "mixed"
+        if any(pol_all)
+        else "positive",
         "asked": sorted(asked),
         "dropped": dropped,
         "uncovered": unc,
         "unaccounted": unacc,
     }
+    if polarity_reason != "ok":
+        return None, {**info, "reason": polarity_reason}
     if kind in ("filter", "compare") and (dropped or unc or unacc):
         # 복합 질문의 일부만 판단 가능하면 전체 결론(판정·비교)을 확정하지 않는다 → 기존 RAG
         return None, {**info, "reason": "partial_condition"}
-    plan = Plan(kind, list(models), clauses, op, dropped=dropped, uncovered=unc, unaccounted=unacc)
+    plan = Plan(
+        kind,
+        list(models),
+        clauses,
+        op,
+        dropped=dropped,
+        uncovered=unc,
+        unaccounted=unacc,
+        asked=sorted(asked),
+    )
     return plan, info
 
 
@@ -484,11 +617,30 @@ def _cell_state(cells: list[Cell], clause: Clause) -> tuple[str, list[Cell], str
         got = [c for c in live if all(c.has(t) for t in clause.terms)]
         if not got:
             if compact(clause.key[0]) in FUNCTION_LISTS:
-                # 제품 단위 '기능' 목록은 그 제품이 가진 기능 전체를 적은 칸이다 — 목록에 없으면 그 기능은 없는 것으로 본다(근거: 목록 기재).
-                # 이 예외는 기능 목록 항목에만 적용하며, 값 목록형(Scan To·인터페이스 등)의 미기재는 계속 UNKNOWN 이다.
-                return FALSE, live, "function_list_excludes:" + "/".join(clause.terms)
+                # 제품 '기능' 칸은 대표 기능을 적은 것이라 모든 기능을 나열했다고 가정하지 않는다 → 목록 미기재만으로는 FALSE 가 아니다(UNKNOWN).
+                # 같은 기능을 묻는 구역 칸이 '-' 로 표기된 경우에만 evaluate 가 두 근거를 합쳐 '없음' 으로 결론한다.
+                return UNKNOWN, live, "function_list_excludes:" + "/".join(clause.terms)
             return UNKNOWN, live, "term_not_listed:" + "/".join(clause.terms)
         live = got
+    if (
+        clause.cmps
+    ):  # 수치 조건: 같은 차원의 값만 환산해 비교, 값이 여럿이고 서로 다른 결론이면 판단하지 않는다
+        verdicts = []
+        for c in live:
+            sts = [judge(t, c.value) for t in clause.cmps]
+            if any(st == FALSE for st, _ in sts):
+                verdicts.append((FALSE, c, sts[0][1]))
+            elif all(st == TRUE for st, _ in sts):
+                verdicts.append((TRUE, c, sts[0][1]))
+            else:
+                bad = next(w for st, w in sts if st == UNKNOWN)
+                verdicts.append((UNKNOWN, c, bad))
+        trues = [c for st, c, _ in verdicts if st == TRUE]
+        if trues:
+            return TRUE, trues, "stated"
+        if all(st == FALSE for st, _, _ in verdicts):
+            return FALSE, live, verdicts[0][2]
+        return UNKNOWN, live, verdicts[0][2]
     return TRUE, live, "stated"
 
 
@@ -502,6 +654,10 @@ def _or3(vals: list[str]) -> str:
     if TRUE in vals:
         return TRUE
     return FALSE if all(v == FALSE for v in vals) else UNKNOWN
+
+
+def _neg(v: str) -> str:
+    return FALSE if v == TRUE else TRUE if v == FALSE else UNKNOWN
 
 
 def _num(s: str) -> tuple[float, str] | None:
@@ -518,13 +674,24 @@ def evaluate(plan: Plan, store: FactStore) -> Verdict:
     for m in plan.models:
         for i, cl in enumerate(plan.clauses):
             state[(m, i)] = _cell_state(store.find(m, cl), cl)
-    # 기능 구역 요구(예: 팩스 기능 구역이 '-' 이거나 칸 없음)에 함께 붙은 제품 기능 목록(보조 항목)이 그 기능을 제외하면, 구역 요구도 '없음(FALSE)' 으로 결합한다
+    # 제품 '기능' 목록은 모든 기능을 나열한 칸이라고 가정하지 않는다. 목록 미기재를 '없음(FALSE)' 의 근거로 쓰는 것은 다음을 모두 만족할 때만이다:
+    #  ① 같은 목록에 그 기능을 싣는 모델이 저장소에 있다(= 목록이 그 기능의 유무를 구분하는 항목이다. 어느 모델도 싣지 않은 기능이면 미기재가 의미 없다)
+    #  ② 이 모델의 짝지어진 구역 요구(예: 팩스 기능 구역)가 값이 아니다('-' 표기이거나 칸이 없음 — 값이 있으면 그 값이 우선)
+    # 짝은 명시적 link 로만 찾는다(바로 앞 절이라는 위치 가정 없음). '-' 표기를 근거로 말하는 것은 실제로 '-' 인 경우뿐이다(why 에 구분해 담는다).
     for i, cl in enumerate(plan.clauses):
-        if cl.aux and compact(cl.key[0]) in FUNCTION_LISTS and i > 0:
+        if cl.aux and cl.link is not None and compact(cl.key[0]) in FUNCTION_LISTS:
+            j = next((k for k, c in enumerate(plan.clauses) if c is cl.link), None)
+            if j is None or not all(store.function_list_has(t) for t in cl.terms):
+                continue
             for m in plan.models:
-                if state[(m, i)][0] == FALSE and state[(m, i - 1)][0] == UNKNOWN:
-                    prev = state[(m, i - 1)]
-                    state[(m, i - 1)] = (FALSE, prev[1], "function_list_excludes+" + prev[2])
+                aux_st, sec_st = state[(m, i)], state[(m, j)]
+                if (
+                    aux_st[0] == UNKNOWN
+                    and aux_st[2].startswith("function_list_excludes")
+                    and sec_st[0] == UNKNOWN
+                    and sec_st[2] in ("dash", "no_cell")
+                ):
+                    state[(m, j)] = (FALSE, aux_st[1], f"function_list_excludes+{sec_st[2]}")
     for m in plan.models:
         for i, _cl in enumerate(plan.clauses):
             st = state[(m, i)]
@@ -537,23 +704,55 @@ def evaluate(plan: Plan, store: FactStore) -> Verdict:
     if plan.kind == "filter":
         per = {}
         for m in plan.models:
-            vals = [state[(m, i)][0] for i, c in enumerate(plan.clauses) if not c.aux]
-            if plan.op == "NOT":
-                # '없는 모델' 질문: 값이 확인되면 '없는 모델'이 아님(FALSE), 기능 목록에서 제외돼 있으면 '없는 모델'(TRUE).
-                # 그 밖의 미기재·'-' 는 없다고 확정하지 않는다(UNKNOWN)
-                per[m] = FALSE if vals[0] == TRUE else TRUE if vals[0] == FALSE else UNKNOWN
-            elif plan.op == "OR":
-                per[m] = _or3(vals)
-            else:
-                per[m] = _and3(vals)
+            vals = [
+                _neg(state[(m, i)][0]) if c.negate else state[(m, i)][0]
+                for i, c in enumerate(plan.clauses)
+                if not c.aux
+            ]
+            per[m] = _or3(vals) if plan.op == "OR" else _and3(vals)
         result = {"per_model": per}
     elif plan.kind == "compare":
         result = _compare(plan, store, state)
     return Verdict(plan, rows, result, chunk_ids)
 
 
+_ASKED_DIM = {"weight": "mass", "noise": "noise", "resolution": "dpi", "life": "pages"}
+
+
+def _comparable(texts: list[str], asked: list[str]) -> list[float] | None:
+    """값 문자열들에서 같은 차원의 수치를 골라 기준 단위로 환산해 돌려준다(차원이 하나로 정해지지 않거나 한 칸에 서로 다른 값이 여럿이면 None)."""
+    per_cell = []
+    for t in texts:
+        dims: dict[str, list[tuple[float, str]]] = {}
+        for d in BASE_UNIT:
+            vs = values_in_dim(t, d)
+            if vs:
+                dims[d] = vs
+        per_cell.append(dims)
+    common = set.intersection(*(set(d) for d in per_cell)) if per_cell else set()
+    if len(common) > 1:  # 한 칸에 여러 차원(예: 크기 mm 와 무게 kg) — 질문이 묻는 차원으로만 고른다
+        want = {_ASKED_DIM[a] for a in asked if a in _ASKED_DIM} & common
+        common = want if len(want) == 1 else set()
+    if len(common) != 1:
+        return None
+    dim = next(iter(common))
+    out: list[float] = []
+    for dims in per_cell:
+        vals = {round(convert(v, u, BASE_UNIT[dim]) or 0.0, 9) for v, u in dims[dim]}
+        if len(vals) != 1:
+            return None
+        out.append(next(iter(vals)))
+    return out
+
+
+def _unit_dim(u: str) -> str:
+    return UNITS.get(canon(u) or "", (u, 1.0))[
+        0
+    ]  # 환산 가능한 단위는 차원(kg·g → mass)으로 같게 본다
+
+
 def _sig(c: Cell) -> tuple:
-    return (tuple(c.modes[:1]), tuple(c.standards[:1]), tuple(c.unit[:1]))
+    return (tuple(c.modes[:1]), tuple(c.standards[:1]), tuple(_unit_dim(u) for u in c.unit[:1]))
 
 
 def _compare(plan: Plan, store: FactStore, state) -> dict:
@@ -567,7 +766,12 @@ def _compare(plan: Plan, store: FactStore, state) -> dict:
         if any(st != TRUE for _, st, _ in vals):
             out["items"].append({"label": label, "result": UNKNOWN, "why": "일부 항목 값 미기재"})
         else:
-            nums = [(n, _num(cells[0].value)) for n, _, cells in vals]
+            conv = _comparable([cells[0].value for _, _, cells in vals], plan.asked)
+            nums = (
+                [(vals[k][0], (v, "")) for k, v in enumerate(conv)]
+                if conv is not None
+                else [(n, _num(cells[0].value)) for n, _, cells in vals]
+            )
             if any(x is None for _, x in nums) or len({x[1] for _, x in nums if x}) > 1:
                 out["items"].append(
                     {"label": label, "result": UNKNOWN, "why": "수치·단위가 달라 비교 불가"}
@@ -613,7 +817,12 @@ def _compare(plan: Plan, store: FactStore, state) -> dict:
                 {"label": label, "result": TRUE if same else FALSE, "why": "기재된 값 문자열 비교"}
             )
             continue
-        nums = [(m, _num(cells[0].value)) for m, _, cells in vals]
+        conv = _comparable([cells[0].value for _, _, cells in vals], plan.asked)
+        nums = (
+            [(vals[k][0], (v, "")) for k, v in enumerate(conv)]
+            if conv is not None
+            else [(m, _num(cells[0].value)) for m, _, cells in vals]
+        )
         if any(x is None for _, x in nums) or len({x[1] for _, x in nums if x}) > 1:
             out["items"].append({"label": label, "result": UNKNOWN, "why": "수치·단위 해석 불가"})
             continue
@@ -653,6 +862,10 @@ def render(v: Verdict, numbers: dict[str, int]) -> str:
         label = cl.key[0] + (f"[{'+'.join(cl.terms)}]" if cl.terms else "")
         if cl.qualifier:
             label += f"({cl.qualifier})"
+        if cl.cmps:
+            label += "[" + ", ".join(t.text for t in cl.cmps) + "]"
+        if cl.negate:
+            label += "(없음을 묻는 조건)"
         if r["state"] == TRUE:
             c0 = r["cells"][0]
             ref = ",".join(f"[{numbers[x]}]" for x in c0.chunk_ids if x in numbers)
@@ -668,10 +881,20 @@ def render(v: Verdict, numbers: dict[str, int]) -> str:
             lines.append(
                 f"- {r['model']} {label}: 확인됨 → {txt}{cond}{(' 각주=' + foot) if foot else ''}{(' 근거 ' + ref) if ref else ''}"
             )
-        elif r["state"] == FALSE and "function_list_excludes" in r["why"]:
+        elif r["state"] == FALSE and r["why"].startswith("function_list_excludes+"):
             got = "; ".join(_short(c.value, 60) for c in r["cells"][:1])
+            basis = (
+                "표에 '-' 로 표기되어 있고 제품 기능 목록에도 포함되지 않음(두 근거 일치)"
+                if r["why"].endswith("+dash")
+                else f"제품 기능 목록({got})에 포함되지 않고 해당 구역 표에도 이 모델의 값이 없음(같은 목록에 이 기능을 싣는 모델이 있어 목록이 유무를 구분함)"
+            )
             lines.append(
-                f"- {r['model']} {label}: 해당 기능 없음 → 제품 기능 목록({got})에 포함되지 않음(표의 '-' 표기와 일치). 이 모델에는 해당 기능이 없다고 답할 수 있음"
+                f"- {r['model']} {label}: 해당 기능 없음 → {basis}. 이 모델에는 해당 기능이 없다고 답할 수 있음"
+            )
+        elif r["state"] == FALSE:  # 수치 조건 불충족 등 기재된 값끼리의 비교 결과
+            got = "; ".join(_short(c.value, 70) for c in r["cells"][:2])
+            lines.append(
+                f"- {r['model']} {label}: 조건 불충족 → 기재된 값 {got} ({r['why'].replace('numeric:', '비교한 값 ')})"
             )
         else:
             why = r["why"]
@@ -679,9 +902,15 @@ def render(v: Verdict, numbers: dict[str, int]) -> str:
                 msg = "표에 '-' 로만 표기됨(지원 여부를 단정하지 않음)"
             elif why == "no_cell":
                 msg = "해당 항목 칸이 자료에 없음(미확인)"
+            elif why.startswith("function_list_excludes"):
+                got = "; ".join(_short(c.value, 60) for c in r["cells"][:1])
+                msg = f"제품 기능 목록({got})에 해당 기능이 적혀 있지 않음. 이 목록은 모든 기능을 나열한 것이 아니므로 이것만으로 '없다'고 단정하지 말고, 자료에 기재된 사실만 답하세요"
             elif why.startswith("qualifier_missing"):
                 got = "; ".join(_short(c.value, 60) for c in r["cells"][:1])
                 msg = f"요청한 조건({why.split(':')[1]}) 값이 자료에 기재되지 않음(미확인). 기재된 값: {got}"
+            elif why.startswith(("no_value_in_dimension", "ambiguous_values")):
+                got = "; ".join(_short(c.value, 70) for c in r["cells"][:1])
+                msg = f"수치 조건과 같은 종류의 값이 없거나 하나로 정해지지 않아 비교할 수 없음({why}). 기재된 값: {got}"
             else:
                 got = "; ".join(_short(c.value, 70) for c in r["cells"][:1])
                 msg = f"요청한 용어({why.split(':')[1]})가 기재된 값에 없음(미기재, 미지원으로 단정 금지). 기재된 값: {got}"
