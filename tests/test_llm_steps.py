@@ -926,3 +926,40 @@ def test_qwen_reranker_configs():
         assert lr["enabled"] and lr["model"] == "Qwen/Qwen3-Reranker-4B"
         assert (lr["device"], lr["quantize"]) == ("cuda", "int8")
         assert cfg["optimization"]["llm_rerank"]["enabled"] is llm
+
+
+def test_v13_cx_config_chain():
+    from brag.config import load_config
+    from brag.generate.prompt import load_template
+
+    base = load_config(
+        "configs/experiments/B_hybrid_minmax_v13_sub400o3p_tf_af_xrr20_k5_mx_sq3nx3_r8.yaml"
+    )
+    cx = load_config(
+        "configs/experiments/B_hybrid_minmax_v13cx_sub400o3p_tf_af_xrr20_k5_mx_sq3nx3_r8.yaml"
+    )
+    d1 = load_config(
+        "configs/experiments/B_hybrid_minmax_v13cx_bro_v3_d1_xrr20_k5_mx_sq3nx3_r8.yaml"
+    )
+    # 검색·색인·리랭커·근거 조립은 v13 r8 그대로이고, 생성 프롬프트·부분 답변 유지·근거 순서만 다르다
+    assert cx["retrieval"] == base["retrieval"] and cx["data"] == base["data"]
+    assert {k: v for k, v in cx["optimization"].items() if k != "context_order"} == base[
+        "optimization"
+    ]
+    assert cx["optimization"]["context_order"] == "first_last"
+    assert (
+        cx["generation"]["prompt_version"] == "v13_cx" and cx["generation"]["keep_partial_answer"]
+    )
+    assert d1["data"]["chunks"].endswith("chunks_sub400o3p_tf_af_bro_v3_d1.jsonl")
+    assert {**d1, "name": cx["name"], "data": cx["data"]} == cx
+    tpl = load_template("v13_cx")
+    assert load_template("v13") in tpl  # v13 규칙 전체를 그대로 포함
+    assert "{context}" in tpl and "{question}" in tpl and "{models}" in tpl
+    assert "INSUFFICIENT_EVIDENCE" in tpl and "[추가 답변 지침" in tpl
+
+
+def test_order_first_last():
+    from brag.pipeline import order_first_last
+
+    assert order_first_last([1, 2, 3, 4, 5]) == [1, 3, 4, 5, 2]
+    assert order_first_last([1, 2]) == [1, 2] and order_first_last([]) == []

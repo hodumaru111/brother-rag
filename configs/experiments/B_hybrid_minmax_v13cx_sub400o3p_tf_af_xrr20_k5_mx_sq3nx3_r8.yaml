@@ -1,0 +1,8 @@
+extends: B_hybrid_minmax_v13_sub400o3p_tf_af_xrr20_k5_mx_sq3nx3_r8.yaml
+# B 제안 CX (11/27): #129 v13 제출 구성(r8) + 답변 완전성 지침 프롬프트(v13_cx) + 부분 답변 유지 + 근거 순서 first_last.
+# 검색·색인·리랭커·근거 조립은 v13 r8 그대로. 데이터는 브로슈어 없는 3,055청크.
+generation:
+  prompt_version: v13_cx
+  keep_partial_answer: true
+optimization:
+  context_order: first_last
