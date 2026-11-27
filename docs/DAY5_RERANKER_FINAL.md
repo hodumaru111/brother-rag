@@ -61,3 +61,10 @@ configs/experiments/DAY5_reranker_qwen_candidate.yaml
 
 API/embedding/download/model loads = 0; incremental API cost $0. Next: final static
 checks, Draft PR. Existing Gold/replay/accuracy evaluations were not repeated.
+
+
+Draft: https://github.com/hodumaru111/brother-rag/pull/141 (base PR135).
+Related: PR139 request provenance and PR140 PR137-derived generation candidate.
+Profiles/checker implementation 71560f8. Final HEAD adds this handoff note only.
+Final SHA/revisions/code-forwarding/template verification remain unbound; checker
+intentionally reports NOT READY. Six new tests passed; no old evaluation repeated.
