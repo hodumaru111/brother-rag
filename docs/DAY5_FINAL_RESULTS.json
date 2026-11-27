@@ -523,5 +523,11 @@
    ],
    "lost_questions": []
   }
- }
+ },
+ "max30_per_draw_composite": [
+  91.02,
+  92.04
+ ],
+ "max30_mean_composite": 91.53,
+ "max30_min_of_runs_composite": 88.47
 }
