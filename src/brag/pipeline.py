@@ -207,6 +207,7 @@ class RagPipeline:
                 max_length=int(lc.get("max_length", 512)),
                 search_weight=float(lc.get("search_weight", 0.0)),
                 cache_dir=lc.get("cache_dir"),
+                quantize=lc.get("quantize"),
             )
             # 질문 모델이 2개 이상이면 모델마다 본문에 그 모델 이름이 나오는 근거를 per_model 개 남긴다 (0=끔)
             self.local_per_model = int(lc.get("per_model", 0))

@@ -34,9 +34,12 @@ class CrossEncoderReranker:
         max_length: int = 512,
         search_weight: float = 0.0,
         cache_dir: str | None = None,
+        quantize: str | None = None,
     ) -> None:
         if candidate_k < 1 or max_chars < 1 or batch_size < 1:
             raise ValueError("local_rerank candidates·max_chars·batch_size 는 1 이상이어야 합니다")
+        if quantize not in (None, "", "int8"):
+            raise ValueError("local_rerank.quantize 는 int8 만 지원합니다")
         if not 0.0 <= search_weight <= 1.0:
             raise ValueError("local_rerank.search_weight 는 0~1 이어야 합니다")
         self.candidate_k = candidate_k
@@ -51,12 +54,19 @@ class CrossEncoderReranker:
             ) from e
         # local_files_only: 실행 중 모델 내려받기(외부 호출)를 막는다. 캐시에 없으면 시작할 때 실패.
         # cache_dir: .env 의 HF_HOME 과 모델 캐시 위치가 다를 때 설정으로 지정한다
+        # quantize=int8: 큰 LLM 기반 리랭커(예: Qwen3-Reranker-4B)를 GPU 메모리에 맞추려고 8비트로 올린다 (bitsandbytes)
+        model_kwargs: dict[str, Any] = {}
+        if quantize == "int8":
+            from transformers import BitsAndBytesConfig
+
+            model_kwargs["quantization_config"] = BitsAndBytesConfig(load_in_8bit=True)
         self.model: Any = CrossEncoder(
             model,
             device=device,
             max_length=max_length,
             local_files_only=True,
             cache_folder=cache_dir,
+            **({"model_kwargs": model_kwargs} if model_kwargs else {}),
         )
 
     def rerank(self, question: str, chunks: list[Chunk]) -> list[Chunk]:

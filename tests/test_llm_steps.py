@@ -912,3 +912,17 @@ def test_v16_lean_config_chain():
     assert "{context}" in tpl and "{question}" in tpl and "{models}" in tpl
     assert (lr["per_query"], lr["next_chunks"]) == (1, 2)
     assert cfg["optimization"]["extra_rows"]["max_chunks"] == 4
+
+
+def test_qwen_reranker_configs():
+    from brag.config import load_config
+
+    for path, llm in (
+        ("configs/experiments/B_hybrid_minmax_v16_sub400o3p_tf_af_qwen4b_k5_mx_lean.yaml", False),
+        ("configs/experiments/B_hybrid_minmax_v7_k8_qwen4b.yaml", False),
+    ):
+        cfg = load_config(path)
+        lr = cfg["optimization"]["local_rerank"]
+        assert lr["enabled"] and lr["model"] == "Qwen/Qwen3-Reranker-4B"
+        assert (lr["device"], lr["quantize"]) == ("cuda", "int8")
+        assert cfg["optimization"]["llm_rerank"]["enabled"] is llm
