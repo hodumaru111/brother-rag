@@ -34,6 +34,9 @@ class Requirement:
     attributes: tuple[str, ...] = ()
     kind: Kind = Kind.UNKNOWN
     constraints: tuple[str, ...] = ()
+    subattributes: tuple[str, ...] = ()
+    units: tuple[str, ...] = ()
+    operator: str = "UNKNOWN"  # supplied by common parser; no local AND/OR inference
 
 
 @dataclass(frozen=True)

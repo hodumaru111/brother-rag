@@ -30,3 +30,15 @@ Branch: exp/A-day5-subq-completeness. No #136 integration.
 - Unknown evidence never implies an unsupported answer; global completeness stays UNKNOWN.
 - Out-of-context citation IDs are structural diagnostics, not false-answer verdicts.
 - Validation: no LLM imports/calls, no shared hooks installed; tests next.
+
+## Resume checkpoint (P0 complete; P1/P2/P3 in progress)
+- Preserved HEAD 04884d1 and existing uncommitted adapters/tests; no rewrite of implementation.
+- `adapters.from_result` completed; serialized query boundaries are unverified and
+  never zipped to legacy subquery_ranked. Existing 33 dedicated tests passed before resume.
+- Added optional subattributes/units/operator metadata; common parser supplies values.
+- F4 contracts read only: select.Requirement is model/clause/state/IDs/status,
+  engine.Plan carries op and unresolved fields; match.compatible is a dimension gate,
+  not a complete semantic evidence validator.
+- `common.observe_selector` preserves an explicitly bound row but leaves UNKNOWN;
+  selector SATISFIED / engine TRUE must not be promoted to semantic support.
+- Next: missing safety tests, F1/F2 offline aggregate, final Ruff/pytest, Draft PR.
