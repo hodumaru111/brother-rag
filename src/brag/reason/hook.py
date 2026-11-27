@@ -11,7 +11,8 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from brag.reason.engine import UNKNOWN, FactStore, analyze, evaluate, render
+from brag.reason.engine import UNKNOWN, FactStore, analyze_ex, evaluate, render
+from brag.retrieve.relation import resolve_data_path
 from brag.schemas import Chunk
 
 BROCHURE = re.compile(r"브로슈어|카탈로그|제품\s*소개서")
@@ -26,7 +27,7 @@ class Prepared:
 
 class Reasoner:
     def __init__(self, cfg: dict[str, Any]) -> None:
-        self.facts = FactStore.load(cfg["facts"])
+        self.facts = FactStore.load(resolve_data_path(cfg["facts"]))
         self.add_sources = bool(cfg.get("add_sources", True))
         self.max_add = int(cfg.get("max_add", 4))
         self.stats = {"asked": 0, "applied": 0, "fallback": 0}
@@ -40,10 +41,13 @@ class Reasoner:
         lookup,
     ) -> tuple[Prepared | None, dict[str, Any]]:
         self.stats["asked"] += 1
-        plan = analyze(question, models, self.facts, subqueries)
+        plan, info = analyze_ex(question, models, self.facts, subqueries)
         if plan is None:
             self.stats["fallback"] += 1
-            return None, {"applicable": False, "reason": "out_of_scope"}
+            return None, {
+                "applicable": False,
+                **info,
+            }  # reason: no_model·procedural·dim_mismatch·partial_condition 등
         verdict = evaluate(plan, self.facts)
         main = [r for r in verdict.rows if not plan.clauses[r["clause"]].aux]
         if all(r["state"] == UNKNOWN and r["why"] == "no_cell" for r in main):
@@ -82,5 +86,8 @@ class Reasoner:
             },
             "added": [c.chunk_id for c in add],
             "per_model": verdict.result.get("per_model"),
+            "asked": info.get("asked"),
+            "dropped": info.get("dropped"),
+            "uncovered": info.get("uncovered"),
         }
         return Prepared(hint, add, tr), tr

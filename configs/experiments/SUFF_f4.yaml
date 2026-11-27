@@ -1,0 +1,12 @@
+extends: HANDOFF_F4.yaml
+# A 실행용(로컬 절대 경로): 데이터·색인·사실 파일이 PR #133 worktree 에 있다. 값은 HANDOFF_F4 와 같고 경로 표기만 다르다.
+data:
+  chunks: C:/dev/brag-a-day5-prtr/data/processed/chunks_sub400o3p_tf_af_bro_v3_d1.jsonl
+  index_dir: C:/dev/brag-a-day5-prtr/data/index.sub400o3ptf_af_bro_v3_d1
+optimization:
+  relation:
+    facts: C:/dev/brag-a-day5-prtr/.cache/day5/build/facts.jsonl
+  reasoning:
+    facts: C:/dev/brag-a-day5-prtr/.cache/day5/build/facts.jsonl
+  selector:
+    facts: C:/dev/brag-a-day5-prtr/.cache/day5/build/facts.jsonl

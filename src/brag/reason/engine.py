@@ -21,13 +21,19 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from brag.reason.match import (
+    PROCEDURAL,
+    asked_dims,
+    compatible,
+    fact_dims,
+    procedural_reason,
+    uncovered,
+)
+
 TRUE, FALSE, UNKNOWN = "TRUE", "FALSE", "UNKNOWN"
 NL = "\n"
 
-PROCEDURE = re.compile(
-    r"어떻게\s*(?!되)|방법|절차|순서|메뉴|하려면|주의|설정(?:하|해|은|을|했)|변경(?:하|해)|해결|문제|오류|원인|눌러|저장하려"
-)
-CROSS_SOURCE = re.compile(r"설명서|매뉴얼|QSG|퀵|빠른\s*설정|가이드")
+PROCEDURE = PROCEDURAL  # 호환 별칭: 정의는 brag.reason.match
 OP_EQ = re.compile(r"같은가|같나|같은지|동일|다른가|다른지|차이")
 OP_MAX = re.compile(
     r"가장\s*(?:큰|크|많|빠른|높|넓)|더\s*(?:큰|크|많|빠른|높|넓)|(?:최대|최고)\s*인\s*모델"
@@ -127,6 +133,11 @@ class Plan:
     clauses: list[Clause]
     op: str  # AND | OR | NOT | EQ | MAX | MIN | NONE
     unresolved: list[str] = field(default_factory=list)
+    dropped: list[str] = field(default_factory=list)  # 질문이 묻는 속성 차원과 맞지 않아 버린 항목
+    uncovered: list[str] = field(default_factory=list)  # 묻는 차원 중 사실로 다루지 못하는 것
+    unaccounted: list[str] = field(
+        default_factory=list
+    )  # 질문에 나온 항목·모드 약어 중 어느 요구사항에도 반영되지 않은 것
 
 
 @dataclass
@@ -148,9 +159,14 @@ class FactStore:
         self.sections = {compact(c.section or "") for c in self.cells if c.section}
         # 값 어휘: 항목마다 값에 나타나는 용어(콤마·슬래시 등으로 쪼갠 토큰)
         self.vocab: set[str] = set()
+        self.vocab_all: set[str] = (
+            set()
+        )  # 값 + 측정 모드·기준 약어(FCOT·ESAT 등): 질문에 나온 약어가 반영됐는지 볼 때만 쓴다
         for c in self.cells:
             for t in re.findall(TOKEN, c.value):
                 self.vocab.add(t.lower())
+            for t in re.findall(TOKEN, c.value + " " + " ".join(c.modes + c.standards)):
+                self.vocab_all.add(t.lower())
 
     @classmethod
     def load(cls, path: str | Path) -> FactStore:
@@ -200,17 +216,30 @@ def _tokens(q: str) -> list[str]:
 def analyze(
     question: str, models: list[str], store: FactStore, subqueries: list[str] | None = None
 ) -> Plan | None:
-    """질문 → Plan. 지원 범위 밖이면 None(= 기존 RAG fallback).
+    return analyze_ex(question, models, store, subqueries)[0]
+
+
+def analyze_ex(
+    question: str, models: list[str], store: FactStore, subqueries: list[str] | None = None
+) -> tuple[Plan | None, dict]:
+    """질문 → (Plan, 판단 정보). 지원 범위 밖이면 Plan=None(= 기존 RAG fallback)이고 info['reason'] 에 사유를 담는다.
 
     subqueries: 파이프라인의 질문 분해 결과(하위 검색어). 항목 발견에만 쓰고(질문에서 못 찾은 항목을 보충) 용어·연산에는 쓰지 않는다.
     """
-    if not models or not set(models) <= store.models:
-        return None  # 모델 없음 / 저장소에 없는 모델(브로슈어 밖) — 임의로 좁히거나 확정하지 않는다
-    if PROCEDURE.search(question) or CROSS_SOURCE.search(question):
-        return None  # 절차형·교차 문서 질문은 규칙으로 처리하지 않는다
+    if not models:
+        return None, {"reason": "no_model"}
+    if not set(models) <= store.models:
+        return None, {
+            "reason": "model_not_in_store"
+        }  # 저장소에 없는 모델(브로슈어 밖) — 임의로 좁히거나 확정하지 않는다
+    why = procedural_reason(question)
+    if why:
+        return None, {"reason": why}  # 절차·설치·설정·교차 문서 질문은 규칙으로 처리하지 않는다
     quals = [k for k, p in QUALIFIERS.items() if re.search(p, question, re.I)]
     # ADF 는 다른 항목(스캔 속도 등)과 함께 물으면 '조건'이므로 별칭 매칭에서 지운다
-    qtext = ADF_PHRASE.sub(" ", question) if "ADF" in quals else question
+    # ADF 의 매수·폭·길이를 직접 물으면 ADF 는 '대상 항목'이고, 스캔 속도·해상도처럼 다른 항목의 조건으로 쓰이면 '조건 한정어'다
+    adf_entity = "ADF" in quals and bool(asked_dims(question) & {"capacity", "extent"})
+    qtext = ADF_PHRASE.sub(" ", question) if "ADF" in quals and not adf_entity else question
     clauses: list[Clause] = []
     seen: set[str] = set()
     trigger: list[str] = []
@@ -246,7 +275,13 @@ def analyze(
                 clauses.append(Clause("attr", [key]))
             implied.append((key, term))
     qc = compact(qtext)
-    if "ADF" in quals and not clauses and compact("자동문서급지대") in store.attr_names:
+    if (
+        "ADF" in quals
+        and (adf_entity or not clauses)
+        and compact("자동문서급지대") in store.attr_names
+        and "자동문서급지대" not in seen
+    ):
+        seen.add("자동문서급지대")
         clauses.append(Clause("attr", ["자동문서급지대"]))
         quals = [q for q in quals if q != "ADF"]
     for word, (section, pat) in SECTION_CLAUSES.items():
@@ -281,7 +316,27 @@ def analyze(
             clauses.append(Clause("attr", [name]))
             trigger.append(name.lower())
     if not [c for c in clauses if not c.aux]:
-        return None
+        return None, {"reason": "no_clause"}
+    # 질문이 묻는 속성 차원(매수·폭/길이·속도·해상도…)과 맞지 않는 항목은 같은 항목으로 보지 않는다(키워드 일치만으로 매칭 금지)
+    asked = asked_dims(question)
+    dropped: list[str] = []
+    if asked:
+        kept: list[Clause] = []
+        for c in clauses:
+            if c.aux:
+                kept.append(c)
+                continue
+            cdims: set[str] = set()
+            for m in store.models:
+                for cell in store.find(m, c):
+                    cdims |= fact_dims(cell.attr, cell.unit, cell.value)
+            if compatible(asked, cdims):
+                kept.append(c)
+            else:
+                dropped.append(c.key[0])
+        clauses = kept
+        if not [c for c in clauses if not c.aux]:
+            return None, {"reason": "dim_mismatch", "asked": sorted(asked), "dropped": dropped}
     for key, term in implied:
         for c in clauses:
             if key in c.key and term not in c.terms:
@@ -315,13 +370,15 @@ def analyze(
         op = "NOT"
     elif OP_OR.search(question):
         op = "OR"
-    elif len([c for c in clauses if not c.aux]) > 1 and SELECT.search(question):
+    elif (
+        len([c for c in clauses if not c.aux]) > 1 and SELECT.search(question) and len(models) >= 2
+    ):
         op = "AND"
     kind = "lookup"
     if op in ("EQ", "MAX", "MIN"):
         kind = "compare"
-    elif op in ("AND", "OR", "NOT") or (SELECT.search(question) and len(models) > 1):
-        kind = "filter"
+    elif len(models) >= 2 and (op in ("AND", "OR", "NOT") or SELECT.search(question)):
+        kind = "filter"  # 모델 집합에서 고르는 판정은 질문에 모델이 둘 이상일 때만(한 모델은 조회)
     main = [c for c in clauses if not c.aux]
     if kind != "compare":
         for t in terms:  # 용어는 그 용어가 값에 나오는 항목(전 모델 기준)에, 없으면 항목이 하나일 때 그 항목에 붙인다
@@ -346,7 +403,55 @@ def analyze(
         and not main[0].qualifier
     ):
         kind, op = "lookup", "NONE"  # 걸러 낼 조건이 없는 항목 한 개: 판정이 아니라 조회다
-    return Plan(kind, list(models), clauses, op)
+    main = [c for c in clauses if not c.aux]
+    accepted_dims: list[set[str]] = []
+    for c in main:
+        d: set[str] = set()
+        for m in store.models:
+            for cell in store.find(m, c):
+                d |= fact_dims(cell.attr, cell.unit, cell.value)
+        accepted_dims.append(d)
+    unc = sorted(uncovered(asked, accepted_dims)) if asked else []
+    # 질문에 나온 모드·항목 약어(FCOT·ESAT·USB 등 영문 약어, 저장소 어휘에 있는 것)가 어느 요구사항에도 반영되지 않았으면 '일부만 이해한 질문'
+    covered_words = {compact(k).lower() for c in clauses for k in c.key} | {
+        t.lower() for c in clauses for t in c.terms
+    }
+    covered_words |= {c.qualifier.lower() for c in clauses if c.qualifier}
+    unacc = []
+    for w in re.findall(r"[A-Za-z][A-Za-z0-9/]{2,}", question):
+        wl = w.lower()
+        if (
+            re.fullmatch(r"[A-Za-z]{2,4}-[A-Za-z0-9]+", w)
+            or w.upper() == "ADF"
+            and not adf_entity
+            and "ADF" in quals
+        ):
+            continue
+        if (
+            wl in store.vocab_all
+            and wl not in covered_words
+            and not any(wl in cw or cw in wl for cw in covered_words | set(trigger))
+        ):
+            if wl not in {
+                x.lower()
+                for pat, _ in ALIASES
+                for x in re.findall(r"[A-Za-z]{3,}", pat)
+                if re.search(pat, question, re.I)
+            }:
+                unacc.append(w)
+    unacc = list(dict.fromkeys(unacc))
+    info = {
+        "reason": "ok",
+        "asked": sorted(asked),
+        "dropped": dropped,
+        "uncovered": unc,
+        "unaccounted": unacc,
+    }
+    if kind in ("filter", "compare") and (dropped or unc or unacc):
+        # 복합 질문의 일부만 판단 가능하면 전체 결론(판정·비교)을 확정하지 않는다 → 기존 RAG
+        return None, {**info, "reason": "partial_condition"}
+    plan = Plan(kind, list(models), clauses, op, dropped=dropped, uncovered=unc, unaccounted=unacc)
+    return plan, info
 
 
 def _cell_state(cells: list[Cell], clause: Clause) -> tuple[str, list[Cell], str]:
@@ -547,6 +652,12 @@ def render(v: Verdict, numbers: dict[str, int]) -> str:
                 got = "; ".join(_short(c.value, 70) for c in r["cells"][:1])
                 msg = f"요청한 용어({why.split(':')[1]})가 기재된 값에 없음(미기재, 미지원으로 단정 금지). 기재된 값: {got}"
             lines.append(f"- {r['model']} {label}: 미확인 → {msg}")
+    if p.dropped or p.uncovered or p.unaccounted:
+        lines.append(
+            "- ※ 질문이 함께 묻는 요구사항("
+            + ", ".join(p.dropped + p.uncovered + p.unaccounted)
+            + ")은 위 판단에 포함되지 않았습니다. 그 부분은 근거 원문에서 답하세요."
+        )
     if p.kind == "filter":
         per = v.result["per_model"]
         lab = {

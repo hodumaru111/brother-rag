@@ -28,12 +28,14 @@ ARMS = {
     "F1": "configs/experiments/HANDOFF_F1.yaml",
     "F2": "configs/experiments/HANDOFF_F2.yaml",
     "F3": "configs/experiments/HANDOFF_F3.yaml",
+    "F4": "configs/experiments/HANDOFF_F4.yaml",
 }
 SUFF_TWIN = {  # A 가 실제로 실행한 설정(로컬 절대 경로 포함) — 값이 같은지 점검용
     "BASE": "configs/experiments/SUFF_d3.yaml",
     "REASON": "configs/experiments/SUFF_reason.yaml",
     "F1": "configs/experiments/SUFF_pdr.yaml",
     "F2": "configs/experiments/SUFF_pdar.yaml",
+    "F4": "configs/experiments/SUFF_f4.yaml",
 }
 SETS = {
     "max30": "eval/day5_dev_v3.jsonl",
@@ -163,20 +165,44 @@ def cmd_run(a) -> int:
 
     api_cfg = load_config(ROOT / "configs/base.yaml")["api"]
     store = ChunkStore.from_jsonl(ROOT / CHUNKS)
+    only = [q for q in (a.only or "").split(",") if q]
     for arm in a.arms:
         for s in a.sets:
+            label, eval_path = set_label(s, only), ROOT / SETS[s]
+            if only:  # 지정한 문항만 새 평가 파일로 만들어 실행한다(전체 평가셋 결과와 디렉터리가 분리된다)
+                eval_path = write_only_eval(Path(a.out) / arm / label, ROOT / SETS[s], only)
             for k in range(1, a.draws + 1):
-                out = Path(a.out) / arm / s / f"d{k}"
+                out = Path(a.out) / arm / label / f"d{k}"
                 if (out / "api" / "records.jsonl").exists():
-                    print(f"건너뜀(완료): {arm}/{s}/d{k}")
+                    print(f"건너뜀(완료): {arm}/{label}/d{k}")
                     continue
                 if a.dry_run:
-                    print(f"[dry-run] {arm}/{s}/d{k}: brag.run {ARMS[arm]} {SETS[s]} → {out}")
+                    print(f"[dry-run] {arm}/{label}/d{k}: brag.run {ARMS[arm]} {eval_path} → {out}")
                     continue
-                run_dir = Path(run(str(ROOT / ARMS[arm]), str(ROOT / SETS[s]), str(out / "raw")))
+                run_dir = Path(run(str(ROOT / ARMS[arm]), str(eval_path), str(out / "raw")))
                 n_rec = convert_run(run_dir, out, api_cfg, store)
-                print(f"완료: {arm}/{s}/d{k} ({n_rec}문항) → {run_dir}")
+                print(f"완료: {arm}/{label}/d{k} ({n_rec}문항) → {run_dir}")
     return 0
+
+
+def set_label(s: str, only: list[str]) -> str:
+    """부분 문항 실행은 평가셋 이름에 '@only-<해시>' 를 붙여 전체 실행 결과와 섞이지 않게 한다."""
+    if not only:
+        return s
+    return f"{s}@only-{hashlib.sha1(','.join(sorted(only)).encode()).hexdigest()[:6]}"
+
+
+def write_only_eval(dest: Path, eval_path: Path, only: list[str]) -> Path:
+    rows = [ln for ln in eval_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    keep = [ln for ln in rows if json.loads(ln)["qid"] in set(only)]
+    missing = set(only) - {json.loads(ln)["qid"] for ln in keep}
+    if missing:
+        raise SystemExit(f"평가셋에 없는 qid: {sorted(missing)}")
+    dest.mkdir(parents=True, exist_ok=True)
+    out = dest / "eval_only.jsonl"
+    out.write_text(chr(10).join(keep) + chr(10), encoding="utf-8")
+    (dest / "only.txt").write_text(",".join(sorted(only)), encoding="utf-8")
+    return out
 
 
 def reason_stats(raw_dirs: list[Path]) -> dict:
@@ -224,15 +250,24 @@ def cmd_report(a) -> int:
     }
     base = Path(a.out)
     print(
-        f"{'구성/평가셋':14}{'회':>2}{'n':>4}{'Answer':>7}{'E변환전':>7}{'E_API':>6}{'Comp':>6}{'최저점':>6}{'부당':>5}{'정상':>5}{'거짓':>5}{'tok/q':>7}{'P95s':>6}"
+        f"{'구성/평가셋':22}{'회':>2}{'n':>4}{'Answer':>7}{'E변환전':>7}{'E_API':>6}{'Comp':>6}{'최저점':>6}{'부당':>5}{'정상':>5}{'거짓':>5}{'tok/q':>7}{'P95s':>6}"
     )
     for arm in ARMS:
-        for s in SETS:
-            ds = sorted((base / arm / s).glob("d*")) if (base / arm / s).exists() else []
+        labels = [
+            (d.name, d.name.split("@")[0])
+            for d in sorted((base / arm).glob("*"))
+            if d.is_dir() and d.name.split("@")[0] in SETS
+        ]
+        for lab, s in labels:
+            ds = sorted((base / arm / lab).glob("d*"))
             ds = [d for d in ds if (d / "api" / "records.jsonl").exists()]
             if not ds:
                 continue
             items = load_eval(ROOT / SETS[s])
+            only_file = base / arm / lab / "only.txt"
+            if only_file.exists():  # 부분 문항 실행: 그 문항만 집계
+                keep = set(only_file.read_text(encoding="utf-8").split(","))
+                items = {q: it for q, it in items.items() if q in keep}
             plain = summarize(items, g, [d / "plain" for d in ds])
             api = summarize(items, g, [d / "api" for d in ds])
             raws = [
@@ -240,7 +275,7 @@ def cmd_report(a) -> int:
                 for d in ds
                 if (d / "run_dir.txt").exists()
             ]
-            result["results"][f"{arm}/{s}"] = {
+            result["results"][f"{arm}/{lab}"] = {
                 "runs": len(ds),
                 "answer_sem": api["answer_sem"],
                 "evidence_before_conversion": plain["evidence"],
@@ -257,7 +292,7 @@ def cmd_report(a) -> int:
             }
             t = api["tokens_per_q"]["total"]
             print(
-                f"{arm + '/' + s:14}{len(ds):2d}{api['n']:4d}{api['answer_sem']:7.3f}{plain['evidence']:7.3f}{api['evidence']:6.3f}"
+                f"{arm + '/' + lab:22}{len(ds):2d}{api['n']:4d}{api['answer_sem']:7.3f}{plain['evidence']:7.3f}{api['evidence']:6.3f}"
                 f"{api['composite']:6.1f}{api['composite_min_of_runs']:6.1f}{api['unjust_refusal_per_run']:5.1f}"
                 f"{api['normal_refusal_per_run']:5.1f}{api['false_answer_per_run']:5.1f}{t:7.0f}{api['p95_latency_s']:6.1f}"
             )
@@ -265,6 +300,34 @@ def cmd_report(a) -> int:
     out.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"채점 호출 비용 ${g.cost:.4f} → {out}")
     return 0
+
+
+def cmd_g1(a) -> int:
+    """G1 로컬 검증(API 0). 후보 run 폴더와(선택) 기준선 run 폴더의 기록·trace 로 점검한다. 기록 없는 항목은 '미검증'."""
+    from brag.config import load_config
+
+    from .g1_check import run_g1
+
+    rows, data = run_g1(
+        ROOT / SETS[a.set],
+        Path(a.run),
+        Path(a.base_run) if a.base_run else None,
+        Path(a.chunks) if a.chunks else ROOT / CHUNKS,
+        Path(a.facts) if a.facts else ROOT / ".cache/day5/build/facts.jsonl",
+        load_config(ROOT / "configs/base.yaml")["api"],
+    )
+    for name, status, detail in rows:
+        print(f"[{status:3}] {name}: {detail}")
+    cnt = {k: sum(1 for _, s, _ in rows if s == k) for k in ("PASS", "FAIL", "미검증", "정보")}
+    print(
+        f"G1 요약: PASS {cnt['PASS']} / FAIL {cnt['FAIL']} / 미검증 {cnt['미검증']} / 정보 {cnt['정보']} — FAIL 이 있으면 수정·보류(실제 API 평가 금지), 미검증은 통과가 아니다"
+    )
+    if a.out:
+        Path(a.out).write_text(
+            json.dumps({"checks": rows, "data": data}, ensure_ascii=False, indent=1),
+            encoding="utf-8",
+        )
+    return 1 if cnt["FAIL"] else 0
 
 
 def main(argv=None) -> int:
@@ -278,12 +341,23 @@ def main(argv=None) -> int:
     r.add_argument("--out", default="runs/handoff")
     r.add_argument("--env-file")
     r.add_argument("--dry-run", action="store_true")
+    r.add_argument(
+        "--only",
+        help="쉼표로 구분한 qid 만 실행(평가셋 전체 결과와 분리 저장, 같은 명령 재개 가능)",
+    )
+    g = sub.add_parser("g1", help="G1 로컬 검증(API 0)")
+    g.add_argument("--set", choices=list(SETS), required=True)
+    g.add_argument("--run", required=True, help="후보 run 폴더(records.jsonl, trace.jsonl)")
+    g.add_argument("--base-run", help="기준선 run 폴더(같은 평가셋)")
+    g.add_argument("--chunks")
+    g.add_argument("--facts")
+    g.add_argument("--out")
     p = sub.add_parser("report")
     p.add_argument("--out", default="runs/handoff")
     p.add_argument("--env-file")
     p.add_argument("--cache", default=".cache/suff/grade_cache.jsonl")
     a = ap.parse_args(argv)
-    return {"check": cmd_check, "run": cmd_run, "report": cmd_report}[a.cmd](a)
+    return {"check": cmd_check, "run": cmd_run, "report": cmd_report, "g1": cmd_g1}[a.cmd](a)
 
 
 if __name__ == "__main__":
