@@ -1,0 +1,5 @@
+extends: HANDOFF_F1.yaml
+# [인계용 F2 = SUFF_pdar] F1 에서 관계 사실 배치만 prepend → after3.
+optimization:
+  relation:
+    place: after3

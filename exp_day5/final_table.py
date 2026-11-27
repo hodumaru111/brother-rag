@@ -23,6 +23,98 @@ def p95(xs: list[float]) -> float:
     return xs[min(len(xs) - 1, int(0.95 * len(xs)))] if xs else 0.0
 
 
+def summarize(items: dict, grader, dirs: list[Path]) -> dict:
+    """한 구성(여러 독립 회차)의 지표를 dict 로 계산한다. 회차별 값은 draws 에 담는다."""
+    runs = []
+    for d in dirs:
+        recs = {q: r for q, r in load_records(Path(d)).items() if q in items}
+        runs.append((recs, grader.grade_run(items, recs)))
+    comps, rows, draws = [], {}, []
+    unj = norm = false = 0
+    tok = {"dec": 0, "in": 0, "out": 0, "oth": 0}
+    lat: list[float] = []
+    n_rec = 0
+    for recs, sem in runs:
+        ans, evi = [], []
+        d_unj = d_norm = d_false = 0
+        for q, r in recs.items():
+            it = items[q]
+            s = score_item(it, r)
+            a_q = sem.get(q)
+            if a_q is not None:
+                ans.append(a_q)
+            if it["answerable"]:
+                e_q = s["evidence"] if s["evidence"] is not None else 0.0
+                evi.append(e_q)
+                d_unj += r["status"] == "insufficient_evidence"
+            else:
+                e_q = None
+                d_norm += r["status"] == "insufficient_evidence"
+                d_false += r["status"] == "answered"
+            rows.setdefault(q, []).append((a_q, e_q))
+            n_rec += 1
+            for c in r.get("llm_calls", []):
+                if c.get("cached"):
+                    continue
+                i, o = c.get("input_tokens", 0), c.get("output_tokens", 0)
+                if c.get("purpose") == "rewrite":
+                    tok["dec"] += i + o
+                elif c.get("purpose") == "generate":
+                    tok["in"] += i
+                    tok["out"] += o
+                else:
+                    tok["oth"] += i + o
+            if r.get("latency_ms"):
+                lat.append(r["latency_ms"] / 1000)
+        unj += d_unj
+        norm += d_norm
+        false += d_false
+        comps.append(100 * (0.7 * statistics.mean(ans) + 0.3 * statistics.mean(evi)))
+        draws.append(
+            {
+                "n": len(recs),
+                "answer_sem": statistics.mean(ans),
+                "evidence": statistics.mean(evi),
+                "composite": comps[-1],
+                "unjust_refusal": d_unj,
+                "normal_refusal": d_norm,
+                "false_answer": d_false,
+            }
+        )
+    mins_a, mins_e = [], []
+    for v in rows.values():
+        aa = [x[0] for x in v if x[0] is not None]
+        ee = [x[1] for x in v if x[1] is not None]
+        if aa:
+            mins_a.append(min(aa))
+        if ee:
+            mins_e.append(min(ee))
+    a_all = [x for _, s in runs for x in s.values() if x is not None]
+    e_all = [v[1] for vs in rows.values() for v in vs if v[1] is not None]
+    k = len(runs)
+    return {
+        "runs": k,
+        "n": len(rows),
+        "answer_sem": statistics.mean(a_all),
+        "evidence": statistics.mean(e_all),
+        "composite": statistics.mean(comps),
+        "composite_min_of_runs": 100
+        * (0.7 * statistics.mean(mins_a) + 0.3 * statistics.mean(mins_e)),
+        "unjust_refusal_per_run": unj / k,
+        "normal_refusal_per_run": norm / k,
+        "false_answer_per_run": false / k,
+        "tokens_per_q": {
+            "total": sum(tok.values()) / n_rec,
+            "decompose": tok["dec"] / n_rec,
+            "gen_input": tok["in"] / n_rec,
+            "gen_output": tok["out"] / n_rec,
+            "other": tok["oth"] / n_rec,
+        },
+        "p95_latency_s": p95(lat),
+        "draws": draws,
+    }
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--eval", type=Path, required=True)
@@ -48,63 +140,12 @@ def main(argv=None) -> int:
     )
     for spec in a.arms:
         label, _, dirs = spec.partition("=")
-        runs = []
-        for d in dirs.split(","):
-            recs = {q: r for q, r in load_records(Path(d)).items() if q in items}
-            sem = g.grade_run(items, recs)
-            runs.append((recs, sem))
-        comps, rows = [], {}
-        unj = norm = false = 0
-        tok = {"dec": 0, "in": 0, "out": 0, "oth": 0}
-        lat: list[float] = []
-        n_rec = 0
-        for recs, sem in runs:
-            ans, evi = [], []
-            for q, r in recs.items():
-                it = items[q]
-                s = score_item(it, r)
-                a_q = sem.get(q)
-                if a_q is not None:
-                    ans.append(a_q)
-                if it["answerable"]:
-                    e_q = s["evidence"] if s["evidence"] is not None else 0.0
-                    evi.append(e_q)
-                    unj += r["status"] == "insufficient_evidence"
-                else:
-                    e_q = None
-                    norm += r["status"] == "insufficient_evidence"
-                    false += r["status"] == "answered"
-                rows.setdefault(q, []).append((a_q, e_q))
-                n_rec += 1
-                for c in r.get("llm_calls", []):
-                    if c.get("cached"):
-                        continue
-                    i, o = c.get("input_tokens", 0), c.get("output_tokens", 0)
-                    if c.get("purpose") == "rewrite":
-                        tok["dec"] += i + o
-                    elif c.get("purpose") == "generate":
-                        tok["in"] += i
-                        tok["out"] += o
-                    else:
-                        tok["oth"] += i + o
-                if r.get("latency_ms"):
-                    lat.append(r["latency_ms"] / 1000)
-            comps.append(100 * (0.7 * statistics.mean(ans) + 0.3 * statistics.mean(evi)))
-        mins_a, mins_e = [], []
-        for v in rows.values():
-            aa = [x[0] for x in v if x[0] is not None]
-            ee = [x[1] for x in v if x[1] is not None]
-            if aa:
-                mins_a.append(min(aa))
-            if ee:
-                mins_e.append(min(ee))
-        a_all = [x for _, s in runs for x in s.values() if x is not None]
-        e_all = [v[1] for vs in rows.values() for v in vs if v[1] is not None]
-        k = len(runs)
+        s = summarize(items, g, [Path(d) for d in dirs.split(",")])
+        t = s["tokens_per_q"]
         print(
-            f"{label:16}{k:2d}{len(rows):4d}{statistics.mean(a_all):7.3f}{statistics.mean(e_all):6.3f}{statistics.mean(comps):6.1f}"
-            f"{100 * (0.7 * statistics.mean(mins_a) + 0.3 * statistics.mean(mins_e)):6.1f}{unj / k:5.1f}{norm / k:5.1f}{false / k:5.1f}"
-            f"{sum(tok.values()) / n_rec:7.0f}{tok['dec'] / n_rec:6.0f}{tok['in'] / n_rec:6.0f}{tok['out'] / n_rec:6.0f}{p95(lat):6.1f}"
+            f"{label:16}{s['runs']:2d}{s['n']:4d}{s['answer_sem']:7.3f}{s['evidence']:6.3f}{s['composite']:6.1f}"
+            f"{s['composite_min_of_runs']:6.1f}{s['unjust_refusal_per_run']:5.1f}{s['normal_refusal_per_run']:5.1f}{s['false_answer_per_run']:5.1f}"
+            f"{t['total']:7.0f}{t['decompose']:6.0f}{t['gen_input']:6.0f}{t['gen_output']:6.0f}{s['p95_latency_s']:6.1f}"
         )
     print(f"(채점 호출 비용 ${g.cost:.4f}; 부당거부·정상거부·거짓답은 회차 평균 건수)")
     return 0

@@ -1,0 +1,8 @@
+extends: DAY5_v13_bro_v3_d3_xdoc.yaml
+# [인계용] 기준선 + 결정론 추론(optimization.reasoning, 기본 꺼짐 옵션을 켠 구성). SUFF_reason 과 같은 값, 상대 경로.
+optimization:
+  reasoning:
+    enabled: true
+    facts: .cache/day5/build/facts.jsonl
+    add_sources: true
+    max_add: 4

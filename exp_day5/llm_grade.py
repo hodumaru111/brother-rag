@@ -54,6 +54,7 @@ class Grader:
         cfg["generation"]["reasoning_effort_by_purpose"] = {}
         self.client = LLMClient(cfg)
         self.cache_path = cache
+        cache.parent.mkdir(parents=True, exist_ok=True)
         self.cache: dict[str, dict] = {}
         if cache.exists():
             for ln in cache.read_text(encoding="utf-8").splitlines():
