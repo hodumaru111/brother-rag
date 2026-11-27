@@ -1,0 +1,143 @@
+{
+ "description": "#143 잔여 결함 수정 후보(fix143) 실제 평가. 내부 대리 점수(자기 채점), 공식 점수 아님. MAX30 = Gold review2. #143(d77b3c7) 결과는 docs/DAY5_FINAL_RESULTS.json 에 별도 보존.",
+ "candidate_sha": null,
+ "full": {
+  "v16/max30": {
+   "runs": 2,
+   "n": 30,
+   "answer_sem": 0.94375,
+   "evidence": 0.9224137931034483,
+   "composite": 93.73491379310343,
+   "composite_min_of_runs": 91.72174329501917,
+   "unjust_refusal_per_run": 0.0,
+   "normal_refusal_per_run": 1.0,
+   "false_answer_per_run": 0.0,
+   "tokens_per_q": {
+    "total": 3690.6833333333334,
+    "decompose": 321.73333333333335,
+    "gen_input": 3047.95,
+    "gen_output": 301.75,
+    "other": 19.25
+   },
+   "p95_latency_s": 12.670686200028285,
+   "draws": [
+    {
+     "n": 30,
+     "answer_sem": 0.9555555555555556,
+     "evidence": 0.9425287356321839,
+     "composite": 95.1647509578544,
+     "unjust_refusal": 0,
+     "normal_refusal": 1,
+     "false_answer": 0
+    },
+    {
+     "n": 30,
+     "answer_sem": 0.9319444444444445,
+     "evidence": 0.9022988505747126,
+     "composite": 92.30507662835248,
+     "unjust_refusal": 0,
+     "normal_refusal": 1,
+     "false_answer": 0
+    }
+   ]
+  },
+  "v16/dev30": {
+   "runs": 1,
+   "n": 30,
+   "answer_sem": 0.8833333333333333,
+   "evidence": 0.9074074074074074,
+   "composite": 89.05555555555556,
+   "composite_min_of_runs": 89.05555555555556,
+   "unjust_refusal_per_run": 0.0,
+   "normal_refusal_per_run": 2.0,
+   "false_answer_per_run": 1.0,
+   "tokens_per_q": {
+    "total": 3574.8333333333335,
+    "decompose": 304.76666666666665,
+    "gen_input": 3037.4666666666667,
+    "gen_output": 214.53333333333333,
+    "other": 18.066666666666666
+   },
+   "p95_latency_s": 14.0217474999954,
+   "draws": [
+    {
+     "n": 30,
+     "answer_sem": 0.8833333333333333,
+     "evidence": 0.9074074074074074,
+     "composite": 89.05555555555556,
+     "unjust_refusal": 0,
+     "normal_refusal": 2,
+     "false_answer": 1
+    }
+   ]
+  },
+  "v16/c": {
+   "runs": 1,
+   "n": 8,
+   "answer_sem": 0.9583333333333334,
+   "evidence": 1.0,
+   "composite": 97.08333333333331,
+   "composite_min_of_runs": 97.08333333333331,
+   "unjust_refusal_per_run": 0.0,
+   "normal_refusal_per_run": 0.0,
+   "false_answer_per_run": 0.0,
+   "tokens_per_q": {
+    "total": 3186.125,
+    "decompose": 324.5,
+    "gen_input": 2293.0,
+    "gen_output": 540.875,
+    "other": 27.75
+   },
+   "p95_latency_s": 12.2230075999978,
+   "draws": [
+    {
+     "n": 8,
+     "answer_sem": 0.9583333333333334,
+     "evidence": 1.0,
+     "composite": 97.08333333333331,
+     "unjust_refusal": 0,
+     "normal_refusal": 0,
+     "false_answer": 0
+    }
+   ]
+  }
+ },
+ "companion_check_143": {
+  "max30/api": {
+   "answer_sem": 0.9208,
+   "evidence": 0.9023,
+   "composite": 91.5273,
+   "composite_min_of_runs": 88.4732
+  },
+  "max30/plain": {
+   "answer_sem": 0.9208,
+   "evidence": 0.8764,
+   "composite": 90.7514,
+   "composite_min_of_runs": 87.4387
+  },
+  "dev30/api": {
+   "answer_sem": 0.9056,
+   "evidence": 0.9444,
+   "composite": 91.7222,
+   "composite_min_of_runs": 91.7222
+  },
+  "dev30/plain": {
+   "answer_sem": 0.9056,
+   "evidence": 0.9444,
+   "composite": 91.7222,
+   "composite_min_of_runs": 91.7222
+  },
+  "c/api": {
+   "answer_sem": 1.0,
+   "evidence": 1.0,
+   "composite": 100.0,
+   "composite_min_of_runs": 100.0
+  },
+  "c/plain": {
+   "answer_sem": 1.0,
+   "evidence": 1.0,
+   "composite": 100.0,
+   "composite_min_of_runs": 100.0
+  }
+ }
+}
