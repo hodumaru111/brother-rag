@@ -22,7 +22,7 @@ SETS = {  # 기호: (평가셋, 기존 전부 켠 기록(API 변환), ablation �
     "c": ("docs/DAY5_MAX30C_HELDOUT.jsonl", ".cache/safe/api/f6_c1"),
     "d": ("eval/dev_team.jsonl", ".cache/safe/api/f5_d30"),
 }
-ARMS = ("redraw", "nodk", "norq")
+ARMS = ("redraw", "nodk", "norq", "cand", "candv17")
 
 
 def run_dir(base: Path) -> Path:
@@ -114,6 +114,8 @@ def main(argv=None) -> int:
             ("nodk−redraw (dk 문항)", "nodk", "redraw", dk),
             ("norq−redraw (rq 문항)", "norq", "redraw", rq),
             ("orig−redraw (노이즈, 같은 구성 다른 추출)", "orig", "redraw", dk | rq),
+            ("cand−redraw (필터 힌트 모델별 지침 효과, 전체 문항)", "cand", "redraw", dk | rq),
+            ("candv17−cand (v17 프롬프트 효과, 전체 문항)", "candv17", "cand", dk | rq),
         ):
             if a_arm in scores and b_arm in scores:
                 d = {

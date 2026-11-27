@@ -70,6 +70,14 @@ class Selector:
         self.coverage = bool(cfg.get("coverage", False))
         self.dynamic_k = bool(cfg.get("dynamic_k", False))
         self.rows_quota = bool(cfg.get("rows_quota", False))
+        self.term_coverage = bool(cfg.get("term_coverage", False))
+        self.max_term_add = int(cfg.get("max_term_add", 2))
+        self.min_term_rel = float(
+            cfg.get("min_term_rel", 0.4)
+        )  # 보충 청크는 질문 핵심어와 이 비율 이상 겹쳐야 한다
+        self.max_term_df = int(
+            cfg.get("max_term_df", 3)
+        )  # 후보 중 이 수 이하의 청크에만 나오는 말만 '변별력 있는 요구 용어'로 본다
         self.max_add = int(cfg.get("max_add", 3))
         self.keep_head = int(cfg.get("keep_head", 3))
         self.min_rel = float(
@@ -78,7 +86,7 @@ class Selector:
 
     @property
     def enabled(self) -> bool:
-        return self.coverage or self.dynamic_k or self.rows_quota
+        return self.coverage or self.dynamic_k or self.rows_quota or self.term_coverage
 
     # ───────── 요구사항 ─────────
     def requirements(
@@ -141,6 +149,42 @@ class Selector:
         states = {s: sum(1 for q in reqs if q.status == s) for s in (SATISFIED, MISSING, UNKNOWN)}
         return add, {"states": states, "added": [c.chunk_id for c in add], "unresolved": unresolved}
 
+    # ───────── 1b. 요구 용어 coverage (사실 저장소 밖 질문: 설명서 절차·각주·예외 조건) ─────────
+    def term_coverage_add(
+        self, question: str, context: list[Chunk], candidates: list[Chunk]
+    ) -> tuple[list[Chunk], dict]:
+        """질문의 변별력 있는 핵심어(예: 금지·예외 조건어) 중 최종 컨텍스트 어느 청크에도 없는데 '기존 후보' 의 소수 청크에는 있는 것이 있으면, 그 용어당 후보 순위가 가장 높은 청크를 더한다.
+
+        사실 저장소(결정론 엔진) 범위 밖 질문은 요구사항 상태를 판정할 수 없어 coverage 가 동작하지 않는다 — 이 보완은 질문 용어가 근거에서 통째로 빠진 경우만 구제한다.
+        어휘 일치는 '근거가 충분하다' 의 판정이 아니라 '빠져 있으니 후보에서 하나 더 보여 준다' 는 추가 규칙이며(삭제 근거로 쓰지 않음), 새 후보를 만들지 않고 후보 순위를 바꾸지 않는다.
+        """
+        terms = sorted((t for t in question_terms(question) if len(t) >= 3), key=len, reverse=True)
+        body = re.sub(r"\s+", "", " ".join(c.text for c in context)).lower()
+        cand_body = [(c, re.sub(r"\s+", "", c.text).lower()) for c in candidates]
+        add: list[Chunk] = []
+        missing = [t for t in terms if t not in body]
+        for t in missing:
+            if len(add) >= self.max_term_add:
+                break
+            holders = [c for c, b in cand_body if t in b]
+            if not holders or len(holders) > self.max_term_df:
+                continue  # 어느 후보에도 없거나 너무 흔한 말(변별력 없음)
+            # 같은 용어를 가진 후보가 여럿이면 질문 핵심어와 본문·제목(절 경로)이 가장 많이 겹치는 것(동률이면 후보 순위 우선)
+            qs = set(question_terms(question))
+            scored = [
+                (qrel(f"{c.text} {c.title} {c.section_path or ''}", qs), qrel(c.title, qs), -n, c)
+                for n, c in enumerate(holders)
+                if c not in add
+            ]
+            if not scored:
+                continue
+            best = max(scored, key=lambda x: (x[0] + x[1], x[2]))
+            if best[0] >= self.min_term_rel and not any(
+                t in re.sub(r"\s+", "", a.text).lower() for a in add
+            ):
+                add.append(best[3])
+        return add, {"missing_terms": missing, "added": [c.chunk_id for c in add]}
+
     # ───────── 2. Dynamic Top-K ─────────
     def trim(
         self,
@@ -148,6 +192,7 @@ class Selector:
         chunks: list[Chunk],
         complete: bool = False,
         question: str = "",
+        protect: frozenset[str] | set[str] = frozenset(),
     ) -> tuple[list[Chunk], dict]:
         """확신 있을 때만 꼬리를 뺀다. 요구사항 근거 + 앞쪽 keep_head 개는 항상 남긴다. 검증 실패·불확실이면 원본 그대로."""
         ids = {c.chunk_id for c in chunks}
@@ -160,7 +205,7 @@ class Selector:
             return chunks, {**info, "trimmed": [], "fallback": "incomplete_requirements"}
         if not reqs or any(s != SATISFIED for s in states):
             return chunks, {**info, "trimmed": [], "fallback": "not_confident"}
-        protected = {c for q in reqs for c in q.chunk_ids if c in ids}
+        protected = {c for q in reqs for c in q.chunk_ids if c in ids} | (set(protect) & ids)
         terms = question_terms(question)
         # 요구사항 근거 + 앞쪽 head + 질문 핵심어와 충분히 겹치는 청크(다른 문서·다른 값을 담은 관련 근거, 예: 설명서의 같은 항목)는 남긴다
         keep = [

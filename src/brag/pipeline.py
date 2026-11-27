@@ -22,6 +22,7 @@ from brag.generate.select import select_lines, simple_tokenize
 from brag.generate.store import ChunkStore
 from brag.generate.units import UnitIndex
 from brag.models import extract_models, in_scope_codes
+from brag.reason.constraints import constraint_block
 from brag.reason.dedupe import dedupe_overlap
 from brag.reason.footnote import footnote_notes
 from brag.reason.hook import Reasoner
@@ -308,11 +309,18 @@ class RagPipeline:
         self.footnote_attach = bool((opt.get("footnote_attach") or {}).get("enabled"))
         # 겹친 줄 제거(optimization.dedupe_overlap, 기본 꺼짐): 같은 쪽 조각 청크의 반복 줄을 생성 입력에서 지운다(정보 손실 없음)
         self.dedupe_overlap = bool((opt.get("dedupe_overlap") or {}).get("enabled"))
+        # 예외·금지·제한 조건 강조(optimization.constraint_hint, 기본 꺼짐): 컨텍스트의 예외 문장을 일반 값보다 우선하는 조건으로 생성 질문 뒤에 덧붙인다
+        self.constraint_hint = bool((opt.get("constraint_hint") or {}).get("enabled"))
         # 요구사항 단위 근거 선택(optimization.selector, 기본 꺼짐): coverage / dynamic_k / rows_quota 를 각각 독립 옵션으로 켠다
         sl = opt.get("selector") or {}
         self.selector = (
             Selector(sl)
-            if (sl.get("coverage") or sl.get("dynamic_k") or sl.get("rows_quota"))
+            if (
+                sl.get("coverage")
+                or sl.get("dynamic_k")
+                or sl.get("rows_quota")
+                or sl.get("term_coverage")
+            )
             else None
         )
         for step, name in (
@@ -766,9 +774,28 @@ class RagPipeline:
         if self.dedupe_overlap:
             chunks = dedupe_overlap(chunks)
             tr["context"] = [c.chunk_id for c in chunks]
-        if self.selector is not None and (self.selector.coverage or self.selector.dynamic_k):
+        if self.selector is not None and (
+            self.selector.coverage or self.selector.dynamic_k or self.selector.term_coverage
+        ):
             sel_reqs, rinfo = self.selector.requirements(question, models, queries[1:])
             tr["selector"] = {"info": rinfo}
+            term_ids: set[str] = set()
+            if (
+                self.selector.term_coverage
+            ):  # 질문 용어가 컨텍스트에서 통째로 빠진 경우만 기존 후보에서 보충
+                have = {c.chunk_id for c in chunks}
+                cands = [
+                    ch
+                    for h in retrieval[self.stage]
+                    if h.chunk_id not in have and (ch := self.store.get(h.chunk_id)) is not None
+                ]
+                t_added, tr["selector"]["term_coverage"] = self.selector.term_coverage_add(
+                    question, chunks, cands
+                )
+                chunks = chunks + t_added
+                term_ids = {c.chunk_id for c in t_added}
+                if t_added:
+                    tr["context"] = [c.chunk_id for c in chunks]
             if sel_reqs:
                 if (
                     self.selector.coverage
@@ -785,7 +812,7 @@ class RagPipeline:
                     chunks = chunks + added
                 if self.selector.dynamic_k:
                     chunks, tr["selector"]["dynamic_k"] = self.selector.trim(
-                        sel_reqs, chunks, bool(rinfo.get("complete")), question
+                        sel_reqs, chunks, bool(rinfo.get("complete")), question, term_ids
                     )
                 tr["context"] = [c.chunk_id for c in chunks]
         gen_question = question
@@ -816,6 +843,9 @@ class RagPipeline:
                             )
                     retrieval[self.stage] = tail
                     tr["context"] = [c.chunk_id for c in chunks]
+        if self.constraint_hint:
+            block, tr["constraints"] = constraint_block(question, chunks, models)
+            gen_question += block
         gen = generate_answer(
             gen_question,
             chunks,
