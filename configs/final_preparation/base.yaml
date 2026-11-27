@@ -1,0 +1,20 @@
+extends: ../experiments/HANDOFF_F2.yaml
+# Preparation snapshot only; NOT an approved final candidate.
+integration_review:
+  status: pending_pr138
+  main_sha: 0994ba7
+  pr138_sha: null
+  approved: false
+  semantic_contract_bound: false
+  candidate_sha: null
+generation:
+  prompt_version: v16
+optimization:
+  trace: true
+  subq:
+    enabled: false
+  local_rerank:
+    model: BAAI/bge-reranker-v2-m3
+    device: cpu
+    quantize: null
+    batch_size: 8

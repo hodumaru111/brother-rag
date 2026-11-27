@@ -1,4 +1,4 @@
-﻿extends: HANDOFF_F2.yaml
+extends: ../final_preparation/bge_v16.yaml
 # PENDING: replace this shared parent with the approved final integration config.
 integration_review:
   candidate_sha: null

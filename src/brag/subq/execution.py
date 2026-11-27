@@ -31,6 +31,8 @@ class Capture:
     selected_ids: tuple[str, ...] | None = None
     delivered: tuple[Chunk, ...] | None = None
     citations: tuple[str, ...] | None = None
+    selected_chunks: tuple[Chunk, ...] | None = None
+    prompt_hashes: list[str] = field(default_factory=list)
     _queries: tuple[str, ...] = ()
     _index: int = 0
     _owner: object | None = None
@@ -77,6 +79,10 @@ def capture_queries(*, enabled: bool = False) -> Iterator[Capture]:
         _ACTIVE.reset(token)
 
 
+def current_capture() -> Capture | None:
+    return _ACTIVE.get()
+
+
 class ObservedPipeline(RagPipeline):
     """Drop-in opt-in subclass. Disabled path delegates unchanged to RagPipeline.
 
@@ -85,6 +91,25 @@ class ObservedPipeline(RagPipeline):
     No LLM calls, query reruns or legacy positional zip. Requires the integration
     caller to choose this class; importing it does not install any hook.
     """
+
+    def bind_subq_verifiers(self, *, evidence=None, answer=None):
+        """Integration injection point; no common matcher is imported or reimplemented."""
+        self._subq_evidence_verifier = evidence
+        self._subq_answer_verifier = answer
+
+    def answer(self, question, deadline, trace=None):
+        if not self.cfg.get("optimization", {}).get("subq", {}).get("enabled", False):
+            return super().answer(question, deadline, trace)
+        # Created inside the actual worker, so answer_with_timeout thread boundaries
+        # cannot lose caller ContextVars. All state is request-local.
+        from .instrumentation import finalize_capture
+
+        with capture_queries(enabled=True) as cap:
+            result = super().answer(question, deadline, trace)
+            cap.citations = tuple(result.citations)
+            if trace is not None:
+                trace["subq"] = finalize_capture(cap, result)
+            return result
 
     def _search_queries(self, queries, models, tr=None):
         cap = _ACTIVE.get()

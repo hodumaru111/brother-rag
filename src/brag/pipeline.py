@@ -678,6 +678,10 @@ class RagPipeline:
                 h.model_copy(update={"rank": n}) for n, h in enumerate(order, 1)
             ]
         tr["context"] = [c.chunk_id for c in chunks]  # 생성에 넣은 근거 (순서 = 프롬프트 번호)
+        if self.cfg.get("optimization", {}).get("subq", {}).get("enabled", False):
+            from brag.subq.instrumentation import record_selection
+
+            record_selection(chunks)
         if self.context_strip_prefix:
             pre = self.context_strip_prefix
             chunks = [
@@ -791,6 +795,11 @@ class RagPipeline:
             repair_prompt=self.repair_prompt,
             repair_min_remaining_s=self.repair_min_remaining_s,
             **(
+                {"observe_context": True}
+                if self.cfg.get("optimization", {}).get("subq", {}).get("enabled", False)
+                else {}
+            ),
+            **(
                 {"prompt_options": self.cfg["generation"]["prompt_options"]}
                 if self.cfg["generation"].get("prompt_options")
                 else {}
@@ -881,7 +890,12 @@ def build_pipeline(cfg: dict[str, Any]) -> Pipeline:
         return DummyPipeline(cfg)  # 검색기·청크·LLM 없이 하네스 점검 (retrieval.factory 무시)
     if name == "rag":
         # 청크·manifest·프롬프트·LLM 설정을 먼저 검사한 뒤 (빠름) 검색기를 만든다 (색인 로드 등 느림)
-        pipe = RagPipeline(cfg)
+        if cfg.get("optimization", {}).get("subq", {}).get("enabled", False):
+            from brag.subq.execution import ObservedPipeline
+
+            pipe = ObservedPipeline(cfg)
+        else:
+            pipe = RagPipeline(cfg)
         pipe.retriever = build_retriever(cfg)
         return pipe
     raise ValueError(f"unknown pipeline: {name}")

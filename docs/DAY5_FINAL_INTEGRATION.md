@@ -58,3 +58,37 @@ python -m day5_integration.native --config configs/integration/native_s2.yaml --
 python -c "from day5_integration.report import finalize; finalize()"
 ```
 상세 지표·호출 원장: .cache/integration/final_results.json, 각 runs/native 하위 records.jsonl·judge_calls.jsonl. 공통 v3 의존성 통합 후 make check 790 passed/1 skipped 및 커밋·푸시 훅 통과. CI는 Draft PR #134에서 확인한다. 원문·청크·색인·원본 응답·키는 커밋하지 않았다.
+
+## Final preparation checkpoint (2026-11-27)
+- Existing worktree/branch reused, start 5156576. Preserved 33 untracked files in
+  .cache/final-preparation/preexisting-untracked.zip + SHA manifest; not staged.
+- Integrated latest main 0994ba7 (already includes PR136), PR133 d3d977c,
+  PR135 043d766, PR139 cb1257f, PR140 6f41d66, PR141 d660859 as merge dependencies.
+  PR138 6913253 is NOT merged, approved or considered final.
+- New connections only: build_pipeline opt-in ObservedPipeline; capture created INSIDE
+  answer worker; selection snapshot before context strip/select; generation snapshot
+  after exact build_prompt and before client.complete; final citations after response.
+  Default OFF preserves existing class/prompt/response. No new LLM call/hint/repair.
+- Delivered Chunk bodies are normalized exactly as current prompt formatter and
+  checked against built input; unknown transformations leave delivery UNKNOWN.
+  Only IDs/hashes/state metadata are serialized. Changed body hash != semantic loss.
+- Semantic adapter injection point: ObservedPipeline.bind_subq_verifiers, existing
+  semantic.SemanticEvidence/semantic_adapter and boundaries diagnostics. No common
+  engine is imported/rebuilt; actual shared binding remains pending final PR138.
+- New test_final_preparation: **7 passed in 0.63s**, factory, worker context capture,
+  OFF equivalence, transformed-body hashes, unknown delivery, paired configs and
+  preserved PR136 quantize forwarding. Old suites/replay/Gold scores not repeated.
+- Prepared portable bge_v16/bge_v17 shadow configs; only prompt_version differs.
+  PR141 shared parent now points to this BGE preparation base. Qwen NOT executed.
+- Reused/copied existing D1 chunks+index into missing local targets, source untouched:
+  3299 chunks / index count3299, chunks SHA
+  d36f9127cc9df1ce16197afef23478032335d4675cacc4d7c13e68fa9a516fc3;
+  facts SHA a8fa1439dc46c348346bb88713506f0cd0cd1f197ef4a5639c040b738b75670f.
+  Index metadata matches chunk SHA; no re-embedding or model download. Data ignored.
+- scripts/check_final_preparation.py reuses PR141 full-config diff checker and gates
+  approval, bound candidate SHA and semantics. --require-ready exits2 while pending.
+- evaluation_plan.yaml records review2 declared SHA and existing run/api/grade/data
+  tools, two independent draws, regression/heldout approval and Qwen deferral.
+  No generation, grading, Gold recheck, previous full evaluation or replay was run.
+- Next: read-only merge-tree probe of PR138, document conflict anchors and final
+  execution procedure, verify preexisting file hashes, local commits only.

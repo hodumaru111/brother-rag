@@ -1,0 +1,5 @@
+﻿extends: base.yaml
+# Shadow observation only; no subq hint, repair or semantic policy enabled.
+optimization:
+  subq:
+    enabled: true
