@@ -186,3 +186,13 @@ existing query/answer/attach/retrieval behavior is untouched. No data migration.
 - Remaining: integration caller identity trace, common semantic verifier binding,
   independently validated opt-in hint effect, final team review/CI. No blocking
   implementation errors known; semantic measurements remain explicitly unavailable.
+
+## Draft registered
+- Draft PR: https://github.com/hodumaru111/brother-rag/pull/139
+- Base: exp/A-day5-sufficiency / 043d766 (PR #135 dependency); 9 changed files only.
+- Published implementation/docs HEAD: cc4676d9aea3d60698be6a3a570efc9995f202e2.
+- Final small commit records this PR link; get exact final HEAD with `git rev-parse HEAD`.
+- CI/team review remains a PR-stage check. Do not merge before required approvals.
+- Resume: read this file + git status/log, then work on the remaining integration
+  caller/semantic binding only when separately authorized. Do not repeat the 120-record
+  audit or full tests without new code changes. No running F6 process was touched.
