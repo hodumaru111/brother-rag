@@ -10,6 +10,7 @@
  5 질문·속성 매칭        엔진이 속성 차원 불일치로 버린 항목·일부만 판단 가능해 fallback 한 수(정보), 적용 계획에 불일치 항목이 남았으면 FAIL
  6 API 인용 변환 불변식  convert.to_response 통과 후 근거 ⊆ retrieved, 근거 ≤ 5, retrieved ≤ 20(위반 0 이어야 PASS)
  7 토큰                  기록에 llm_calls 가 있으면 실측(기존 실행 재사용), 없으면 컨텍스트 글자 수로 추정(추정은 실제 API 성능 개선이 아님)
+ 9 근거 있는 사실 부정   결정론 판단에서 '확인됨' 인 요구를 답변이 값 없이 '없다·확인되지 않는다' 로 부정한 문장 수(0 이어야 PASS, 문자열 휴리스틱)
  8 검색 회귀             trace.search_ranked 의 정답 쪽 Hit@5·Hit@20(Hit@k 단독으로 탈락시키지 않는다 — 정보)
 기록이 없는 항목은 통과로 보지 않고 '미검증' 으로 표시한다. 글자 수·추정 토큰 개선은 실제 생성 성능 개선이 아니다.
 """
@@ -271,16 +272,22 @@ def run_g1(
         add("결정론 추론 적용률", "정보", f"trace 기록 {n_trace}문항: {dict(reasons)}")
     if facts is not None and facts.exists():
         from brag.models import in_scope_codes
-        from brag.reason.engine import FactStore, analyze_ex
+        from brag.reason.engine import FactStore, analyze_ex, evaluate
+        from brag.reason.guard import negated_confirmed
         from brag.reason.match import asked_dims, compatible, fact_dims
 
         fs = FactStore.load(facts)
         off: Counter = Counter()
         partial = bad_match = 0
+        negated: list[tuple[str, str, str]] = []
         for it in items.values():
             plan, info = analyze_ex(it["question"], in_scope_codes(it["question"]), fs)
             off["적용" if plan else info["reason"]] += 1
             partial += bool(plan and (plan.dropped or plan.uncovered))
+            r = recs.get(it["qid"]) if recs else None
+            if plan and r and r.get("status") == "answered":
+                for n in negated_confirmed(r.get("answer") or "", evaluate(plan, fs)):
+                    negated.append((it["qid"], n["model"] + "|" + n["clause"], n["sentence"]))
             if plan:  # 적용된 계획의 항목은 모두 질문이 묻는 속성 차원과 맞아야 한다
                 asked = asked_dims(it["question"])
                 for cl in (c for c in plan.clauses if not c.aux):
@@ -297,6 +304,19 @@ def run_g1(
             "PASS" if bad_match == 0 else "FAIL",
             f"적용 계획 중 차원 불일치 항목 {bad_match}; 차원 불일치/부분 조건 fallback {off.get('dim_mismatch', 0) + off.get('partial_condition', 0)}, 일부 요구만 판단(조회) {partial}",
         )
+        if recs:
+            data["negated_confirmed"] = negated
+            add(
+                "근거 있는 사실 부정(휴리스틱)",
+                "PASS" if not negated else "FAIL",
+                f"확인됨 요구를 값 없이 부정한 답변 문장 {len(negated)}건"
+                + (
+                    f" 예: {negated[0][0]} {negated[0][1]} «{negated[0][2][:60]}»"
+                    if negated
+                    else ""
+                )
+                + " — 문자열 휴리스틱(의심 사례, 의미 판정 아님)",
+            )
     else:
         add("질문·속성 매칭", "미검증", "사실 저장소(--facts) 없음")
     # 6 인용 변환 불변식

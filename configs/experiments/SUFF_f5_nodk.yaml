@@ -1,0 +1,5 @@
+extends: SUFF_f4.yaml
+# 선택 기능 개별 효과 분리(ablation): Dynamic Top-K 만 끔(나머지는 SUFF_f4 와 같음)
+optimization:
+  selector:
+    dynamic_k: false

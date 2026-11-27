@@ -30,6 +30,9 @@ class Reasoner:
         self.facts = FactStore.load(resolve_data_path(cfg["facts"]))
         self.add_sources = bool(cfg.get("add_sources", True))
         self.max_add = int(cfg.get("max_add", 4))
+        self.partial_facts = bool(
+            cfg.get("partial_facts", False)
+        )  # 복합 질문 일부만 이해해도 확인된 사실을 참고로 제공(결론 없음)
         self.stats = {"asked": 0, "applied": 0, "fallback": 0}
 
     def prepare(
@@ -41,7 +44,13 @@ class Reasoner:
         lookup,
     ) -> tuple[Prepared | None, dict[str, Any]]:
         self.stats["asked"] += 1
-        plan, info = analyze_ex(question, models, self.facts, subqueries)
+        plan, info = analyze_ex(
+            question,
+            models,
+            self.facts,
+            subqueries,
+            partial_ok=getattr(self, "partial_facts", False),
+        )
         if plan is None:
             self.stats["fallback"] += 1
             return None, {

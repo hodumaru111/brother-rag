@@ -60,6 +60,9 @@ def test_function_list_excludes_only_when_list_discriminates_the_function(fax_st
     assert v.result["per_model"] == {A: TRUE, B: TRUE, C: FALSE}
     text = render(v, {})
     assert "두 근거 일치" in text and "목록이 유무를 구분함" in text
+    assert (
+        "질문한 모든 모델에 대해 각각 결과" in text
+    )  # 해당하지 않는 모델도 빠뜨리지 않게 하는 지침
     # 어느 모델의 목록에도 팩스가 없으면(목록이 팩스 유무를 구분하지 않음) 미기재를 없음의 근거로 쓰지 않는다
     rows = [fact(m, "기능", "인쇄, 스캔, 복사") for m in (A, B, C)]
     rows.append(fact(B, "모뎀 속도", "-", status="dash_marked", section="팩스 기능"))
@@ -193,3 +196,33 @@ def test_compare_converts_units_and_picks_asked_dimension(tmp_path):
     items = evaluate(plan, st).result["items"]
     # 9,600g > 8.6kg, 크기 mm 가 아니라 무게로 비교
     assert items[0]["result"] == TRUE and items[0]["winners"] == [B]
+
+
+# ───────── 2. 근거 있는 사실의 부정 방지·복합 질문 일부 누락 ─────────
+def test_partial_understanding_gives_facts_only_without_conclusion(fax_store):
+    q = f"{A}, {B}, {C} 중 디스플레이가 있고 인터페이스가 있고 ADF 원고 길이가 긴 모델은?"
+    plan, info = analyze_ex(q, [A, B, C], fax_store)
+    assert (
+        plan is None and info["reason"] == "partial_condition"
+    )  # 기본: 일부만 이해하면 결론을 확정하지 않는다
+    plan2, info2 = analyze_ex(q, [A, B, C], fax_store, partial_ok=True)
+    assert plan2 is not None and plan2.partial and plan2.kind == "lookup"
+    assert info2["reason"] == "partial_facts" and (plan2.dropped or plan2.uncovered)
+    text = render(evaluate(plan2, fax_store), {})
+    assert "부분 참고 사실" in text and "판정(" not in text and "비교(" not in text
+    assert "질문 전체에 대한 판단이 아니라" in text and "함께 묻는 요구사항" in text
+    assert "부정하지 마세요" in text  # 확인됨 값 부정 금지 안내
+
+
+def test_negation_of_confirmed_fact_is_detected(fax_store):
+    from brag.reason.guard import negated_confirmed
+
+    plan, _ = analyze_ex(f"{A}, {C} 의 디스플레이를 알려주세요.", [A, C], fax_store)
+    v = evaluate(plan, fax_store)
+    bad = f"{C} 의 디스플레이는 확인되지 않습니다. {A} 의 디스플레이는 한 줄 LCD입니다."
+    hits = negated_confirmed(bad, v)
+    assert [(h["model"], h["clause"]) for h in hits] == [(C, "디스플레이")]
+    ok = f"{C} 의 디스플레이는 컬러 LCD이며, 팩스 정보는 확인되지 않습니다. {A} 는 한 줄 LCD입니다."
+    assert (
+        negated_confirmed(ok, v) == []
+    )  # 값을 말하고 다른 항목만 미확인이라 한 경우는 부정이 아니다

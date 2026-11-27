@@ -175,6 +175,9 @@ class Plan:
     asked: list[str] = field(
         default_factory=list
     )  # 질문이 묻는 속성 차원(비교 시 어느 수치를 쓸지 고른다)
+    partial: bool = (
+        False  # 질문 일부만 이해한 경우 확인된 사실만 참고로 보여 주는 계획(결론·판정 없음)
+    )
 
 
 @dataclass
@@ -336,7 +339,11 @@ def analyze(
 
 
 def analyze_ex(
-    question: str, models: list[str], store: FactStore, subqueries: list[str] | None = None
+    question: str,
+    models: list[str],
+    store: FactStore,
+    subqueries: list[str] | None = None,
+    partial_ok: bool = False,
 ) -> tuple[Plan | None, dict]:
     """질문 → (Plan, 판단 정보). 지원 범위 밖이면 Plan=None(= 기존 RAG fallback)이고 info['reason'] 에 사유를 담는다.
 
@@ -587,7 +594,23 @@ def analyze_ex(
     if polarity_reason != "ok":
         return None, {**info, "reason": polarity_reason}
     if kind in ("filter", "compare") and (dropped or unc or unacc):
-        # 복합 질문의 일부만 판단 가능하면 전체 결론(판정·비교)을 확정하지 않는다 → 기존 RAG
+        # 복합 질문의 일부만 판단 가능하면 전체 결론(판정·비교)을 확정하지 않는다 → 기존 RAG.
+        # partial_ok 이면 결론 없이 '이해한 부분의 확인된 사실'만 참고로 돌려준다(근거가 있는 부분이 답에서 빠지거나 부정되는 것을 막는다)
+        if partial_ok:
+            facts_only = Plan(
+                "lookup",
+                list(models),
+                [c for c in clauses if not c.aux],
+                "NONE",
+                dropped=dropped,
+                uncovered=unc,
+                unaccounted=unacc,
+                asked=sorted(asked),
+                partial=True,
+            )
+            for c in facts_only.clauses:
+                c.cmps, c.negate = [], False  # 판정 조건은 쓰지 않는다(값만 보여 준다)
+            return facts_only, {**info, "reason": "partial_facts"}
         return None, {**info, "reason": "partial_condition"}
     plan = Plan(
         kind,
@@ -849,14 +872,22 @@ def render(v: Verdict, numbers: dict[str, int]) -> str:
     names = []
     for c in p.clauses:
         names.append(c.key[0] if c.kind == "section" else c.key[0])
-    head = {
-        "filter": "모델 조건 판정",
-        "lookup": "모델별 항목 조회",
-        "compare": "모델 간 비교",
-    }[p.kind]
+    head = (
+        "부분 참고 사실"
+        if p.partial
+        else {
+            "filter": "모델 조건 판정",
+            "lookup": "모델별 항목 조회",
+            "compare": "모델 간 비교",
+        }[p.kind]
+    )
     lines = [
-        f"[결정론 판단] 저장된 관계 사실에서 코드로 계산한 결과입니다({head}, 항목: {', '.join(names)}). 값·출처는 근거에 있는 그대로이며, 아래에 없는 내용을 추가하지 말고 '미확인' 은 자료에 기재되지 않았다고 답하세요. 답변은 모델·항목·값(단위·측정 조건 포함)·결론이 이어지는 자연어 문장으로 쓰고 값만 나열하지 마세요. 확인된 항목은 그 값으로 답하고, 근거가 없는 항목만 '자료에 기재되지 않음'으로 구분하세요(일부가 미확인이라고 전체를 거부하지 마세요).",
+        f"[결정론 판단] 저장된 관계 사실에서 코드로 계산한 결과입니다({head}, 항목: {', '.join(names)}). 값·출처는 근거에 있는 그대로이며, 아래에 없는 내용을 추가하지 말고 '미확인' 은 자료에 기재되지 않았다고 답하세요. 답변은 모델·항목·값(단위·측정 조건 포함)·결론이 이어지는 자연어 문장으로 쓰고 값만 나열하지 마세요. 확인된 항목은 그 값으로 답하고, 근거가 없는 항목만 '자료에 기재되지 않음'으로 구분하세요(일부가 미확인이라고 전체를 거부하지 마세요). '확인됨' 으로 표시된 값은 자료에 있는 사실이므로 '없다·확인되지 않는다'고 부정하지 마세요.",
     ]
+    if p.partial:
+        lines.append(
+            "- ※ 이 블록은 질문 전체에 대한 판단이 아니라, 질문이 묻는 항목 중 코드가 이해한 일부의 확인된 사실만 가져온 참고입니다. 이것만으로 질문 전체의 답이나 결론(있다/없다/가장 ~하다)을 정하지 말고, 질문의 나머지 요구는 근거 원문에서 빠짐없이 답하세요."
+        )
     for r in v.rows:
         cl = p.clauses[r["clause"]]
         label = cl.key[0] + (f"[{'+'.join(cl.terms)}]" if cl.terms else "")
@@ -929,6 +960,9 @@ def render(v: Verdict, numbers: dict[str, int]) -> str:
             UNKNOWN: "확정 불가(미기재 또는 '-')",
         }
         lines.append(f"- 판정({p.op}): " + "; ".join(f"{m}={lab[s]}" for m, s in per.items()))
+        lines.append(
+            "- 답변 지침: 질문한 모든 모델에 대해 각각 결과(조건 충족·불충족·미확인)를 그 값·근거와 함께 한 문장씩 쓰세요. 조건에 해당하지 않는 모델과 확인된 값도 빠뜨리지 마세요."
+        )
     elif p.kind == "compare":
         for it in v.result["items"]:
             cl = it["label"]
