@@ -88,10 +88,23 @@ _NOT_FOUND_END = re.compile(
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?。])\s+|\n+")
 
 
-def is_not_found_only(answer: str) -> bool:
-    """인용 표시를 뺀 답변의 모든 문장이 '못 찾음' 서술인지 (= 질문의 어느 항목에도 답하지 않음)."""
+# 부분 답변 유지(generation.keep_partial_answer, 기본 꺼짐): 한 문장 안에서 확인된 서술("…지만", "…있습니다" 등)이
+# 먼저 나오고 뒤에 '못 찾음'이 오면 그 답은 부분 답변이다. 예) "라벨은 수동 슬롯 유형에 포함되지만, 여러 장 적재는 확인되지 않습니다"
+_CONFIRMED_THEN_NOT_FOUND = re.compile(
+    r"(지만|으나|이나,|이며|있고|있습니다|합니다|입니다)[^.]*?(확인되지|찾을 수 없|나와 있지)"
+)
+
+
+def is_not_found_only(answer: str, keep_partial: bool = False) -> bool:
+    """인용 표시를 뺀 답변의 모든 문장이 '못 찾음' 서술인지 (= 질문의 어느 항목에도 답하지 않음).
+
+    keep_partial=True 이면 확인된 서술 뒤에 '못 찾음'이 붙은 문장이 있을 때 거부로 보지 않는다.
+    """
     sentences = [s.strip(" -*•\t") for s in _SENTENCE_SPLIT.split(answer) if s.strip(" -*•\t.。")]
-    return bool(sentences) and all(_NOT_FOUND_END.search(s) for s in sentences)
+    only = bool(sentences) and all(_NOT_FOUND_END.search(s) for s in sentences)
+    if only and keep_partial and _CONFIRMED_THEN_NOT_FOUND.search(answer):
+        return False
+    return only
 
 
 def _citations_ok(text: str, n_chunks: int) -> bool:
@@ -113,8 +126,11 @@ def generate_answer(
     verify_prompt: str | None = None,
     repair_prompt: str | None = None,
     repair_min_remaining_s: float = 0.0,
+    keep_partial: bool = False,
 ) -> GenerationResult:
     """verify_prompt 가 있으면 초안(거부 토큰이 아닐 때)을 근거와 대조해 고친 답으로 바꾼 뒤 같은 검증을 한다.
+
+    keep_partial 이면 확인된 서술 뒤에 '못 찾음'이 붙은 부분 답변을 not_found_answer 거부로 바꾸지 않는다.
 
     repair_prompt 가 있으면, 최종 답이 인용 형식 오류(번호 없음·넣지 않은 번호)일 때만 근거 번호를 바로잡는
     호출을 한 번 한다. 고친 답도 같은 검증을 거치고, 여전히 틀리면 원래대로 generation_error 다.
@@ -179,7 +195,7 @@ def generate_answer(
             error_message=f"넣지 않은 근거 번호 인용: {bad[:5]} (근거 {len(chunks)}개)",
         )
     answer = strip_citation_marks(text)
-    if is_not_found_only(answer):
+    if is_not_found_only(answer, keep_partial):
         return GenerationResult(
             status=Status.INSUFFICIENT_EVIDENCE, llm_calls=calls, error_stage="not_found_answer"
         )

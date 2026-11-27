@@ -565,3 +565,19 @@ def test_prompt_v10_is_compact_and_keeps_core_rules():
     ):
         assert must in v10
     assert v10.count('"INSUFFICIENT_EVIDENCE"') == 2  # 값 없음·'알 수 있나요' 두 거부 규칙
+
+
+def test_keep_partial_answer_option():
+    """확인된 서술 뒤에 '못 찾음'이 붙은 부분 답변: 기본은 거부(기존 동작), keep_partial 이면 답변으로 남는다."""
+    partial = (
+        "라벨은 수동 급지 슬롯 유형에 포함되지만, 여러 장 적재는 설명서에서 확인되지 않습니다. [1]"
+    )
+    res, _ = _gen([partial])
+    assert res.status == Status.INSUFFICIENT_EVIDENCE and res.error_stage == "not_found_answer"
+    client, _ = _client([partial])
+    res = generate_answer(Q, CHUNKS, ["MFC-L2805DW"], Deadline(5), client, "v1", keep_partial=True)
+    assert res.status == Status.ANSWERED and res.citations == ["laser_ko:p0622:0001"]
+    # 확인된 서술이 없는 순수 '못 찾음'은 keep_partial 이어도 거부
+    assert is_not_found_only("설명서에서 확인되지 않습니다.", keep_partial=True)
+    assert not is_not_found_only(strip_citation_marks(partial), keep_partial=True)
+    assert is_not_found_only(strip_citation_marks(partial))

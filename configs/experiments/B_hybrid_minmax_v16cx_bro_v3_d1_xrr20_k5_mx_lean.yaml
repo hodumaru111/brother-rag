@@ -1,0 +1,6 @@
+extends: B_hybrid_minmax_v16cx_sub400o3p_tf_af_xrr20_k5_mx_lean.yaml
+# V16CX + Day-5 브로슈어 D1 데이터(#133 A 데이터 패키지: 청크 3,299·색인). B 측정에 쓴 구성.
+# 청크·색인 파일은 Git 에 없다. 패키지를 저장소 루트에 풀어야 시작된다.
+data:
+  chunks: data/processed/chunks_sub400o3p_tf_af_bro_v3_d1.jsonl
+  index_dir: data/index.sub400o3ptf_af_bro_v3_d1
