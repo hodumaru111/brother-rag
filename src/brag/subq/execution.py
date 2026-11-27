@@ -93,7 +93,7 @@ class ObservedPipeline(RagPipeline):
     """
 
     def bind_subq_verifiers(self, *, evidence=None, answer=None):
-        """Integration injection point; no common matcher is imported or reimplemented."""
+        """Reserved registration point; final PR138 bridge invocation remains pending."""
         self._subq_evidence_verifier = evidence
         self._subq_answer_verifier = answer
 

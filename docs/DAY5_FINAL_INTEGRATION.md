@@ -92,3 +92,87 @@ python -c "from day5_integration.report import finalize; finalize()"
   No generation, grading, Gold recheck, previous full evaluation or replay was run.
 - Next: read-only merge-tree probe of PR138, document conflict anchors and final
   execution procedure, verify preexisting file hashes, local commits only.
+
+### Dependency and PR138 conflict-resolution preparation
+| dependency | recorded SHA | integration status |
+|---|---|---|
+| latest main / merged PR136 | 0994ba7 | ancestor, existing implementation preserved |
+| PR133 v3 data | d3d977c | ancestor, manifest/config lineage preserved |
+| PR135 technologies | 043d766 | ancestor, existing reason/attach preserved |
+| PR139 | cb1257f | ancestor, reused observation/diagnosis contracts |
+| PR140 | 6f41d66 | ancestor, separate v17-derived candidate preserved |
+| PR141 | d660859 | ancestor, swap checker/profiles reused |
+| PR138 pending snapshot | 6913253 | virtual probe ONLY, not merged/approved |
+
+- Read-only `git merge-tree --write-tree HEAD origin/final-pr138` succeeded with
+  virtual tree 5556c251a36c1eca65827e29be28c42716ba2481. Its pipeline contains ALL:
+  PR136 quantize forwarding, PR138 Selector, selection observation,
+  observe_context generator flag and ObservedPipeline factory. No working file or
+  Claude branch was changed. This is textual compatibility, not safety approval.
+- Final SHA may differ. When approved, merge that EXACT SHA with --no-commit;
+  inspect any conflict using base/ours/theirs function bodies. Never apply blanket
+  --ours/--theirs. Preserve CrossEncoderReranker quantize keyword from main, selector
+  init/coverage/dynamic-K/row quota from PR138, and our factory/observations.
+- Relocate record_selection only if needed: after final selector decisions and before
+  context text truncation; final generation observation stays after build_prompt and
+  immediately before complete. Keep PR138 late-added sources in final delivery IDs.
+- Common semantic adapter bridge: reviewed common parser must bind stable requirement
+  IDs with model/attribute/value/conditions/unit/polarity/scope/witnesses into existing
+  SemanticEvidence. Then reuse trace_evidence / diagnose / diagnose_boundaries.
+  bind_subq_verifiers is a reserved registration point only; automatic common verifier
+  invocation is NOT implemented before that contract is final. All current states
+  remain UNKNOWN, and body-hash changes alone never prove compression loss.
+
+### Ready gate and future execution procedure (NOT RUN)
+1. Final PR138 SHA + safety approval, actual semantic bridge, approved final parent,
+   and frozen candidate SHA must be recorded in integration_review. Until then
+   `python scripts/check_final_preparation.py --require-ready` exits 2.
+   The gate checks ancestor membership for approved PR138/candidate SHAs too.
+2. Current check: all six dependency ancestors true, quantize forwarding true,
+   BGE prompt profiles differ ONLY at generation.prompt_version, Qwen overlay
+   differs ONLY at model/device/quantize/batch_size. All local data paths now exist.
+   evaluation_ready remains FALSE for pending approval/semantic binding/candidate SHA.
+3. Existing data integrity tool (only when artifacts change, not rerun here):
+   `python -m exp_day5.verify_v3 --base-chunks <129 chunks> --base-index <129 index>
+   --v3-chunks <D1 chunks> --v3-index <D1 index> --facts <facts>
+   --config configs/final_preparation/bge_v16.yaml --tag d1`.
+4. Future generation uses existing runner, same review2 declared hash and same set
+   for both profiles; two independent draws in separate new output directories:
+   `python -m brag.run --config configs/final_preparation/bge_v16.yaml
+   --eval <approved review2 path> --out <new draw1-or-draw2 root>`;
+   same command with bge_v17.yaml. No old results overwritten. Independent B executor
+   uses the same frozen SHA/config/data/eval and per-question minimum aggregation.
+5. Existing API conversion: `python -m exp_day5.api_replay --eval <same eval>
+   --run <new run directory> --chunks <same D1 chunks> --config <same profile>
+   --out <new output>`; include API Evidence and companion allowlist behavior.
+6. Reuse existing grading/aggregation, no new evaluator: build the normal run index
+   {started,n,config,run_dir,eval} from new run metadata only; then
+   `python -m exp_day5.llm_grade_cli --index <new index> --pick <profile-prefix>
+   --out <new grades> --cache <approved shared cache>` and
+   `python -m exp_day5.suff_audit_cli --index <same index> --out <new aggregate>`.
+   These commands may call grading APIs and are DEFERRED, not authorized/executed now.
+   Keep the same grading version, Gold hash, failures, token/cost ledgers and P95.
+7. Regression uses existing DEV30; held-out C requires approval before execution.
+   Gold review2 declared SHA is recorded, not checked/regraded again this session.
+8. Freeze BGE first. PR141 overlays now inherit this same BGE preparation parent;
+   rebind it to approved final parent later. Qwen remains DEFERRED: unbound revisions
+   and absent runtime revision pinning remain checker findings. No GPU/model loading.
+9. Rollback: optimization.subq.enabled=false selects original RagPipeline, disables
+   context observers; select v16/BGE config. No operational configuration was changed.
+
+### Preservation, verification, resume
+- Existing untracked files: all 33 hashes unchanged after merges and preparation.
+  No broad git add, stash, reset, branch replacement or historical file overwrite.
+- Shared git-info exclude ignored new subq source; only instrumentation.py was
+  explicitly added with -f after verifying it is source, not a data artifact.
+- New seam tests 7 PASS; new-file Ruff and commit hooks PASS. Prior whole-suite and
+  120-record/Gold/full evaluations not repeated. GNU make remains unavailable.
+- Local commits: d342aff(main), 62b0e9b(PR133), 2a71f7b(PR135), 5899c2e(PR139),
+  6c160f5(PR140), c04ffc6(PR141), 2878876(preparation), 239c6c5(instrumentation).
+- Final docs/gate commit follows; exact final HEAD: git rev-parse HEAD.
+- Commits are LOCAL on requested integration branch; no remote PR update, main
+  merge, server change or official submission. New generation/grading/embedding/
+  model downloads = 0; incremental API cost $0.
+- Resume only after final PR138 SHA: review diff from 6913253, integrate approved
+  selector/matcher manually if needed, wire semantics, update final config parent,
+  then run new seam checks justified by that code change. Do not redo old research.

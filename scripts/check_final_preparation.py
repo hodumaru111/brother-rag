@@ -54,8 +54,26 @@ def check(root: Path) -> dict:
     approved = bool(
         review.get("approved") and re.fullmatch(r"[0-9a-f]{40}", str(review.get("pr138_sha", "")))
     )
+    if approved:
+        approved = (
+            subprocess.run(
+                ["git", "merge-base", "--is-ancestor", review["pr138_sha"], "HEAD"],
+                cwd=root,
+                capture_output=True,
+            ).returncode
+            == 0
+        )
     semantic_bound = bool(review.get("semantic_contract_bound"))
     candidate_bound = bool(re.fullmatch(r"[0-9a-f]{40}", str(review.get("candidate_sha", ""))))
+    if candidate_bound:
+        candidate_bound = (
+            subprocess.run(
+                ["git", "merge-base", "--is-ancestor", review["candidate_sha"], "HEAD"],
+                cwd=root,
+                capture_output=True,
+            ).returncode
+            == 0
+        )
     data = {
         k: {"path": str(v), "exists": (root / v).exists()}
         for k, v in a.get("data", {}).items()
