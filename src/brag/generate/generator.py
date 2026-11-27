@@ -113,6 +113,7 @@ def generate_answer(
     verify_prompt: str | None = None,
     repair_prompt: str | None = None,
     repair_min_remaining_s: float = 0.0,
+    prompt_options: dict | None = None,
 ) -> GenerationResult:
     """verify_prompt 가 있으면 초안(거부 토큰이 아닐 때)을 근거와 대조해 고친 답으로 바꾼 뒤 같은 검증을 한다.
 
@@ -122,7 +123,11 @@ def generate_answer(
     if not chunks:
         return GenerationResult(status=Status.INSUFFICIENT_EVIDENCE, error_stage="no_chunks")
 
-    prompt = build_prompt(prompt_version, question, models, chunks)
+    prompt = (
+        build_prompt(prompt_version, question, models, chunks, options=prompt_options)
+        if prompt_options
+        else build_prompt(prompt_version, question, models, chunks)
+    )
     try:
         text, calls = client.complete(prompt, deadline, purpose="generate")
     except LLMError as e:

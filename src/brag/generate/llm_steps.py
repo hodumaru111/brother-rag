@@ -121,3 +121,18 @@ def repair_citations(
     except LLMError as e:
         return None, e.calls
     return (out if out.strip() else None), calls
+
+
+def can_skip_decomposition(question: str, settings: dict | None) -> bool:
+    """Opt-in single-model lookup gate; compound/conditional requests keep LLM rewrite."""
+    if not settings or not settings.get("enabled"):
+        return False
+    from brag.models import extract_models, in_scope_codes
+
+    mentions = extract_models(question)
+    return (
+        len(set(in_scope_codes(question))) == 1
+        and all(m.in_scope for m in mentions)
+        and len(question) <= settings["max_chars"]
+        and not re.search(settings["complex_pattern"], question)
+    )

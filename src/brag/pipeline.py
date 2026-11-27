@@ -449,7 +449,12 @@ class RagPipeline:
         # 생성 전 LLM 단계(분해·리랭킹) 호출. 모든 반환에 남긴다 (usage 합산)
         pre_calls: list[LLMCall] = []
         queries = [question]
-        if self.rewrite and not deadline.expired():
+        skip_rewrite = bool(self.rewrite) and llm_steps.can_skip_decomposition(
+            question, self.rewrite.get("skip_simple") if self.rewrite else None
+        )
+        if skip_rewrite:
+            tr["rewrite_skipped_simple"] = True
+        if self.rewrite and not skip_rewrite and not deadline.expired():
             queries, calls, dropped = llm_steps.decompose(
                 question,
                 self.llm,
@@ -743,6 +748,11 @@ class RagPipeline:
             verify_prompt=self.verify_prompt,
             repair_prompt=self.repair_prompt,
             repair_min_remaining_s=self.repair_min_remaining_s,
+            **(
+                {"prompt_options": self.cfg["generation"]["prompt_options"]}
+                if self.cfg["generation"].get("prompt_options")
+                else {}
+            ),
         )
         return PipelineResult(
             answer=gen.answer,

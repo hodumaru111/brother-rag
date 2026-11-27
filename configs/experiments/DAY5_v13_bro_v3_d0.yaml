@@ -1,0 +1,13 @@
+extends: B_hybrid_minmax_v13_sub400o3p_tf_af_xrr20_k5_mx_sq3nx3_r8.yaml
+# D0 development baseline only. Known model/spec misattribution risk; not for production.
+data:
+  chunks: data/processed/chunks_sub400o3p_tf_af_bro_v3_d0.jsonl
+  index_dir: data/index.sub400o3ptf_af_bro_v3_d0
+public_v3:
+  documents: [bro_inkjet_t830, bro_laser_l2805]
+  target_chars: 400
+  overlap_lines: 3
+  base_count: 3055
+  new_count: 44
+  base_sha256: 556be51cfcd2863204f63b894eea14c40eeb1789883f2702a357b23adba78cb7
+  chunks_sha256: 98bd60667e277e12d18eb2d57694824c4ad0a4346965fd018ab3bb5ebbb9acde

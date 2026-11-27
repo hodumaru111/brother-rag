@@ -43,9 +43,19 @@ def format_context(chunks: list[Chunk]) -> str:
     return "\n\n".join(blocks)
 
 
-def build_prompt(version: str, question: str, models: list[str], chunks: list[Chunk]) -> str:
+def build_prompt(
+    version: str, question: str, models: list[str], chunks: list[Chunk], options: dict | None = None
+) -> str:
+    if options:
+        from .context_format import build_dynamic, compact_context
+
+        if options.get("b2_config"):
+            return build_dynamic(question, models, chunks, options)
+        context = compact_context(chunks) if options.get("compact_meta") else format_context(chunks)
+    else:
+        context = format_context(chunks)
     return load_template(version).format(
         models=", ".join(models) if models else NO_MODEL_LABEL,
-        context=format_context(chunks),
+        context=context,
         question=question.strip(),
     )
