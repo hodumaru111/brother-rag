@@ -1,0 +1,10 @@
+extends: DAY5_v13_bro_v3_d1.yaml
+# D2: D1 데이터 + 관계 검색(운영 검색기 RuleReranker 를 감쌈). 셀 사실·비교 행 최대 6개를 후보 맨 앞에 주입(기존 후보 유지).
+# 공식 범위 확정 전 운영 반영 금지.
+retrieval:
+  factory: exp_day5.relation_retrieval:build_retriever
+optimization:
+  relation:
+    facts: .cache/day5/build/facts.jsonl
+    max_inject: 6
+    place: prepend
