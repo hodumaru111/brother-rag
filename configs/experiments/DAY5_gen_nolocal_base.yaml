@@ -1,0 +1,10 @@
+extends: B_hybrid_minmax_v13_sub400o3p_tf_af_xrr20_k5_mx_sq3nx3_r8.yaml
+# 회귀 확인용 기준선: 기존 #129 데이터(브로슈어 없음) + D0/D1 과 같은 비운영 구성(local_rerank·doc_coverage 끔). 내부 비교 전용.
+data:
+  chunks: C:/dev/brag-a-129-lite/data/processed/chunks_sub400o3p_tf_af.jsonl
+  index_dir: C:/dev/brag-a-129-lite/data/index.sub400o3ptf_af
+optimization:
+  local_rerank:
+    enabled: false
+  doc_coverage:
+    enabled: false

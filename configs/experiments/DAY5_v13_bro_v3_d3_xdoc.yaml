@@ -1,0 +1,7 @@
+extends: DAY5_v13_bro_v3_d2_prepend.yaml
+# D3: D2 + 교차 문서 연결(브로슈어·설명서를 함께 묻거나 사양+절차를 묻는 질문에서만, 같은 모델·같은 항목 설명서 청크 최대 2개를 후보 풀 끝에 추가).
+optimization:
+  relation:
+    cross_doc: true
+    max_link: 2
+    link_pool: 60
