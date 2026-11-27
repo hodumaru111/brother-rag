@@ -85,6 +85,17 @@ class ChunkStore:
     def get(self, chunk_id: str) -> Chunk | None:
         return self._by_id.get(chunk_id)
 
+    def footnotes(self, document_id: str) -> list[Chunk]:
+        """문서의 각주 범례 청크(chunk_type=footnote). 동반 근거 검증(reason.footnote)용, 처음 부를 때 색인한다."""
+        idx = self.__dict__.get("_footnotes")
+        if idx is None:
+            idx = {}
+            for c in self._by_id.values():
+                if c.chunk_type == "footnote":
+                    idx.setdefault(c.document_id, []).append(c)
+            self.__dict__["_footnotes"] = idx
+        return idx.get(document_id, [])
+
     def __len__(self) -> int:
         return len(self._by_id)
 

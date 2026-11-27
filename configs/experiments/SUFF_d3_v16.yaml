@@ -1,0 +1,12 @@
+extends: SUFF_d3.yaml
+# D3(D1 데이터 + 관계 검색 + 교차 문서) 에 main #131 의 lean v16 값을 그대로 얹은 토큰 절감 구성(새 값 없음):
+# 프롬프트 v16(규칙 압축), 다음 조각 2, 하위 검색어 보장 1, 사양 행 보충 칸 4x200. 데이터·검색기·리랭커는 SUFF_d3 와 같다.
+generation:
+  prompt_version: v16
+optimization:
+  local_rerank:
+    next_chunks: 2
+    per_query: 1
+  extra_rows:
+    max_chunks: 4
+    max_chars: 200

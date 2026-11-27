@@ -1,0 +1,8 @@
+extends: SUFF_d3_v16.yaml
+# lean v16 + 결정론 추론(기본 꺼짐 옵션을 켠 구성). footnote_attach 는 api_replay 로 분리 측정한다.
+optimization:
+  reasoning:
+    enabled: true
+    facts: C:/dev/brag-a-day5-prtr/.cache/day5/build/facts.jsonl
+    add_sources: true
+    max_add: 4

@@ -1,0 +1,10 @@
+extends: SUFF_pd.yaml
+# 최종 후보: v16 프롬프트 + 겹친 줄 제거 + 결정론 추론 + 각주 덧붙임(모두 기본 꺼짐 옵션을 켠 구성). 동반 근거는 API 변환(api.companion_footnotes)에서 켠다.
+optimization:
+  reasoning:
+    enabled: true
+    facts: C:/dev/brag-a-day5-prtr/.cache/day5/build/facts.jsonl
+    add_sources: true
+    max_add: 4
+  footnote_attach:
+    enabled: true
