@@ -9,11 +9,11 @@
 |---|---|---|
 | 기술 개발·개선(결정론 추론, 동반 각주 근거, 겹친 줄 제거, 이후 신규 기술) | **계속 담당** | — |
 | 기존 완료 실험(보존, 재실행 금지): v13 D3 기준선(MAX30 2회·C 2회·DEV30·B 2회), lean v16(보충 칸 4x200: 폐기), p/pd(전 줄)/pda 각 1회, ESG checklist·repair, REASON v13 MAX30·C 각 2회, lean+REASON 2회, LITE 오프라인 | 완료·결과는 보고서 12절 | 재실행하지 않음 |
-| A 측 실행 중(보존): F2(pdar) MAX30·C 각 2회·DEV30 1회, F1(pdr) MAX30·C 각 2회·DEV30 1회, pd(겹친 줄 text만) MAX30·C 1회 | 계속 실행 | 중복 실행하지 않음 |
-| **독립 환경 재현·반복**: BASE·REASON·F1·F2 × (max30, c, dev30) × **독립 2회**, 문항별 최저점·P95(서현님 환경) | — | **담당** |
+| A 측 완료(보존, 11/27 14시): F2(pdar)·F1(pdr) MAX30·C 각 2회·DEV30 1회, pd(겹친 줄 text만) MAX30·C 1회 — 결과 보고서 12절 | 완료 | 재실행하지 않음 |
+| **독립 환경 재현·반복**: 5절의 G0→G1→G2→G3→G4 순서로 후보를 좁힌 뒤 최종 후보만 **독립 2회**(문항별 최저점·P95, 서현님 환경). 후보·순서는 `A_ALL_EVALUATION_HANDOFF_MATRIX.md` | — | **담당** |
 | 서현님 최신 검색 구성·성호님 신규 리랭커와의 결합 시험 | 구조 호환 유지(7절) | 리랭커 준비 후 같은 명령으로 재실행 |
 
-BASE 는 A 가 이미 측정했지만 **같은 환경·같은 시간대의 짝지은 대조군**으로 서현님이 한 번 더 실행한다(API 응답 변동 때문). 이 외 새 기법·새 평가셋은 만들지 않는다.
+BASE 는 A 가 이미 측정했지만 G2 이후에는 **같은 환경·같은 시간대의 짝지은 대조군**이 필요하므로 서현님이 후보와 함께 실행한다(API 응답 변동 때문, 중복이 아니라 필수 대조군). 새 기법·새 평가셋은 만들지 않는다.
 
 ## 2. 준비물
 
@@ -42,6 +42,7 @@ BASE 는 A 가 이미 측정했지만 **같은 환경·같은 시간대의 짝�
 | REASON | `HANDOFF_reason.yaml` | BASE + 결정론 추론(`optimization.reasoning`) |
 | F1 | `HANDOFF_F1.yaml` | v16 프롬프트 + 다음 조각 2·하위 검색어 보장 1 + 겹친 줄 제거(text 청크만) + 결정론 추론 + 각주 덧붙임, 관계 사실 prepend |
 | F2 | `HANDOFF_F2.yaml` | F1 에서 관계 사실 배치만 `after3` |
+| F3 | `HANDOFF_F3.yaml` | F2 에서 겹친 줄 제거만 끈 구성(A 미실행, G2 후보 — dedupe 단독 이득이 없었던 점 검증) |
 
 HANDOFF 설정은 A 의 `SUFF_*` 설정과 **해석된 값이 같고**(경로 표기만 상대 경로) 그 동일성은 자동 점검했다. 각주·범례 동반 근거는 서버 설정 `api.companion_footnotes`(기본 꺼짐)이며 평가 도구가 API 변환 단계에서 켠 결과(`api`)와 끈 결과(`plain`)를 모두 낸다.
 
@@ -54,19 +55,35 @@ HANDOFF 설정은 A 의 `SUFF_*` 설정과 **해석된 값이 같고**(경로 �
 
 모든 gold 는 `DRAFT`(사람 교차 검수 전)다.
 
-## 5. 평가 명령 (서현님 환경, 저장소 루트)
+## 5. 평가 절차 — 로컬 우선 게이트 (544문항 일괄 실행은 기본값이 아니다)
+
+`handoff_eval check` 는 환경·무결성 점검이지 성능 선별이 아니다. **아래 순서로 올라가며, 앞 게이트를 통과하지 못한 후보는 다음 단계의 실제 API 를 호출하지 않는다.** 전체 후보·게이트 배정·재실행 금지 사유는 `docs/A_ALL_EVALUATION_HANDOFF_MATRIX.md`.
+
+| 게이트 | 내용 | API | 이 인계에서 B 가 할 일 |
+|---|---|---|---|
+| **G0** | 코드·데이터·설정 무결성 | 0 | `python -m exp_day5.handoff_eval check` + `pytest tests exp_day5` |
+| **G1** | 기존 trace·기록으로 하는 로컬 평가: 검색 지표, 필수 근거 확보율(`suff_funnel`), 컨텍스트 압축 전후 정보 손실(`lite_offline`·dedupe), 결정론 추론 적용 범위·판단 내용(`reason_coverage --list`, 단위 시험), 인용 계약(`api_replay` 불변식), 토큰 추정 | 0(기존 trace 재사용) | 아래 G1 명령. 명백한 결함·필수 근거 손실이 있으면 **수정·보류, API 호출 없음** |
+| **G2** | G1 통과 후보의 소규모 실제 평가 또는 기존 실측 재사용 | 소량 | 아래 "G2 최소 세트" 만 |
+| **G3** | 유력 후보의 전체 평가(1회) | 중간 | G2 에서 기준선 대비 개선이 확인된 후보만 |
+| **G4** | 최종 독립 2회 + 문항별 최저점 + 회귀 | 전체 | 최종 1~2개 후보만 |
+
+원칙: Hit@5 단일 지표로 탈락시키지 않는다(B 의 D0~D3 검색 결과·D1/D2 after3 생성 2회 결과는 **재사용**하고 재실행하지 않는다). A 와 B 는 생성 구성(B: P1 3종 프롬프트)·채점기(B judge)가 달라 **서로 다른 조건의 점수를 직접 비교하지 않는다** — 각자 기준선 대비 차이로만 말한다.
 
 ```powershell
-# 0) 점검 (API 0)
+# G0 (API 0)
 python -m exp_day5.handoff_eval check
-# 1) 독립 2회 실행 + API 변환 (BASE·REASON·F1·F2 × max30·c·dev30, 회차마다 새 brag.run, 응답 캐시 꺼짐)
-python -m exp_day5.handoff_eval run --arms BASE REASON F1 F2 --sets max30 c dev30 --draws 2 --out runs/handoff --env-file .env
-#    (b 세트가 필요하면 --sets 에 b 추가. 중단 후 같은 명령을 다시 주면 완료된 회차는 건너뛴다)
-# 2) 의미 채점(같은 채점기·캐시) + 결과 JSON
+# G1 (API 0, 저장된 실행 기록 + 청크로) — 후보 실행 기록이 아직 없으면 A 가 넘긴 기록(.cache/suff/runs, 별도 전달)을 쓴다
+python -m exp_day5.suff_funnel --eval <eval> --run <run> --chunks data/processed/chunks_sub400o3p_tf_af_bro_v3_d1.jsonl
+python -m exp_day5.lite_offline --eval <eval> --run <run> --chunks data/processed/chunks_sub400o3p_tf_af_bro_v3_d1.jsonl
+python -m exp_day5.reason_coverage --facts .cache/day5/build/facts.jsonl --eval <eval> --list
+python -m exp_day5.api_replay --eval <eval> --run <run> --chunks data/processed/chunks_sub400o3p_tf_af_bro_v3_d1.jsonl --out <dir>
+# G2 최소 세트 (예시: F2 와 F3 를 같은 기준선과 비교, 각 1회부터)
+python -m exp_day5.handoff_eval run --arms BASE F2 F3 --sets c --draws 1 --out runs/handoff --env-file .env     # 8문항
 python -m exp_day5.handoff_eval report --out runs/handoff --env-file .env
+# G3/G4 는 G2 결과를 보고 구성·평가셋·회차를 정한다(--draws 2 이상이면 독립 2회)
 ```
 
-규모(참고, 실측 기준): 질문당 약 3.4~4.3k 토큰, 문항당 약 $0.0005~0.0007. 위 전체(4구성×68문항×2회 = 544문항)는 대략 $0.3 안팎 + 채점 소액이다. 실행 중 다른 무거운 작업을 돌리지 말 것(P95 지연이 오염된다). API 변환(`api`)은 생성 호출이 없다.
+G2 최소 세트: 보류 `c`(8문항) → 개선이 보이면 `max30`(30문항; 문항 부분 집합 실행 옵션은 아직 없다 — A 후속 개발) → `dev30` 회귀. 한 구성당 문항 수 ≈ 8~50, 문항당 $0.0005~0.0007. `run` 은 구성·평가셋·회차를 명시해야만 실행하며 기본값이 없다. 전체(BASE·REASON·F1·F2·F3 × max30·c·dev30 × 2회, 약 680문항, 약 $0.4)는 **G4 상한**이다. 실행 중 다른 무거운 작업을 돌리지 말 것(P95 오염). API 변환(`api`)은 생성 호출이 없다.
 
 ## 6. 채점 기준·독립 2회 조건
 

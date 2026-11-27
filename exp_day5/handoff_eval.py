@@ -27,6 +27,7 @@ ARMS = {
     "REASON": "configs/experiments/HANDOFF_reason.yaml",
     "F1": "configs/experiments/HANDOFF_F1.yaml",
     "F2": "configs/experiments/HANDOFF_F2.yaml",
+    "F3": "configs/experiments/HANDOFF_F3.yaml",
 }
 SUFF_TWIN = {  # A 가 실제로 실행한 설정(로컬 절대 경로 포함) — 값이 같은지 점검용
     "BASE": "configs/experiments/SUFF_d3.yaml",
