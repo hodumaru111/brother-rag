@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from brag.app.contract import (
@@ -25,9 +25,11 @@ from brag.app.contract import (
     InvokeResponse,
     Usage,
 )
+from brag.reason.footnote import companion_chunks
 from brag.schemas import FINAL_STAGE_ORDER, Chunk, LLMCall, PipelineResult, RetrievalHit, Status
 
 ChunkLookup = Callable[[str], Chunk | None]
+FootnoteLookup = Callable[[str], Sequence[Chunk]]  # 문서 ID → 그 문서의 각주 범례 청크
 
 # 내부 chunk_id: '{document_id}:p{page_start:04d}:{seq:04d}' (schemas.Chunk)
 _INTERNAL_ID = re.compile(r"^(?P<doc>.+):p(?P<page>\d+):(?P<seq>\d+)$")
@@ -159,15 +161,56 @@ def abstain_response(api_cfg: Mapping[str, Any]) -> InvokeResponse:
     return InvokeResponse(answer=api_cfg["abstain_message"], evidence=[], abstained=True)
 
 
+def companion_evidence(
+    cited: list[Chunk], result: PipelineResult, footnotes: FootnoteLookup | None
+) -> list[Chunk]:
+    """검증된 인용 청크의 각주 범례 청크(동반 근거). 값 청크↔범례 원문 관계가 성립할 때만 (reason.footnote)."""
+    if footnotes is None or not cited:
+        return []
+    legends: list[Chunk] = []
+    for doc in {c.document_id for c in cited}:
+        legends.extend(footnotes(doc))
+    return companion_chunks(cited, legends, result.detected_models)
+
+
+def with_companion_ids(
+    retrieved: list[str], companions: list[Chunk], doc_map: Mapping[str, str]
+) -> list[str]:
+    """동반 근거도 retrieved_chunk_ids 에 담는다(근거는 retrieved 안에서만 나온다는 규칙 유지).
+
+    최대 개수(20)를 넘으면 꼬리(낮은 순위)를 덜어 낸다. 상위 순위·Hit@5 는 바뀌지 않는다.
+    """
+    ids = list(retrieved)
+    for c in companions:
+        rid = to_response_chunk_id(c.chunk_id, doc_map)
+        if rid is None or rid in ids:
+            continue
+        if len(ids) >= MAX_RETRIEVED_CHUNK_IDS:
+            ids.pop()
+        ids.append(rid)
+    return ids
+
+
 def to_response(
-    result: PipelineResult, api_cfg: Mapping[str, Any], lookup: ChunkLookup | None = None
+    result: PipelineResult,
+    api_cfg: Mapping[str, Any],
+    lookup: ChunkLookup | None = None,
+    footnotes: FootnoteLookup | None = None,
 ) -> tuple[InvokeResponse, int]:
-    """(응답, 검증에서 버린 인용 수) 반환. 버린 수는 서버 로그용."""
+    """(응답, 검증에서 버린 인용 수) 반환. 버린 수는 서버 로그용.
+
+    api.companion_footnotes(기본 꺼짐)가 켜져 있고 footnotes(문서 → 각주 범례 청크)가 있으면, 검증된 인용 청크와
+    원문 관계가 성립하는 범례 청크를 동반 근거로 인용 뒤에 더한다(reason.footnote 의 검증). 인용 허용 목록은 넓히지 않는다.
+    """
     doc_map: Mapping[str, str] = api_cfg["document_ids"]
     retrieved = build_retrieved_ids(result, doc_map)
     dropped = 0
     if result.status == Status.ANSWERED and result.answer.strip():
         chunks, dropped = valid_citation_chunks(result, lookup)
+        if api_cfg.get("companion_footnotes", False):
+            comp = companion_evidence(chunks, result, footnotes)
+            chunks = chunks + comp
+            retrieved = with_companion_ids(retrieved, comp, doc_map)
         if api_cfg.get("evidence_fill", False):
             chunks = fill_from_final_hits(result, lookup, chunks)
         resp = InvokeResponse(

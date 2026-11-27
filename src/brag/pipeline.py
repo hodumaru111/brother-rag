@@ -22,6 +22,11 @@ from brag.generate.select import select_lines, simple_tokenize
 from brag.generate.store import ChunkStore
 from brag.generate.units import UnitIndex
 from brag.models import extract_models, in_scope_codes
+from brag.reason.constraints import constraint_block
+from brag.reason.dedupe import dedupe_overlap
+from brag.reason.footnote import footnote_notes
+from brag.reason.hook import Reasoner
+from brag.reason.select import Selector, row_text_limit
 from brag.retrieve.base import Retriever
 from brag.retrieve.cross_rerank import ensure_models, expand_neighbors, next_subchunks
 from brag.retrieve.llm_rerank import LLMReranker, RerankError
@@ -305,6 +310,29 @@ class RagPipeline:
         cr = opt.get("citation_repair") or {}
         self.repair_prompt = str(cr.get("prompt", "cite_repair_v1")) if cr.get("enabled") else None
         self.repair_min_remaining_s = float(cr.get("min_remaining_s", 8))
+        # 결정론 추론(optimization.reasoning, 기본 꺼짐): 구조화 사실로 코드 판단 → 생성 질문에 판단 블록 + 근거 청크 보충
+        rs = opt.get("reasoning") or {}
+        self.reasoner = Reasoner(rs) if rs.get("enabled") else None
+        # 각주 덧붙임(optimization.footnote_attach, 기본 꺼짐): 답변에 쓴 값의 측정 기준 각주를 인용 청크 원문 그대로 덧붙임
+        self.footnote_attach = bool((opt.get("footnote_attach") or {}).get("enabled"))
+        # 겹친 줄 제거(optimization.dedupe_overlap, 기본 꺼짐): 같은 쪽 조각 청크의 반복 줄을 생성 입력에서 지운다(정보 손실 없음)
+        self.dedupe_overlap = bool((opt.get("dedupe_overlap") or {}).get("enabled"))
+        # 예외·금지·제한 조건 강조(optimization.constraint_hint, 기본 꺼짐): 컨텍스트의 예외 문장을 일반 값보다 우선하는 조건으로 생성 질문 뒤에 덧붙인다
+        self.constraint_hint = bool((opt.get("constraint_hint") or {}).get("enabled"))
+        # 요구사항 단위 근거 선택(optimization.selector, 기본 꺼짐): coverage / dynamic_k / rows_quota 를 각각 독립 옵션으로 켠다
+        sl = opt.get("selector") or {}
+        # rows_quota 가 켜지면 순위 상위 사양 행을 n_rows 개로 자르기 전에 더 넓은 풀(n_rows × 3)에서 요구사항·질문 관련도로 고른다
+        self.rows_pool_factor = 3 if sl.get("rows_quota") else 1
+        self.selector = (
+            Selector(sl)
+            if (
+                sl.get("coverage")
+                or sl.get("dynamic_k")
+                or sl.get("rows_quota")
+                or sl.get("term_coverage")
+            )
+            else None
+        )
         # 부분 답변 유지(generation.keep_partial_answer, 기본 꺼짐): 확인된 서술 뒤 '못 찾음'이 붙은 답을 거부로 바꾸지 않는다
         self.keep_partial_answer = bool(cfg["generation"].get("keep_partial_answer", False))
         # 근거 순서(optimization.context_order, 기본 그대로): first_last = 1등 근거 맨 앞·2등 근거 맨 뒤 (Lost in the Middle)
@@ -463,7 +491,12 @@ class RagPipeline:
         # 생성 전 LLM 단계(분해·리랭킹) 호출. 모든 반환에 남긴다 (usage 합산)
         pre_calls: list[LLMCall] = []
         queries = [question]
-        if self.rewrite and not deadline.expired():
+        skip_rewrite = bool(self.rewrite) and llm_steps.can_skip_decomposition(
+            question, self.rewrite.get("skip_simple") if self.rewrite else None
+        )
+        if skip_rewrite:
+            tr["rewrite_skipped_simple"] = True
+        if self.rewrite and not skip_rewrite and not deadline.expired():
             queries, calls, dropped = llm_steps.decompose(
                 question,
                 self.llm,
@@ -546,7 +579,8 @@ class RagPipeline:
             if len(chunks) < limit:
                 chunks.append(c)
             if len(chunks) == limit and (
-                not self.extra_rows or len(rows_found) >= self.extra_rows[0]
+                not self.extra_rows
+                or len(rows_found) >= self.extra_rows[0] * getattr(self, "rows_pool_factor", 1)
             ):
                 break
         if self.coverage_index is not None and not deadline.expired():
@@ -676,6 +710,10 @@ class RagPipeline:
                 h.model_copy(update={"rank": n}) for n, h in enumerate(order, 1)
             ]
         tr["context"] = [c.chunk_id for c in chunks]  # 생성에 넣은 근거 (순서 = 프롬프트 번호)
+        if self.cfg.get("optimization", {}).get("subq", {}).get("enabled", False):
+            from brag.subq.instrumentation import record_selection
+
+            record_selection(chunks)
         if self.context_strip_prefix:
             pre = self.context_strip_prefix
             chunks = [
@@ -718,11 +756,23 @@ class RagPipeline:
         if self.extra_rows and rows_found:
             n_rows, n_chars = self.extra_rows
             tokenize = self._tokenizer or simple_tokenize
+            req_ids: set[str] = set()
+            if self.selector is not None and self.selector.rows_quota:
+                # 관련도 quota: 요구사항(모델×항목)마다 사실 행을 먼저 고르고, 요구사항을 담은 행은 글자 수로 자르지 않는다
+                sel_reqs, tr["rows_quota"] = self.selector.requirements(
+                    question, models, queries[1:]
+                )
+                rows_found = self.selector.order_rows(rows_found, sel_reqs, question)
+                req_ids = self.selector.required_ids(sel_reqs)
             add = [
                 c.model_copy(
                     update={
                         "text": select_lines(
-                            c.text, queries, tokenize, max_chars=n_chars, head_lines=1
+                            c.text,
+                            queries,
+                            tokenize,
+                            max_chars=row_text_limit(c.chunk_id, req_ids, n_chars),
+                            head_lines=1,
                         )
                     }
                 )
@@ -747,13 +797,98 @@ class RagPipeline:
                 h.model_copy(update={"rank": n}) for n, h in enumerate(order, 1)
             ]
 
+        if self.dedupe_overlap:
+            chunks = dedupe_overlap(chunks)
+            tr["context"] = [c.chunk_id for c in chunks]
+        if self.selector is not None and (
+            self.selector.coverage or self.selector.dynamic_k or self.selector.term_coverage
+        ):
+            sel_reqs, rinfo = self.selector.requirements(question, models, queries[1:])
+            tr["selector"] = {"info": rinfo}
+            term_ids: set[str] = set()
+            if (
+                self.selector.term_coverage
+            ):  # 질문 용어가 컨텍스트에서 통째로 빠진 경우만 기존 후보에서 보충
+                have = {c.chunk_id for c in chunks}
+                cands = [
+                    ch
+                    for h in retrieval[self.stage]
+                    if h.chunk_id not in have and (ch := self.store.get(h.chunk_id)) is not None
+                ]
+                t_added, tr["selector"]["term_coverage"] = self.selector.term_coverage_add(
+                    question, chunks, cands
+                )
+                chunks = chunks + t_added
+                term_ids = {c.chunk_id for c in t_added}
+                if t_added:
+                    tr["context"] = [c.chunk_id for c in chunks]
+            if sel_reqs:
+                if (
+                    self.selector.coverage
+                ):  # 기존 후보(최종 hits) 범위 안에서만 빠진 요구사항 근거를 더한다
+                    have = {c.chunk_id for c in chunks}
+                    cands = [
+                        ch
+                        for h in retrieval[self.stage]
+                        if h.chunk_id not in have and (ch := self.store.get(h.chunk_id)) is not None
+                    ]
+                    added, tr["selector"]["coverage"] = self.selector.coverage_add(
+                        sel_reqs, chunks, cands
+                    )
+                    chunks = chunks + added
+                if self.selector.dynamic_k:
+                    chunks, tr["selector"]["dynamic_k"] = self.selector.trim(
+                        sel_reqs, chunks, bool(rinfo.get("complete")), question, term_ids
+                    )
+                tr["context"] = [c.chunk_id for c in chunks]
+        gen_question = question
+        if self.reasoner is not None:
+            prepared, tr["reason"] = self.reasoner.prepare(
+                question, models, queries[1:], chunks, self.store.get
+            )
+            if prepared is not None:  # None 이면 기존 RAG 그대로(fallback)
+                gen_question = question + prepared.hint
+                if prepared.add:
+                    chunks = chunks + prepared.add
+                    in_final = {h.chunk_id for h in retrieval[self.stage]}
+                    tail = list(retrieval[self.stage])
+                    for c in (
+                        prepared.add
+                    ):  # 근거는 최종 hits 안에서만 인용되므로 보충 청크도 꼬리에 둔다
+                        if c.chunk_id not in in_final:
+                            tail.append(
+                                RetrievalHit(
+                                    chunk_id=c.chunk_id,
+                                    rank=len(tail) + 1,
+                                    score=0.0,
+                                    document_id=c.document_id,
+                                    page_start=c.page_start,
+                                    page_end=c.page_end,
+                                    applicable_models=c.applicable_models,
+                                )
+                            )
+                    retrieval[self.stage] = tail
+                    tr["context"] = [c.chunk_id for c in chunks]
+        if self.constraint_hint:
+            block, tr["constraints"] = constraint_block(question, chunks, models)
+            gen_question += block
+        subq_cfg = self.cfg.get("optimization", {}).get("subq", {})
+        if subq_cfg.get("enabled") and subq_cfg.get("hint_enabled"):
+            from brag.subq.completeness import render_subq
+            from brag.subq.execution import current_capture
+
+            capture = current_capture()
+            hint = render_subq(capture.plan, enabled=True) if capture and capture.plan else ""
+            if hint:
+                gen_question += "\n\n" + hint
+            tr["subq_hint_chars"] = len(hint)
         if self.context_order == "first_last" and len(chunks) >= 3:
             # 프롬프트 번호 순서만 바꾼다 (검색 순위·응답 retrieved 순서는 그대로). 인용은 청크 ID로 되돌리므로 영향 없음
             chunks = order_first_last(chunks)
             tr["context"] = [c.chunk_id for c in chunks]
 
         gen = generate_answer(
-            question,
+            gen_question,
             chunks,
             models,
             deadline,
@@ -762,8 +897,21 @@ class RagPipeline:
             verify_prompt=self.verify_prompt,
             repair_prompt=self.repair_prompt,
             repair_min_remaining_s=self.repair_min_remaining_s,
+            **(
+                {"observe_context": True}
+                if self.cfg.get("optimization", {}).get("subq", {}).get("enabled", False)
+                else {}
+            ),
+            **(
+                {"prompt_options": self.cfg["generation"]["prompt_options"]}
+                if self.cfg["generation"].get("prompt_options")
+                else {}
+            ),
             keep_partial=self.keep_partial_answer,
         )
+        if self.footnote_attach and gen.status == Status.ANSWERED and gen.answer:
+            cited = [c for c in (self.store.get(x) for x in gen.citations) if c is not None]
+            gen.answer = footnote_notes(gen.answer, cited)
         return PipelineResult(
             answer=gen.answer,
             status=gen.status,
@@ -846,7 +994,12 @@ def build_pipeline(cfg: dict[str, Any]) -> Pipeline:
         return DummyPipeline(cfg)  # 검색기·청크·LLM 없이 하네스 점검 (retrieval.factory 무시)
     if name == "rag":
         # 청크·manifest·프롬프트·LLM 설정을 먼저 검사한 뒤 (빠름) 검색기를 만든다 (색인 로드 등 느림)
-        pipe = RagPipeline(cfg)
+        if cfg.get("optimization", {}).get("subq", {}).get("enabled", False):
+            from brag.subq.execution import ObservedPipeline
+
+            pipe = ObservedPipeline(cfg)
+        else:
+            pipe = RagPipeline(cfg)
         pipe.retriever = build_retriever(cfg)
         return pipe
     raise ValueError(f"unknown pipeline: {name}")

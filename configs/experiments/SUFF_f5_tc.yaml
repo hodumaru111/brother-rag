@@ -1,0 +1,5 @@
+extends: SUFF_f4.yaml
+# 요구 용어 coverage 개별 효과 확인(DEV30 에서 보충이 일어난 문항만 실행)
+optimization:
+  selector:
+    term_coverage: true

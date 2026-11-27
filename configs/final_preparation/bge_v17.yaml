@@ -1,0 +1,3 @@
+﻿extends: bge_v16.yaml
+generation:
+  prompt_version: v17_subq_safe

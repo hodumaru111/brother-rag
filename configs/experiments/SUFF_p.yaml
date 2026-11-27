@@ -1,0 +1,9 @@
+extends: SUFF_d3.yaml
+# D3 + main #131 lean v16 중 '프롬프트 v16 · 다음 조각 2 · 하위 검색어 보장 1' 만 적용(사양 행 보충 칸은 v13 값 8x300 유지).
+# 이유: lean 의 보충 칸 4x200 은 브로슈어 복합 질문에서 사실 행이 빠져 Answer 가 크게 떨어졌다(SUFF_d3_v16, 보고서 참조).
+generation:
+  prompt_version: v16
+optimization:
+  local_rerank:
+    next_chunks: 2
+    per_query: 1

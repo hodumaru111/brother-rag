@@ -1,0 +1,7 @@
+extends: DAY5_v13_bro_v3_d0.yaml
+optimization:
+  rewrite:
+    skip_simple:
+      enabled: true
+      max_chars: 95
+      complex_pattern: 그리고|이면서|동시에|또는|혹은|제외|비교|각각|조건|경우|다만|지만|두 가지|및|와 |과 |방법|어떻게|절차|순서|단계|설정|오류|메시지|청소|교체|가장|최대|최소|이상|이하|미만|초과|차이|[<>≤≥]

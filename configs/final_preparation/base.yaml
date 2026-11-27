@@ -1,0 +1,33 @@
+extends: ../experiments/HANDOFF_F4.yaml
+# Preparation snapshot only; NOT an approved final candidate.
+integration_review:
+  status: safety_validation_pending
+  main_sha: 0994ba7
+  pr138_sha: 0285b321e7c194c4bcd4c8a13c6dd26ca5b11d78
+  approved: false
+  semantic_contract_bound: false
+  candidate_sha: null
+api:
+  companion_footnotes: true  # 운영 응답에서도 동반 근거(각주 범례)를 켠다 — 평가의 Evidence 와 같은 경로(#143 평가는 이를 하드코딩했었다)
+generation:
+  prompt_version: v16
+optimization:
+  trace: true
+  subq:
+    enabled: false
+    hint_enabled: false
+  local_rerank:
+    model: BAAI/bge-reranker-v2-m3
+    device: cpu
+    quantize: null
+    batch_size: 8
+
+  selector:
+    coverage: false
+    dynamic_k: true
+    rows_quota: true
+    term_coverage: false
+  constraint_hint:
+    enabled: false
+  reasoning:
+    partial_facts: false

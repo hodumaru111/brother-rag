@@ -1,0 +1,41 @@
+﻿# PLAN ONLY. No executor/API call is performed by this file.
+status: pending_final_pr138
+profiles:
+  bge_control: configs/final_preparation/bge_v16.yaml
+  bge_prompt_candidate: configs/final_preparation/bge_v17.yaml
+  qwen_deferred: configs/experiments/DAY5_reranker_qwen_candidate.yaml
+comparisons:
+  - [bge_control, bge_prompt_candidate]
+  - [bge_control, qwen_deferred]
+independent_draws: 2
+retain_failures: true
+aggregate: per_question_minimum_and_draw_totals
+evaluation:
+  max30_review2:
+    path: C:/dev/brag-a-day5-prtr/eval/day5_dev_v3_review2.jsonl
+    declared_sha256: d52738ed6df2fe86934b4549f936c9d77a5383c753266236c250ed4269d513bf
+    note: provided_review_hash_only_not_regraded
+  regression:
+    path: eval/dev_team.jsonl
+  heldout:
+    path: docs/DAY5_MAX30C_HELDOUT.jsonl
+    approval_required: true
+tools:
+  run: brag.run
+  api_conversion: exp_day5.api_replay
+  semantic_grading: exp_day5.llm_grade_cli
+  data_integrity: exp_day5.verify_v3
+  config_gate: scripts/check_final_preparation.py
+measure:
+  - Answer
+  - Evidence_API
+  - Composite
+  - false_refusal
+  - unsupported_answer
+  - input_output_tokens
+  - P95
+  - per_question_minimum
+  - query_source_ids
+  - selected_and_delivered_hashes
+  - citations
+qwen_execution: deferred

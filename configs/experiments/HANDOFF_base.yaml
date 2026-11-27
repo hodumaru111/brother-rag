@@ -1,0 +1,3 @@
+extends: DAY5_v13_bro_v3_d3_xdoc.yaml
+# [인계용 기준선] D3(D1 데이터 + 관계 검색 prepend + 교차 문서) + v13. 로컬 절대 경로 없음(저장소 루트 기준 상대 경로).
+# SUFF_d3 와 해석된 값이 같다(경로 표기만 다름): python -m exp_day5.handoff_eval check 가 확인한다.

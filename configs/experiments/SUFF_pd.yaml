@@ -1,0 +1,5 @@
+extends: SUFF_p.yaml
+# + 겹친 줄 제거(optimization.dedupe_overlap, 기본 꺼짐 옵션을 켠 구성)
+optimization:
+  dedupe_overlap:
+    enabled: true

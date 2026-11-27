@@ -1,0 +1,533 @@
+{
+ "description": "최종 후보 bge_v16(HANDOFF_F4 기반) 최소 실제 평가·v17/coverage/subq_hint 선별 비교·의미 보존. 내부 대리 점수(자기 채점)이며 공식 점수 아님. MAX30 은 Gold review2.",
+ "full": {
+  "v16/max30": {
+   "runs": 2,
+   "n": 30,
+   "answer_sem": 0.9208333333333333,
+   "evidence": 0.9022988505747126,
+   "composite": 91.52729885057471,
+   "composite_min_of_runs": 88.47318007662834,
+   "unjust_refusal_per_run": 0.0,
+   "normal_refusal_per_run": 1.0,
+   "false_answer_per_run": 0.0,
+   "tokens_per_q": {
+    "total": 3665.1,
+    "decompose": 321.93333333333334,
+    "gen_input": 2968.1833333333334,
+    "gen_output": 340.18333333333334,
+    "other": 34.8
+   },
+   "p95_latency_s": 13.132710599980783,
+   "draws": [
+    {
+     "n": 30,
+     "answer_sem": 0.9111111111111111,
+     "evidence": 0.9080459770114943,
+     "composite": 91.0191570881226,
+     "unjust_refusal": 0,
+     "normal_refusal": 1,
+     "false_answer": 0
+    },
+    {
+     "n": 30,
+     "answer_sem": 0.9305555555555556,
+     "evidence": 0.896551724137931,
+     "composite": 92.03544061302682,
+     "unjust_refusal": 0,
+     "normal_refusal": 1,
+     "false_answer": 0
+    }
+   ]
+  },
+  "v16/dev30": {
+   "runs": 1,
+   "n": 30,
+   "answer_sem": 0.9055555555555556,
+   "evidence": 0.9444444444444444,
+   "composite": 91.72222222222221,
+   "composite_min_of_runs": 91.72222222222221,
+   "unjust_refusal_per_run": 0.0,
+   "normal_refusal_per_run": 2.0,
+   "false_answer_per_run": 1.0,
+   "tokens_per_q": {
+    "total": 3707.8333333333335,
+    "decompose": 305.8333333333333,
+    "gen_input": 3085.5333333333333,
+    "gen_output": 218.63333333333333,
+    "other": 97.83333333333333
+   },
+   "p95_latency_s": 13.315028899989557,
+   "draws": [
+    {
+     "n": 30,
+     "answer_sem": 0.9055555555555556,
+     "evidence": 0.9444444444444444,
+     "composite": 91.72222222222221,
+     "unjust_refusal": 0,
+     "normal_refusal": 2,
+     "false_answer": 1
+    }
+   ]
+  },
+  "v16/c": {
+   "runs": 1,
+   "n": 8,
+   "answer_sem": 1.0,
+   "evidence": 1.0,
+   "composite": 100.0,
+   "composite_min_of_runs": 100.0,
+   "unjust_refusal_per_run": 0.0,
+   "normal_refusal_per_run": 0.0,
+   "false_answer_per_run": 0.0,
+   "tokens_per_q": {
+    "total": 2948.75,
+    "decompose": 315.0,
+    "gen_input": 2216.375,
+    "gen_output": 311.5,
+    "other": 105.875
+   },
+   "p95_latency_s": 11.062944900011644,
+   "draws": [
+    {
+     "n": 8,
+     "answer_sem": 1.0,
+     "evidence": 1.0,
+     "composite": 100.0,
+     "unjust_refusal": 0,
+     "normal_refusal": 0,
+     "false_answer": 0
+    }
+   ]
+  }
+ },
+ "screen_max30_6q_1draw": {
+  "v16/max30": {
+   "runs": 1,
+   "n": 6,
+   "answer_sem": 0.8819444444444444,
+   "evidence": 0.9333333333333333,
+   "composite": 89.7361111111111,
+   "composite_min_of_runs": 89.7361111111111,
+   "unjust_refusal_per_run": 0.0,
+   "normal_refusal_per_run": 1.0,
+   "false_answer_per_run": 0.0,
+   "tokens_per_q": {
+    "total": 3518.1666666666665,
+    "decompose": 301.1666666666667,
+    "gen_input": 2843.6666666666665,
+    "gen_output": 329.3333333333333,
+    "other": 44.0
+   },
+   "p95_latency_s": 14.415044099965598,
+   "draws": [
+    {
+     "n": 6,
+     "answer_sem": 0.8819444444444444,
+     "evidence": 0.9333333333333333,
+     "composite": 89.7361111111111,
+     "unjust_refusal": 0,
+     "normal_refusal": 1,
+     "false_answer": 0
+    }
+   ]
+  },
+  "v17/max30": {
+   "runs": 1,
+   "n": 6,
+   "answer_sem": 0.8819444444444444,
+   "evidence": 0.7666666666666666,
+   "composite": 84.7361111111111,
+   "composite_min_of_runs": 84.7361111111111,
+   "unjust_refusal_per_run": 0.0,
+   "normal_refusal_per_run": 1.0,
+   "false_answer_per_run": 0.0,
+   "tokens_per_q": {
+    "total": 3749.0,
+    "decompose": 303.6666666666667,
+    "gen_input": 2947.6666666666665,
+    "gen_output": 484.8333333333333,
+    "other": 12.833333333333334
+   },
+   "p95_latency_s": 17.893746000016108,
+   "draws": [
+    {
+     "n": 6,
+     "answer_sem": 0.8819444444444444,
+     "evidence": 0.7666666666666666,
+     "composite": 84.7361111111111,
+     "unjust_refusal": 0,
+     "normal_refusal": 1,
+     "false_answer": 0
+    }
+   ]
+  },
+  "coverage/max30": {
+   "runs": 1,
+   "n": 6,
+   "answer_sem": 0.8541666666666666,
+   "evidence": 0.8333333333333334,
+   "composite": 84.79166666666667,
+   "composite_min_of_runs": 84.79166666666667,
+   "unjust_refusal_per_run": 0.0,
+   "normal_refusal_per_run": 1.0,
+   "false_answer_per_run": 0.0,
+   "tokens_per_q": {
+    "total": 3590.6666666666665,
+    "decompose": 302.8333333333333,
+    "gen_input": 2799.6666666666665,
+    "gen_output": 463.3333333333333,
+    "other": 24.833333333333332
+   },
+   "p95_latency_s": 19.371706900012214,
+   "draws": [
+    {
+     "n": 6,
+     "answer_sem": 0.8541666666666666,
+     "evidence": 0.8333333333333334,
+     "composite": 84.79166666666667,
+     "unjust_refusal": 0,
+     "normal_refusal": 1,
+     "false_answer": 0
+    }
+   ]
+  },
+  "subq_hint/max30": {
+   "runs": 1,
+   "n": 6,
+   "answer_sem": 0.8819444444444444,
+   "evidence": 0.9333333333333333,
+   "composite": 89.7361111111111,
+   "composite_min_of_runs": 89.7361111111111,
+   "unjust_refusal_per_run": 0.0,
+   "normal_refusal_per_run": 1.0,
+   "false_answer_per_run": 0.0,
+   "tokens_per_q": {
+    "total": 3799.1666666666665,
+    "decompose": 304.3333333333333,
+    "gen_input": 2998.0,
+    "gen_output": 484.8333333333333,
+    "other": 12.0
+   },
+   "p95_latency_s": 18.81577240000479,
+   "draws": [
+    {
+     "n": 6,
+     "answer_sem": 0.8819444444444444,
+     "evidence": 0.9333333333333333,
+     "composite": 89.7361111111111,
+     "unjust_refusal": 0,
+     "normal_refusal": 1,
+     "false_answer": 0
+    }
+   ]
+  }
+ },
+ "semantic_preservation": {
+  "m": {
+   "rows": [
+    {
+     "qid": "D5-001",
+     "trimmed": 4,
+     "chars_before": 3464,
+     "chars_after": 3230,
+     "before": [
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "브로슈어 근거 [5]와 [6]에 DCP-T730DW의 제품 크기와 무게가 모두 명시되어 있습니다."
+    },
+    {
+     "qid": "D5-004",
+     "trimmed": 5,
+     "chars_before": 4944,
+     "chars_after": 4063,
+     "before": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "근거 문서 [7]~[10]에 MFC-L2805DW의 모뎀 속도 33,600 bps, 스피드 다이얼 200개, 그룹 다이얼 20개 그룹, 브로드캐스팅 260개가 각각 명시되어 있습니다."
+    },
+    {
+     "qid": "D5-006",
+     "trimmed": 1,
+     "chars_before": 3179,
+     "chars_after": 3179,
+     "before": [
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "근거 문서 [8]에 MFC-L2805DW의 단면 인쇄 속도가 A4 최대 34페이지/분, Letter 최대 36페이지/분이라고 명시되어 있습니다."
+    },
+    {
+     "qid": "D5-007",
+     "trimmed": 2,
+     "chars_before": 1966,
+     "chars_after": 1966,
+     "before": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "근거 문서의 ESAT 흑백 인쇄 속도 표에 세 모델의 수치가 각각 명시되어 있습니다."
+    },
+    {
+     "qid": "D5-008",
+     "trimmed": 2,
+     "chars_before": 3193,
+     "chars_after": 2772,
+     "before": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "브로슈어 사양에 MFC-T930DW 9.7kg, DCP-T830DW 9.6kg, DCP-T730DW 8.6kg으로 명시되어 있으며, MFC-T930DW가 가장 무겁습니다."
+    },
+    {
+     "qid": "D5-010",
+     "trimmed": 2,
+     "chars_before": 3977,
+     "chars_after": 3088,
+     "before": [
+      1.0,
+      1.0,
+      0.5
+     ],
+     "after": [
+      1.0,
+      1.0,
+      0.5
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "DCP-T830DW와 MFC-T930DW는 각각 다목적 용지함 80매와 이더넷이 명시되어 있고, DCP-T730DW는 다목적 용지함 80매가 아니라 표준 용지함 150매·수동 급지대 1매만 확인되며 이더넷은 미기재입니다."
+    },
+    {
+     "qid": "D5-012",
+     "trimmed": 1,
+     "chars_before": 1658,
+     "chars_after": 1658,
+     "before": [
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "근거 문서에 MFC-T930DW는 두 항목 모두 ‘지원’, DCP-T830DW는 두 항목 모두 ‘-’로 명시되어 있습니다."
+    },
+    {
+     "qid": "D5-013",
+     "trimmed": 9,
+     "chars_before": 4430,
+     "chars_after": 3040,
+     "before": [
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "근거 문서 [4]에 DCP-T730DW의 복사 속도와 자동 문서 급지대 모델의 ISO/IEC 24735 기준이 명시되어 있습니다."
+    },
+    {
+     "qid": "D5-014",
+     "trimmed": 2,
+     "chars_before": 3940,
+     "chars_after": 3024,
+     "before": [
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "MFC-T930DW의 ESAT 인쇄 속도는 흑백 최대 17.0 ipm, 컬러 최대 16.5 ipm이며, ISO/IEC 24734 기준입니다."
+    },
+    {
+     "qid": "D5-023",
+     "trimmed": 5,
+     "chars_before": 4204,
+     "chars_after": 3219,
+     "before": [
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "DCP-T830DW의 평판 스캔 속도는 100dpi 기준 흑백 3.35초·컬러 4.38초이며, 팩스 모뎀 속도는 표에 '-'로 표기되어 있습니다."
+    },
+    {
+     "qid": "D5-027",
+     "trimmed": 2,
+     "chars_before": 3538,
+     "chars_after": 3117,
+     "before": [
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "세 모델 모두 평판 스캔 속도는 100dpi 기준 흑백 3.35초·컬러 4.38초로 명시되어 있고, ADF 사용 시 스캔 속도는 문서에 제시되어 있지 않습니다."
+    },
+    {
+     "qid": "D5-030",
+     "trimmed": 6,
+     "chars_before": 3843,
+     "chars_after": 3298,
+     "before": [
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "MFC-L2805DW는 자동 양면 인쇄를 지원하지만 A4 용지에 한정되며, ADF 용량은 50매입니다."
+    }
+   ],
+   "lost_questions": []
+  },
+  "d": {
+   "rows": [
+    {
+     "qid": "T-022",
+     "trimmed": 9,
+     "chars_before": 5257,
+     "chars_after": 4101,
+     "before": [
+      1.0,
+      0.5
+     ],
+     "after": [
+      1.0,
+      0.5
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "주소록 200 위치는 MFC-L2805DW 사양에 명시되어 있지만, 바로 가기는 한 자리 숫자로 저장한다는 내용만 있어 10개 위치라는 수는 문서에서 분명히 확인되지 않습니다."
+    }
+   ],
+   "lost_questions": []
+  },
+  "c": {
+   "rows": [
+    {
+     "qid": "C-05",
+     "trimmed": 3,
+     "chars_before": 1926,
+     "chars_after": 1926,
+     "before": [
+      1.0
+     ],
+     "after": [
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "근거 문서에 네 모델 각각의 Mopria 지원이 명시되어 있습니다."
+    },
+    {
+     "qid": "C-06",
+     "trimmed": 5,
+     "chars_before": 3217,
+     "chars_after": 2977,
+     "before": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "근거 문서 [4]~[7]에 세 모델별 FPOT가 흑백·컬러 각각 초 단위로 명시되어 있습니다."
+    },
+    {
+     "qid": "C-08",
+     "trimmed": 3,
+     "chars_before": 1966,
+     "chars_after": 1966,
+     "before": [
+      1.0,
+      1.0,
+      0.0
+     ],
+     "after": [
+      1.0,
+      1.0,
+      0.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "두 모델의 복사 속도 수치는 각각 제시되어 있지만 cpm과 ipm은 서로 다른 단위이므로 직접 비교할 수 없다는 내용은 근거 문서에 없습니다."
+    }
+   ],
+   "lost_questions": []
+  }
+ },
+ "max30_per_draw_composite": [
+  91.02,
+  92.04
+ ],
+ "max30_mean_composite": 91.53,
+ "max30_min_of_runs_composite": 88.47
+}
