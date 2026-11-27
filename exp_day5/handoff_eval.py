@@ -28,6 +28,12 @@ ARMS = {
     "F1": "configs/experiments/HANDOFF_F1.yaml",
     "F2": "configs/experiments/HANDOFF_F2.yaml",
 }
+SUFF_TWIN = {  # A 가 실제로 실행한 설정(로컬 절대 경로 포함) — 값이 같은지 점검용
+    "BASE": "configs/experiments/SUFF_d3.yaml",
+    "REASON": "configs/experiments/SUFF_reason.yaml",
+    "F1": "configs/experiments/SUFF_pdr.yaml",
+    "F2": "configs/experiments/SUFF_pdar.yaml",
+}
 SETS = {
     "max30": "eval/day5_dev_v3.jsonl",
     "c": "docs/DAY5_MAX30C_HELDOUT.jsonl",
@@ -96,6 +102,19 @@ def cmd_check(_a) -> int:
         ]
         for q in [x for x in paths if x]:
             report((ROOT / q).exists(), f"{arm} 경로 존재: {q}")
+        twin = SUFF_TWIN.get(arm)
+        if (
+            twin and (ROOT / twin).exists()
+        ):  # A 의 실험 설정(절대 경로)과 해석된 값이 같은지(경로 접두만 제거해 비교)
+            other = json.loads(
+                json.dumps(load_config(ROOT / twin), ensure_ascii=False).replace(
+                    "C:/dev/brag-a-day5-prtr/", ""
+                )
+            )
+            mine = json.loads(text)
+            mine.pop("name", None)
+            other.pop("name", None)
+            report(mine == other, f"{arm} == {Path(twin).stem} (A 실험 설정과 값 동일)")
     for s, path in SETS.items():
         report((ROOT / path).exists(), f"평가셋 {s}: {path}")
     print(
@@ -112,6 +131,25 @@ def find_run_dir(d: Path) -> Path:
     return next(p for p in sorted(d.iterdir()) if p.is_dir() and (p / "records.jsonl").exists())
 
 
+def convert_run(run_dir: Path, out: Path, api_cfg: dict, store) -> int:
+    """brag.run 산출을 실제 API 변환(convert.to_response)에 통과시켜 out/plain(동반 근거 끔)·out/api(켬) 기록을 만든다. 생성 호출 0."""
+    from .api_replay import api_record
+
+    recs = [
+        json.loads(x)
+        for x in (run_dir / "records.jsonl").read_text(encoding="utf-8").splitlines()
+        if x.strip()
+    ]
+    for kind, companion in (("plain", False), ("api", True)):
+        (out / kind).mkdir(parents=True, exist_ok=True)
+        with (out / kind / "records.jsonl").open("w", encoding="utf-8") as f:
+            for r in recs:
+                rec, _resp, _ = api_record(r, api_cfg, store, companion=companion, attach=False)
+                f.write(json.dumps(rec, ensure_ascii=False) + chr(10))
+    (out / "run_dir.txt").write_text(str(run_dir), encoding="utf-8")
+    return len(recs)
+
+
 def cmd_run(a) -> int:
     if a.env_file:
         from dotenv import load_dotenv
@@ -121,8 +159,6 @@ def cmd_run(a) -> int:
     from brag.config import load_config
     from brag.generate.store import ChunkStore
     from brag.run import run
-
-    from .api_replay import api_record
 
     api_cfg = load_config(ROOT / "configs/base.yaml")["api"]
     store = ChunkStore.from_jsonl(ROOT / CHUNKS)
@@ -137,21 +173,8 @@ def cmd_run(a) -> int:
                     print(f"[dry-run] {arm}/{s}/d{k}: brag.run {ARMS[arm]} {SETS[s]} → {out}")
                     continue
                 run_dir = Path(run(str(ROOT / ARMS[arm]), str(ROOT / SETS[s]), str(out / "raw")))
-                recs = [
-                    json.loads(x)
-                    for x in (run_dir / "records.jsonl").read_text(encoding="utf-8").splitlines()
-                    if x.strip()
-                ]
-                for kind, companion in (("plain", False), ("api", True)):
-                    (out / kind).mkdir(parents=True, exist_ok=True)
-                    with (out / kind / "records.jsonl").open("w", encoding="utf-8") as f:
-                        for r in recs:
-                            rec, _resp, _ = api_record(
-                                r, api_cfg, store, companion=companion, attach=False
-                            )
-                            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-                (out / "run_dir.txt").write_text(str(run_dir), encoding="utf-8")
-                print(f"완료: {arm}/{s}/d{k} ({len(recs)}문항) → {run_dir}")
+                n_rec = convert_run(run_dir, out, api_cfg, store)
+                print(f"완료: {arm}/{s}/d{k} ({n_rec}문항) → {run_dir}")
     return 0
 
 
