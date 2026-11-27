@@ -180,3 +180,22 @@ def test_function_list_exclusion_is_false_only_for_product_function_lists(store_
         f"{T830}, {T930} 중 Scan To 기능에 USB 메모리가 포함된 모델은?", [T830, T930], store_fn
     )
     assert evaluate(plan2, store_fn).result["per_model"] == {T830: UNKNOWN, T930: "TRUE"}
+
+
+def test_mobile_solution_alias_applies_value_term_over_models(tmp_path):
+    rows = [
+        fact(
+            m,
+            "모바일 솔루션",
+            "Brother Mobile Connect, AirPrint, Mopria" if m != T730 else "AirPrint, Mopria",
+        )
+        for m in (T730, T830, T930)
+    ]
+    p = tmp_path / "f.jsonl"
+    p.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
+    st = FactStore.load(p)
+    plan, info = analyze_ex(
+        f"{T730}, {T830}, {T930} 중 Mopria 를 지원하는 모델은?", [T730, T830, T930], st
+    )
+    assert plan is not None and plan.kind == "filter" and plan.clauses[0].terms == ["Mopria"]
+    assert set(evaluate(plan, st).result["per_model"].values()) == {"TRUE"}
