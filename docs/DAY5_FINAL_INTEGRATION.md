@@ -176,3 +176,60 @@ python -c "from day5_integration.report import finalize; finalize()"
 - Resume only after final PR138 SHA: review diff from 6913253, integrate approved
   selector/matcher manually if needed, wire semantics, update final config parent,
   then run new seam checks justified by that code change. Do not redo old research.
+
+## Claude 인수 완료 (11/27 저녁) — 최종 통합 구현·검증·후보 확정
+
+Codex 사용량 소진으로 중단된 작업을 같은 worktree·브랜치(`exp/A-day5-final-integration`)에서 이어받았다. 미커밋 변경은 삭제·초기화하지 않고 검토 후 그대로 커밋했다(`e9b265a`). 새 worktree 없음, Gold review2 검수·재채점·이전 평가 반복 없음. 점수는 내부 대리 점수(자기 채점)이며 공식 점수가 아니다.
+
+### 1. Codex 미완료 항목 실제 확인
+| 항목 | 코드 확인 결과 |
+|---|---|
+| P0 CI import 오류 | 완료: `pyproject.toml` pythonpath `["src", "."]` → 테스트가 `exp_day5` 를 import. 전체 973 passed / 11 skipped |
+| 근거 없는 FALSE 판정 제거 | 완료: 기능 목록 미기재·dash·교차 모델 목록 존재는 완전성 증명이 아니므로 FALSE 로 결합하지 않음(명시 기재 모델만 NOT 의 FALSE). 이로써 D5-011 형 '없는 모델' 은 UNKNOWN 으로 보수화 — 보수성 비용은 아래 7절 |
+| _num() fallback 우회 차단 | 완료: 안전한 환산 비교 실패 시 첫 수치 fallback 없이 UNKNOWN. 모든 측정 조건·값 모호성 검사(`_sig`, 값 단일성) 포함. `tests/test_final_p0.py` |
+| ObservedPipeline 공통 매처·검증기 연결 | 완료(구조적 범위): `describe.py` 의 Describe·구조적 EvidenceVerifier 를 `ObservedPipeline` 에 연결, trace 에 요구사항별 `structural_state/reason/witness_ids`. **의미 상태는 계속 UNKNOWN**(구조적 충족은 의미 검증이 아님, `semantic_binding=PR138_DESCRIBE_STRUCTURAL_ONLY_SEMANTICS_UNKNOWN`). 자동 의미 검증기 호출은 미구현 |
+| DEV30/C 질의 벡터 캐시 | 다른 worktree 에서 동일 키(모델·입력·encoding)의 질의 벡터 캐시는 발견되지 않음(MAX30 299개만 `.cache/integration/query_vectors`). 평가 하네스의 해시 캐시(`exp_day5/query_cache.py`)가 누락된 질의만 신규 임베딩 호출(총 274개 추가, 문서 재임베딩·색인 재생성·모델 다운로드 없음) |
+
+통합 상태: #135·#138(0285b32)·#139·#140·#141·main 0994ba7(#136 포함) 모두 이 브랜치의 조상(merge `68b898f`). #137 v17 자체는 #140 의 v17_subq_safe 로 비교했다.
+
+### 2. 후보 = `configs/final_preparation/bge_v16.yaml`
+HANDOFF_F4 기반: `strict_match` + selector{**Dynamic Top-K ON · extra_rows quota ON · Coverage OFF**} + reasoning(결정론 추론) + subq 관측(ObservedPipeline, 생성·검색·응답 불변). 프롬프트 v16. BGE reranker(cpu), `term_coverage`·`constraint_hint`·`partial_facts`·subq 힌트·자동 repair 전부 OFF. 복귀: `optimization.subq.enabled=false`, selector·reasoning 끄기 → 기존 구성.
+
+### 3. 최소 비교: v16 vs #140(v17_subq_safe) vs coverage vs subq 힌트 (MAX30 대표 6문항, 1회)
+| 구성 | Answer | Evidence | Composite | 토큰/문항 |
+|---|---:|---:|---:|---:|
+| v16 | .882 | .933 | 89.7 | 3,518 |
+| v17_subq_safe | .882 | .767 | 84.7 | 3,749 (+6.6%) |
+| coverage ON | .854 | .833 | 84.8 | 3,591 |
+| subq 힌트 | .882 | .933 | 89.7 | 3,799 (+8.0%) |
+v17_subq_safe·subq 힌트는 이득 없이 토큰만 늘고(v17 은 Evidence 도 하락), coverage 는 이득 없음(앞선 ablation 에서 추가 0건)이라 **v16 + Coverage OFF** 로 결정. 6문항·1회라 순위의 통계적 증거는 아니다.
+
+### 4. 최종 후보 실제 평가 (v16, BGE cpu; MAX30 = Gold review2)
+| 평가셋 | 회 | Answer | Evidence | Composite | 최저 회차 | 부당 거부 | 근거 없는 답 | 토큰/문항 | 30문항 환산 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| MAX30(30) | 1 | .911 | .908 | **91.0** | 91.0 | 0 | 0 | 3,719 | 111.6k |
+| MAX30(30) | 2 독립 | .921 | .902 | **91.5** | **88.5**(문항별 최저 집계) | 0 | 0 | 3,665 | 110.0k |
+| DEV30(30) | 1 | .906 | .944 | 91.7 | — | 0 | 1(T-031) | 3,708 | 111.2k |
+| 보류 C(8) | 1 | 1.000 | 1.000 | 100.0 | — | 0 | 0 | 2,949 | 88.5k |
+- **목표 판정**: MAX30 Composite 90 이상은 **달성**(1회 91.0, 2회 평균 91.5; 문항별 최저 기준은 88.5로 미달). **30문항 100,000토큰 이하는 미달**(약 110k, −9% 필요). 안전성 지표(부당 거부 0, MAX30 근거 없는 답 0, 인용 불변식 위반 0)는 통과했다.
+- DEV30 근거 없는 답 1건 T-031(Linux 드라이버 안내)은 기준선과 같은 기존 사례다. 보류 C 는 8문항·별칭 추가로 완전한 보류셋이 아니다.
+- 비용: 생성·재작성 $0.062 + 채점 $0.010 + 의미 판정 약 $0.03(총 약 $0.1), 호출 원장은 각 run 의 records 와 `judge_calls.jsonl`(키 기록 없음).
+
+### 5. 검증 (G0/G1/G2)
+- G0: ruff(커밋 대상)·`pytest tests exp_day5` 973 passed / 11 skipped. 훅(금지 파일·ruff) 통과.
+- G1(`handoff_eval g1`, MAX30 2회·DEV30·C): 질문·속성 매칭 PASS, 근거 있는 사실 부정(휴리스틱) 0건 PASS, **API 인용 변환 불변식 위반 0/30·0/30·0/30·0/8 PASS**, 필수 근거 확보율 .967/.967/.971/1.000, Hit@5 .964/.964/.926/1.000. FAIL 0. 기준선 run 이 없어 '압축 정보 손실·행 탈락' 항목은 미검증으로 남기고 대신 아래 의미 판정으로 보완.
+- 의미 보존(압축 컨텍스트 실제 전달 기준, 판정 모델=생성 모델): Dynamic Top-K 가 압축한 16문항(MAX30 12·DEV30 1·C 3)에서 **의미 손실 0건**(글자 MAX30 −15.8%, DEV30 −22%, C −3.4%).
+- 개별 효과(앞선 ablation, 보고서 15절): Dynamic Top-K 압축 문항 토큰 −13~17%·답변 차이 노이즈 범위, extra_rows quota 는 DEV30 2문항에서 약한 양의 증거, Coverage 는 추가 0건.
+
+### 6. Qwen/BGE 독립 비교 — 미실행(환경 미준비)
+수정 사항: 없음. 이유: PR141 검사기 기준 Qwen 리비전 고정·런타임 리비전 핀이 미해결이고 GPU·모델 로드 환경이 준비되지 않았으며, 신규 모델 다운로드는 금지다. BGE 후보가 확정 구성이다. 환경이 준비되면 `configs` 의 Qwen overlay(모델·device·quantize·batch_size 만 다름)와 같은 하네스로 비교한다.
+
+### 7. 한계와 위험
+- 점수는 자기 채점·소표본(MAX30 2회, DEV30·C 1회). 공식 점수와 같다고 주장하지 않는다.
+- 근거 없는 FALSE 제거(P0)로 결정론 추론은 보수적이다: 기능 목록·dash 기반 '없는 모델' 결론은 UNKNOWN 이 되어 해당 유형은 생성 모델이 원문으로 답한다. 이번 MAX30 결과(91.0/91.5)는 이 보수화 이후 수치다.
+- 구조적 검증은 의미 검증이 아니며 요구사항 의미 상태는 UNKNOWN 이다. 자동 repair·자동 의미 검증 호출은 구현하지 않았다.
+- 토큰 100k 미달(약 110k): 남은 비용은 생성 입력(약 3.0k/문항)과 분해(약 320/문항).
+- `configs/final_preparation/base.yaml` 의 `integration_review` 는 B 독립 승인 전이라 `approved: false` 로 남겼다(게이트 스크립트는 계속 not-ready).
+
+### 8. 최종 운영 권장·B 독립 평가
+권장 후보: `configs/final_preparation/bge_v16.yaml` @ 이 브랜치 최종 커밋(동결 SHA 는 Draft PR 에 기재). **B 독립 평가**: 같은 SHA·설정·데이터·Gold review2 로 새 출력 경로에 `python -m exp_day5.final_live --phase full --arm v16 --out <새 경로>` (MAX30 2회·DEV30·C, 체크포인트 재개, 질의 벡터 해시 캐시) 후 `--phase report`; 문항별 최저 집계로 비교. 원자료: `docs/DAY5_FINAL_RESULTS.json`. main 병합·운영 변경·공식 제출은 하지 않았다.
