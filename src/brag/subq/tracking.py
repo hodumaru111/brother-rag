@@ -94,5 +94,13 @@ def trace_evidence(
                 verdict = checked(verifier(req, tuple(bodies[cid] for cid in available)), available)
             except Exception:
                 verdict = Check(reason="semantic_verifier_failed")
+        witness_models = {
+            model
+            for cid in verdict.witness_ids
+            if cid in bodies
+            for model in bodies[cid].applicable_models
+        }
+        if verdict.state != State.UNKNOWN and not set(req.models) <= witness_models:
+            verdict = Check(reason="witness_model_scope_incomplete")
         out.append(EvidenceTrace(req, linked, available, unavailable, verdict, tuple(unresolved)))
     return tuple(out)

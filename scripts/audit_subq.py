@@ -25,11 +25,14 @@ def audit(records: Path, questions: Path) -> dict[str, object]:
             raise ValueError("duplicate question join key")
         question_map[row["qid"]] = row["question"]
     counts: Counter = Counter()
+    reasons: Counter = Counter()
+    statuses: Counter = Counter()
     for line in records.read_text(encoding="utf-8-sig").splitlines():
         if not line.strip():
             continue
         counts["records"] += 1
         result = RunRecord.model_validate_json(line)
+        statuses[result.status.value] += 1
         question = question_map.get(result.qid)
         if question is None:
             counts["missing_question"] += 1
@@ -40,6 +43,8 @@ def audit(records: Path, questions: Path) -> dict[str, object]:
         counts["requirements"] += len(plan.requirements)
         hits = [hit for stage in result.retrieval.values() for hit in stage]
         traces = trace_evidence(plan, hits, [])
+        for trace in traces:
+            reasons.update(trace.unresolved)
         diagnosis = diagnose(traces, result, tuple(hit.chunk_id for hit in hits))
         counts["explicitly_linked_requirements"] += sum(bool(t.linked_ids) for t in traces)
         counts["unknown_evidence"] += sum(t.check.state == "unknown" for t in traces)
@@ -53,6 +58,21 @@ def audit(records: Path, questions: Path) -> dict[str, object]:
         counts["added_context_chars"] += len(render_subq(plan))
     return {
         "counts": dict(counts),
+        "provenance_rate": (
+            counts["explicitly_linked_requirements"] / counts["requirements"]
+            if counts["requirements"]
+            else None
+        ),
+        "evidence_states": {
+            "SUPPORTED": 0,
+            "CONTRADICTED": 0,
+            "UNKNOWN": counts["unknown_evidence"],
+        },
+        "untraceable_reasons": dict(reasons),
+        "record_statuses": dict(statuses),
+        "partial_evidence_cases": "NOT_MEASURABLE",
+        "omission_diagnosability_rate": "NOT_MEASURABLE",
+        "wrong_evidence_links": "NOT_MEASURABLE",
         "api_calls": 0,
         "semantic_accuracy": "UNMEASURED",
         "false_positive_rate": "UNMEASURED (no semantic adjudication)",

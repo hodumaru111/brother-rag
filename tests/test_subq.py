@@ -205,3 +205,117 @@ def test_legacy_serialization_never_fabricates_query_provenance():
     assert "serialized_boundaries_unverified" in plan.unresolved
     assert all(t.check.state == State.UNKNOWN for t in trace_evidence(plan, [], []))
     assert render_subq(plan, enabled=True) == ""
+
+
+def test_cross_model_witness_cannot_assert_support():
+    c = chunk()
+    plan = build_plan("MFC-T930DW", ["MFC-T930DW"])
+    traces = trace_evidence(
+        plan, [hit(c)], [c], (QuerySource("sq-1", "MFC-T930DW", (c.chunk_id,)),), verified
+    )
+    assert traces[0].check.state == State.UNKNOWN
+    assert traces[0].check.reason == "witness_model_scope_incomplete"
+
+
+def test_same_number_other_attribute_or_condition_is_not_verified():
+    plan = build_plan("parent", ["parent", "attribute A under condition A"])
+    c = chunk().model_copy(update={"text": "attribute B under condition B: 42"})
+    trace = trace_evidence(
+        plan, [hit(c)], [c], (QuerySource("sq-1", plan.requirements[0].text, (c.chunk_id,)),)
+    )[0]
+    assert trace.check.state == State.UNKNOWN
+
+
+@pytest.mark.parametrize("operator", ["AND", "OR"])
+def test_logic_is_preserved_not_reinterpreted(operator):
+    plan = build_plan(
+        "parent",
+        ["parent", "clause A", "clause B"],
+        lambda r: replace(r, operator=operator, units=("unit",), subattributes=("mode",)),
+    )
+    assert [r.operator for r in plan.requirements] == [operator, operator]
+    assert plan.requirements[0].units == ("unit",)
+    assert all(t.check.state == State.UNKNOWN for t in trace_evidence(plan, [], []))
+
+
+def test_explicit_opposition_and_absence_remain_distinct():
+    traces = setup_trace(
+        lambda r, cs: Check(State.CONFLICT, "externally verified opposition", (cs[0].chunk_id,))
+    )
+    assert traces[0].check.state == State.CONFLICT  # CONTRADICTED mapping
+    assert traces[1].check.state == State.UNKNOWN  # absence is not FALSE
+
+
+def test_failed_query_compressed_legacy_list_has_no_positional_binding():
+    result = PipelineResult(status=Status.ANSWERED, rewritten_query="first | failed | third")
+    legacy_trace = {"subquery_ranked": [["candidate-first"], ["candidate-third"]]}
+    plan = from_result("parent", result)
+    traces = trace_evidence(plan, [], [])
+    assert len(legacy_trace["subquery_ranked"]) != len(plan.requirements)
+    assert all(not t.linked_ids for t in traces)
+
+
+def test_selector_presence_and_false_are_not_semantic_verdicts():
+    from types import SimpleNamespace
+
+    from brag.subq.common import observe_selector
+
+    req = build_plan("DCP-T730DW", ["DCP-T730DW"]).requirements[0]
+    for state in ("TRUE", "FALSE", "UNKNOWN"):
+        row = SimpleNamespace(
+            model="DCP-T730DW",
+            clause="feature",
+            state=state,
+            chunk_ids=["fact-source"],
+            status="SATISFIED",
+        )
+        obs = observe_selector(req, row)
+        assert obs.check.state == State.UNKNOWN
+        assert obs.engine_state == state
+
+
+def test_partial_answer_not_forced_to_full_refusal():
+    traces = setup_trace(verified)
+    result = PipelineResult(status=Status.ANSWERED, answer="Known part; other part unknown")
+
+    def verifier(t, r):
+        return AnswerCheck(State.SUPPORTED, "external verification", t.available_ids, "Known part")
+
+    diag = diagnose(traces, result, traces[0].available_ids, verifier)
+    assert diag.requirements[0].answer.state == State.SUPPORTED
+    assert diag.requirements[1].answer.state == State.UNKNOWN
+    assert result.status == Status.ANSWERED
+
+
+def test_only_one_requirement_omission_identified():
+    plan = build_plan("parent", ["parent", "first", "second"])
+    c = chunk()
+    traces = trace_evidence(
+        plan,
+        [hit(c)],
+        [c],
+        tuple(QuerySource(r.requirement_id, r.text, (c.chunk_id,)) for r in plan.requirements),
+        verified,
+    )
+    result = PipelineResult(status=Status.ANSWERED, answer="First is present")
+
+    def verifier(t, r):
+        if t.requirement.requirement_id == plan.requirements[0].requirement_id:
+            return AnswerCheck(
+                State.SUPPORTED, "test verifier", t.available_ids, "First is present"
+            )
+        return AnswerCheck(
+            State.MISSING, "test verifier confirmed omitted requirement", t.available_ids
+        )
+
+    diag = diagnose(traces, result, (c.chunk_id,), verifier)
+    assert [r.answer.state for r in diag.requirements] == [State.SUPPORTED, State.MISSING]
+
+
+def test_answer_verifier_unknown_preserved():
+    result = PipelineResult(status=Status.ANSWERED, answer="response")
+    diag = diagnose(
+        setup_trace(verified), result, (), lambda t, r: AnswerCheck(reason="unresolved condition")
+    )
+    assert diag.requirements[0].answer.state == State.UNKNOWN
+    assert diag.requirements[0].answer.reason == "unresolved condition"
