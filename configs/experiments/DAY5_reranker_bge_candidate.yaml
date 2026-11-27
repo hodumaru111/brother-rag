@@ -1,0 +1,7 @@
+﻿extends: DAY5_reranker_pending_base.yaml
+optimization:
+  local_rerank:
+    model: BAAI/bge-reranker-v2-m3
+    device: cpu
+    quantize: null
+    batch_size: 8

@@ -1,0 +1,7 @@
+﻿extends: HANDOFF_F2.yaml
+# PENDING: replace this shared parent with the approved final integration config.
+integration_review:
+  candidate_sha: null
+  qwen_revision: null
+  bge_revision: null
+  status: pending
