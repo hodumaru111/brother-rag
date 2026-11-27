@@ -263,3 +263,13 @@ with capture_queries(
   required. Do not auto-overwrite either implementation. No merge/deployment done.
 - API/embedding/download counts = 0, incremental cost $0; conditional repair remains
   uninstalled/OFF. Actual independent accuracy/hint effect still UNVALIDATED.
+
+
+## Final preparation handoff
+- A PR139: https://github.com/hodumaru111/brother-rag/pull/139 (implementation 1683edf).
+- B PR140: https://github.com/hodumaru111/brother-rag/pull/140 (candidate 210a117).
+- C PR141: https://github.com/hodumaru111/brother-rag/pull/141 (profiles 71560f8).
+- Newly validated cases: A18/B3/C6; existing completed suites/replays/Gold not repeated.
+- All remain Draft, base PR135. No automatic merge or deployment; capture generation
+  boundary/common semantic binding and final candidate selection still require review.
+- Resume only unfinished integration; API/embedding/download counts 0, cost $0.
