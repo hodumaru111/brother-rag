@@ -1,0 +1,8 @@
+extends: B_hybrid_minmax_v16_sub400o3p_tf_af_xrr20_k5_mx_lean.yaml
+# v16 lean + 로컬 리랭커 Qwen3-Reranker-4B (GPU int8). LLM 토큰은 늘지 않고 검색 순위만 바뀐다
+optimization:
+  local_rerank:
+    model: Qwen/Qwen3-Reranker-4B
+    device: cuda
+    quantize: int8
+    batch_size: 4

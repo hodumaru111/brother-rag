@@ -1,0 +1,15 @@
+extends: B_hybrid_minmax_rerank_v7_k8_llm.yaml
+# v7 운영 구성(쪽 단위 근거 8, 질문 분해, 문서별 보강, 검증, 프롬프트 v7)에서 LLM 리랭킹만 로컬 Qwen3-Reranker-4B(GPU int8)로 교체
+# 후보 40개는 v7 LLM 리랭킹과 같게, 쪽 단위 청크라 발췌 2000자·max_length 1024
+optimization:
+  llm_rerank:
+    enabled: false
+  local_rerank:
+    enabled: true
+    model: Qwen/Qwen3-Reranker-4B
+    device: cuda
+    quantize: int8
+    candidates: 40
+    max_chars: 2000
+    max_length: 1024
+    batch_size: 4
