@@ -113,3 +113,7 @@ G2 최소 세트: 보류 `c`(8문항) → 개선이 보이면 `max30`(30문항; 
 ## 9. 알려진 한계
 
 단일 개발셋 중심, 자기 채점, 개발셋 일부 열람, 결정론 추론 적용 범위 제한(브로슈어 사실 한정, 절차형·교차 문서는 fallback), 공식 Day-4 채점기·점수 미확인. 상세·실측·판정은 `DAY5_SUFFICIENCY_ROOT_CAUSE.md` 12절.
+
+## 정정 Gold(review2) 재채점 (API 생성 0)
+
+기존 저장 응답을 정정 Gold 로 다시 채점할 때: `python -m exp_day5.regrade_gold --old eval/day5_dev_v3.jsonl --new <day5_dev_v3_review2.jsonl> --expect-sha d52738ed6df2fe86934b4549f936c9d77a5383c753266236c250ed4269d513bf --env-file .env --cache <기존 grade_cache 복사본> label=<records 폴더>[,<폴더>] ...` — 바뀐 문항(D5-025)만 새로 채점하고 나머지는 기존 채점 재사용, 기존·정정 점수를 함께 출력한다. `--dry-run` 은 호출 없이 필요한 채점 수만 센다. 결과·해석은 `docs/DAY5_SUFFICIENCY_ROOT_CAUSE.md` 14절.

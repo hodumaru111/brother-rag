@@ -1,0 +1,516 @@
+{
+ "description": "MAX30 D5-025 정정 Gold(review2) 재채점. 기존(old)·정정(new) 점수 모두 보존. 내부 대리 점수(gpt-6-luna 자기 채점), 공식 점수 아님. 생성 API 재호출 없음; 바뀐 문항 채점만 신규 호출.",
+ "new_gold_sha256": "d52738ed6df2fe86934b4549f936c9d77a5383c753266236c250ed4269d513bf",
+ "changed": [
+  "D5-025"
+ ],
+ "api_converted_and_new_runs": {
+  "BASE(api2att)": {
+   "old": {
+    "runs": 2,
+    "n": 30,
+    "answer_sem": 0.8152777777777778,
+    "evidence": 0.8005952380952381,
+    "composite": 81.08730158730158,
+    "composite_min_of_runs": 77.8670634920635,
+    "unjust_refusal_per_run": 1.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 1.0
+   },
+   "new": {
+    "runs": 2,
+    "n": 30,
+    "answer_sem": 0.8458333333333333,
+    "evidence": 0.8074712643678161,
+    "composite": 83.4324712643678,
+    "composite_min_of_runs": 80.08860153256705,
+    "unjust_refusal_per_run": 1.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 0.0
+   },
+   "changed_items_old": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 0.0
+     },
+     {
+      "status": "answered",
+      "answer_score": 0.0
+     }
+    ]
+   },
+   "changed_items_new": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 1.0
+     },
+     {
+      "status": "answered",
+      "answer_score": 0.8333333333333334
+     }
+    ]
+   }
+  },
+  "BASE(api)": {
+   "old": {
+    "runs": 2,
+    "n": 30,
+    "answer_sem": 0.8152777777777778,
+    "evidence": 0.8005952380952381,
+    "composite": 81.08730158730158,
+    "composite_min_of_runs": 77.8670634920635,
+    "unjust_refusal_per_run": 1.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 1.0
+   },
+   "new": {
+    "runs": 2,
+    "n": 30,
+    "answer_sem": 0.8458333333333333,
+    "evidence": 0.8074712643678161,
+    "composite": 83.4324712643678,
+    "composite_min_of_runs": 80.08860153256705,
+    "unjust_refusal_per_run": 1.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 0.0
+   },
+   "changed_items_old": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 0.0
+     },
+     {
+      "status": "answered",
+      "answer_score": 0.0
+     }
+    ]
+   },
+   "changed_items_new": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 1.0
+     },
+     {
+      "status": "answered",
+      "answer_score": 0.8333333333333334
+     }
+    ]
+   }
+  },
+  "F1": {
+   "old": {
+    "runs": 2,
+    "n": 30,
+    "answer_sem": 0.8458333333333333,
+    "evidence": 0.875,
+    "composite": 85.45833333333331,
+    "composite_min_of_runs": 81.42063492063491,
+    "unjust_refusal_per_run": 1.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 1.0
+   },
+   "new": {
+    "runs": 2,
+    "n": 30,
+    "answer_sem": 0.8736111111111111,
+    "evidence": 0.8793103448275862,
+    "composite": 87.53208812260536,
+    "composite_min_of_runs": 83.54980842911877,
+    "unjust_refusal_per_run": 1.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 0.0
+   },
+   "changed_items_old": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 0.0
+     },
+     {
+      "status": "answered",
+      "answer_score": 0.0
+     }
+    ]
+   },
+   "changed_items_new": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 0.8333333333333334
+     },
+     {
+      "status": "answered",
+      "answer_score": 0.8333333333333334
+     }
+    ]
+   }
+  },
+  "F2": {
+   "old": {
+    "runs": 2,
+    "n": 30,
+    "answer_sem": 0.8506944444444444,
+    "evidence": 0.8779761904761905,
+    "composite": 85.88789682539681,
+    "composite_min_of_runs": 80.9186507936508,
+    "unjust_refusal_per_run": 0.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 1.0
+   },
+   "new": {
+    "runs": 2,
+    "n": 30,
+    "answer_sem": 0.8784722222222222,
+    "evidence": 0.882183908045977,
+    "composite": 87.95857279693486,
+    "composite_min_of_runs": 83.04166666666667,
+    "unjust_refusal_per_run": 0.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 0.0
+   },
+   "changed_items_old": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 0.0
+     },
+     {
+      "status": "answered",
+      "answer_score": 0.0
+     }
+    ]
+   },
+   "changed_items_new": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 0.8333333333333334
+     },
+     {
+      "status": "answered",
+      "answer_score": 0.8333333333333334
+     }
+    ]
+   }
+  },
+  "F4": {
+   "old": {
+    "runs": 1,
+    "n": 30,
+    "answer_sem": 0.8902777777777777,
+    "evidence": 0.9285714285714286,
+    "composite": 90.17658730158729,
+    "composite_min_of_runs": 90.17658730158729,
+    "unjust_refusal_per_run": 0.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 1.0
+   },
+   "new": {
+    "runs": 1,
+    "n": 30,
+    "answer_sem": 0.9180555555555555,
+    "evidence": 0.9310344827586207,
+    "composite": 92.1949233716475,
+    "composite_min_of_runs": 92.1949233716475,
+    "unjust_refusal_per_run": 0.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 0.0
+   },
+   "changed_items_old": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 0.0
+     }
+    ]
+   },
+   "changed_items_new": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 0.8333333333333334
+     }
+    ]
+   }
+  },
+  "F4b": {
+   "old": {
+    "runs": 1,
+    "n": 30,
+    "answer_sem": 0.8666666666666667,
+    "evidence": 0.8452380952380952,
+    "composite": 86.02380952380952,
+    "composite_min_of_runs": 86.02380952380952,
+    "unjust_refusal_per_run": 0.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 1.0
+   },
+   "new": {
+    "runs": 1,
+    "n": 30,
+    "answer_sem": 0.8944444444444445,
+    "evidence": 0.8505747126436781,
+    "composite": 88.12835249042145,
+    "composite_min_of_runs": 88.12835249042145,
+    "unjust_refusal_per_run": 0.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 0.0
+   },
+   "changed_items_old": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 0.0
+     }
+    ]
+   },
+   "changed_items_new": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 0.8333333333333334
+     }
+    ]
+   }
+  },
+  "F5": {
+   "old": {
+    "runs": 1,
+    "n": 30,
+    "answer_sem": 0.8736111111111111,
+    "evidence": 0.8809523809523809,
+    "composite": 87.58134920634922,
+    "composite_min_of_runs": 87.58134920634922,
+    "unjust_refusal_per_run": 0.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 1.0
+   },
+   "new": {
+    "runs": 1,
+    "n": 30,
+    "answer_sem": 0.9013888888888889,
+    "evidence": 0.8850574712643678,
+    "composite": 89.64894636015325,
+    "composite_min_of_runs": 89.64894636015325,
+    "unjust_refusal_per_run": 0.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 0.0
+   },
+   "changed_items_old": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 0.0
+     }
+    ]
+   },
+   "changed_items_new": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 0.8333333333333334
+     }
+    ]
+   }
+  }
+ },
+ "plain_before_conversion": {
+  "BASE(plain)": {
+   "old": {
+    "runs": 2,
+    "n": 30,
+    "answer_sem": 0.8097222222222222,
+    "evidence": 0.7470238095238095,
+    "composite": 79.09126984126983,
+    "composite_min_of_runs": 75.48214285714285,
+    "unjust_refusal_per_run": 1.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 1.0
+   },
+   "new": {
+    "runs": 2,
+    "n": 30,
+    "answer_sem": 0.8402777777777778,
+    "evidence": 0.7557471264367817,
+    "composite": 81.49185823754789,
+    "composite_min_of_runs": 77.75909961685824,
+    "unjust_refusal_per_run": 1.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 0.0
+   },
+   "changed_items_old": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 0.0
+     },
+     {
+      "status": "answered",
+      "answer_score": 0.0
+     }
+    ]
+   },
+   "changed_items_new": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 1.0
+     },
+     {
+      "status": "answered",
+      "answer_score": 0.8333333333333334
+     }
+    ]
+   }
+  },
+  "BASE(api-old)": {
+   "old": {
+    "runs": 2,
+    "n": 30,
+    "answer_sem": 0.8152777777777778,
+    "evidence": 0.8005952380952381,
+    "composite": 81.08730158730158,
+    "composite_min_of_runs": 77.8670634920635,
+    "unjust_refusal_per_run": 1.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 1.0
+   },
+   "new": {
+    "runs": 2,
+    "n": 30,
+    "answer_sem": 0.8458333333333333,
+    "evidence": 0.8074712643678161,
+    "composite": 83.4324712643678,
+    "composite_min_of_runs": 80.08860153256705,
+    "unjust_refusal_per_run": 1.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 0.0
+   },
+   "changed_items_old": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 0.0
+     },
+     {
+      "status": "answered",
+      "answer_score": 0.0
+     }
+    ]
+   },
+   "changed_items_new": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 1.0
+     },
+     {
+      "status": "answered",
+      "answer_score": 0.8333333333333334
+     }
+    ]
+   }
+  },
+  "F1(plain)": {
+   "old": {
+    "runs": 2,
+    "n": 30,
+    "answer_sem": 0.8458333333333333,
+    "evidence": 0.8482142857142857,
+    "composite": 84.6547619047619,
+    "composite_min_of_runs": 80.34920634920636,
+    "unjust_refusal_per_run": 1.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 1.0
+   },
+   "new": {
+    "runs": 2,
+    "n": 30,
+    "answer_sem": 0.8736111111111111,
+    "evidence": 0.853448275862069,
+    "composite": 86.75622605363984,
+    "composite_min_of_runs": 82.51532567049809,
+    "unjust_refusal_per_run": 1.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 0.0
+   },
+   "changed_items_old": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 0.0
+     },
+     {
+      "status": "answered",
+      "answer_score": 0.0
+     }
+    ]
+   },
+   "changed_items_new": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 0.8333333333333334
+     },
+     {
+      "status": "answered",
+      "answer_score": 0.8333333333333334
+     }
+    ]
+   }
+  },
+  "F2(plain)": {
+   "old": {
+    "runs": 2,
+    "n": 30,
+    "answer_sem": 0.8506944444444444,
+    "evidence": 0.8601190476190476,
+    "composite": 85.35218253968253,
+    "composite_min_of_runs": 79.84722222222223,
+    "unjust_refusal_per_run": 0.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 1.0
+   },
+   "new": {
+    "runs": 2,
+    "n": 30,
+    "answer_sem": 0.8784722222222222,
+    "evidence": 0.8649425287356322,
+    "composite": 87.44133141762453,
+    "composite_min_of_runs": 82.00718390804597,
+    "unjust_refusal_per_run": 0.0,
+    "normal_refusal_per_run": 1.0,
+    "false_answer_per_run": 0.0
+   },
+   "changed_items_old": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 0.0
+     },
+     {
+      "status": "answered",
+      "answer_score": 0.0
+     }
+    ]
+   },
+   "changed_items_new": {
+    "D5-025": [
+     {
+      "status": "answered",
+      "answer_score": 0.8333333333333334
+     },
+     {
+      "status": "answered",
+      "answer_score": 0.8333333333333334
+     }
+    ]
+   }
+  }
+ },
+ "grading_cost_usd_total": 0.0014
+}
