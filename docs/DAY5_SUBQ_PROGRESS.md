@@ -196,3 +196,13 @@ existing query/answer/attach/retrieval behavior is untouched. No data migration.
 - Resume: read this file + git status/log, then work on the remaining integration
   caller/semantic binding only when separately authorized. Do not repeat the 120-record
   audit or full tests without new code changes. No running F6 process was touched.
+
+## Acceleration A checkpoint
+- Start 0267dbe. Added execution.ObservedPipeline + capture_queries: actual search
+  attempt IDs allocated before execution; failures/empty/duplicate queries preserved.
+- No pipeline.py/global hook changes. Disabled subclass delegates unchanged.
+- semantic.SemanticEvidence + semantic_adapter is an explicit common result contract;
+  no duplicated matcher or selector TRUE/FALSE -> support conversion.
+- boundaries.diagnose_boundaries separates search, selection, delivered-context loss
+  and answer diagnosis. Actual delivered text + verifier required for compression loss.
+- Need dedicated new tests and final validation; old replay not repeated.
