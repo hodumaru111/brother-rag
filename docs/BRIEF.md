@@ -12,7 +12,7 @@
 | 요구사항 | 반영 위치 | 상태 |
 |---|---|---|
 | 대상은 지정 10개 모델 (잉크젯 5, 흑백 레이저 5) | `src/brag/models.py`, `Chunk.applicable_models` 검증 | ✅ |
-| 공식 한국어 PDF 2종(잉크젯 466p, 레이저 633p)만 고정 자료로 사용, 한 파일은 한 번만 보관 | `data/manifest.json` (sha256), `scripts/doctor.py` | ✅ |
+| 공식 한국어 PDF: 기존 설명서·QSG 4종 유지 + Day-5 PUBLIC-v3 브로슈어 2종(8p·6p), 총 6종 1,122쪽. 한 파일은 한 번만 보관 | `data/manifest.json` (sha256), `scripts/doctor.py` | ✅ |
 | 표지의 범위 밖 모델은 색인·응답 대상에서 제외 | manifest `cover_models` vs `models`, `docs/DECISIONS.md` | ✅ (청킹 구현은 🔧 A) |
 | 페이지와 절 번호가 다르면 인용 기준을 명시 | manifest `page_citation_rule` (PDF 페이지 기준) | ✅ |
 | 공식 FAQ는 선택. 미확보 자체는 감점 없음 | manifest `faq`(2026-11-22 A 확인: robots.txt 조회, 한국어 FAQ 상단 페이지 HTTP 200, 인쇄용 등 일부 경로 Disallow, **이용 조건 미확인 → 자동 수집 불가로 취급**, 본문 미수집, DCP-T830DW 112건은 11-20 기록·재확인 안 함, 나머지 9개 모델 미확인) | ✅ 현재 미사용 (수집 시작은 이용 조건 확인 + 팀 승인 필요) |
