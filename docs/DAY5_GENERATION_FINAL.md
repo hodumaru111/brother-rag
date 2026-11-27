@@ -42,3 +42,10 @@ branch exp/A-day5-generation-final.
   overwrite both versions. Set generation.prompt_version back to v16/v17 to rollback.
 - Need independent representative generation/regression assessment before adoption;
   current API/embedding/model downloads 0; incremental API cost $0.
+
+Final increment: same synthetic context/hint files (50 total characters including
+file markers/newlines), provider-token estimate v16 550 / v17 675 / candidate 642,
+rendered chars 768 / 923 / 885. Exact chars/bytes, heuristic tokens only; no real
+context truncation/performance inference. Original #137 instruction structure reused.
+Commit fbae6c2 contains candidate and 3 passing contract tests. No old tests/replays
+repeated. GNU make remains unavailable; new files pass Ruff and commit guards.
