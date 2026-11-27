@@ -314,6 +314,8 @@ class RagPipeline:
         self.constraint_hint = bool((opt.get("constraint_hint") or {}).get("enabled"))
         # 요구사항 단위 근거 선택(optimization.selector, 기본 꺼짐): coverage / dynamic_k / rows_quota 를 각각 독립 옵션으로 켠다
         sl = opt.get("selector") or {}
+        # rows_quota 가 켜지면 순위 상위 사양 행을 n_rows 개로 자르기 전에 더 넓은 풀(n_rows × 3)에서 요구사항·질문 관련도로 고른다
+        self.rows_pool_factor = 3 if sl.get("rows_quota") else 1
         self.selector = (
             Selector(sl)
             if (
@@ -564,7 +566,8 @@ class RagPipeline:
             if len(chunks) < limit:
                 chunks.append(c)
             if len(chunks) == limit and (
-                not self.extra_rows or len(rows_found) >= self.extra_rows[0]
+                not self.extra_rows
+                or len(rows_found) >= self.extra_rows[0] * getattr(self, "rows_pool_factor", 1)
             ):
                 break
         if self.coverage_index is not None and not deadline.expired():
@@ -746,7 +749,7 @@ class RagPipeline:
                 sel_reqs, tr["rows_quota"] = self.selector.requirements(
                     question, models, queries[1:]
                 )
-                rows_found = self.selector.order_rows(rows_found, sel_reqs)
+                rows_found = self.selector.order_rows(rows_found, sel_reqs, question)
                 req_ids = self.selector.required_ids(sel_reqs)
             add = [
                 c.model_copy(

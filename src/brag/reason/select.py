@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from brag.reason.engine import TRUE, UNKNOWN, FactStore, analyze_ex, evaluate
+from brag.reason.match import asked_dims
 from brag.retrieve.relation import resolve_data_path
 from brag.schemas import Chunk
 
@@ -226,8 +227,11 @@ class Selector:
         return keep, {**info, "trimmed": dropped, "fallback": None}
 
     # ───────── 3. extra_rows 관련도 quota ─────────
-    def order_rows(self, rows: list[Chunk], reqs: list[Requirement]) -> list[Chunk]:
-        """요구사항마다 사실 행을 1개 이상 먼저, 나머지는 기존 순위대로. 요구사항이 없으면 그대로."""
+    def order_rows(
+        self, rows: list[Chunk], reqs: list[Requirement], question: str = ""
+    ) -> list[Chunk]:
+        """요구사항마다 사실 행을 1개 이상 먼저, 나머지는 질문 핵심어와 겹치는 정도(값이 있는 행 우선: 수치를 묻는 질문일 때)로, 동률이면 기존 순위대로.
+        요구사항이 없으면 그대로."""
         if not reqs:
             return rows
         by_id = {c.chunk_id: c for c in rows}
@@ -238,7 +242,19 @@ class Selector:
             )
             if pick is not None:
                 first.append(pick)
-        return first + [c for c in rows if c not in first]
+        rest = [c for c in rows if c not in first]
+        if question:
+            terms = question_terms(question)
+            numeric = bool(
+                asked_dims(question)
+            )  # 수치·개수·속도 등을 묻는 질문이면 값(숫자)이 있는 행이 '적용 모델 표' 같은 값 없는 행보다 먼저
+
+            def score(c: Chunk) -> float:
+                body = _MODEL.sub(" ", c.text)  # 모델 코드의 숫자는 값이 아니다
+                return qrel(c.text, terms) + (0.1 if numeric and re.search(r"\d", body) else 0.0)
+
+            rest = sorted(rest, key=lambda c: -score(c))  # 안정 정렬: 동점은 기존 검색 순위 유지
+        return first + rest
 
     def required_ids(self, reqs: list[Requirement]) -> set[str]:
         return {c for q in reqs for c in q.chunk_ids}
