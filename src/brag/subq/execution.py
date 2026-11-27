@@ -92,10 +92,24 @@ class ObservedPipeline(RagPipeline):
     caller to choose this class; importing it does not install any hook.
     """
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._subq_describe = None
+        self._subq_structural = None
+        store = getattr(getattr(self, "selector", None), "facts", None)
+        if store is None:
+            store = getattr(getattr(self, "reasoner", None), "facts", None)
+        if store is not None and self.cfg.get("optimization", {}).get("subq", {}).get(
+            "enabled", False
+        ):
+            from brag.reason.describe import make_describe, make_verifier
+
+            self._subq_describe = make_describe(store)
+            self._subq_structural = make_verifier(store)
+
     def bind_subq_verifiers(self, *, evidence=None, answer=None):
-        """Reserved registration point; final PR138 bridge invocation remains pending."""
-        self._subq_evidence_verifier = evidence
-        self._subq_answer_verifier = answer
+        # Explicit semantic callbacks remain distinct from structural coverage.
+        self._subq_evidence_verifier, self._subq_answer_verifier = evidence, answer
 
     def answer(self, question, deadline, trace=None):
         if not self.cfg.get("optimization", {}).get("subq", {}).get("enabled", False):
@@ -108,7 +122,7 @@ class ObservedPipeline(RagPipeline):
             result = super().answer(question, deadline, trace)
             cap.citations = tuple(result.citations)
             if trace is not None:
-                trace["subq"] = finalize_capture(cap, result)
+                trace["subq"] = finalize_capture(cap, result, structural=self._subq_structural)
             return result
 
     def _search_queries(self, queries, models, tr=None):
@@ -117,7 +131,7 @@ class ObservedPipeline(RagPipeline):
             return super()._search_queries(queries, models, tr)
         if cap._owner is not None or cap.events:
             raise ValueError("use a fresh capture for each search batch")
-        cap.plan = build_plan(queries[0], queries)
+        cap.plan = build_plan(queries[0], queries, describe=self._subq_describe)
         cap._queries, cap._index, cap._owner = tuple(queries), 0, self
         try:
             return super()._search_queries(queries, models, tr)

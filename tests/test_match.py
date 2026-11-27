@@ -172,10 +172,10 @@ def test_function_list_exclusion_is_false_only_for_product_function_lists(store_
     )
     assert plan is not None and info["polarity"] == "negative"
     v = evaluate(plan, store_fn)
-    # 기능 목록(인쇄·스캔·복사)에 팩스가 없는 모델 = '없는 모델'(TRUE), 팩스가 있는 모델 = 아님(FALSE)
-    assert v.result["per_model"] == {T730: "TRUE", T830: "TRUE", T930: "FALSE"}
+    # 미기재/dash는 목록 완전성 증명이 아니므로 UNKNOWN; 명시적 기재 모델만 NOT(FALSE).
+    assert v.result["per_model"] == {T730: UNKNOWN, T830: UNKNOWN, T930: "FALSE"}
     text = render(v, {})
-    assert "해당 기능 없음" in text and "자연어 문장" in text and "전체를 거부하지 마세요" in text
+    assert "자연어 문장" in text and "전체를 거부하지 마세요" in text
     # 값 목록형(Scan To)의 미기재는 여전히 UNKNOWN — 기능 목록 예외가 번지지 않는다
     plan2, _ = analyze_ex(
         f"{T830}, {T930} 중 Scan To 기능에 USB 메모리가 포함된 모델은?", [T830, T930], store_fn

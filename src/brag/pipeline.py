@@ -856,6 +856,16 @@ class RagPipeline:
         if self.constraint_hint:
             block, tr["constraints"] = constraint_block(question, chunks, models)
             gen_question += block
+        subq_cfg = self.cfg.get("optimization", {}).get("subq", {})
+        if subq_cfg.get("enabled") and subq_cfg.get("hint_enabled"):
+            from brag.subq.completeness import render_subq
+            from brag.subq.execution import current_capture
+
+            capture = current_capture()
+            hint = render_subq(capture.plan, enabled=True) if capture and capture.plan else ""
+            if hint:
+                gen_question += "\n\n" + hint
+            tr["subq_hint_chars"] = len(hint)
         gen = generate_answer(
             gen_question,
             chunks,

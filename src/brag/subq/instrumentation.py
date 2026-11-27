@@ -28,7 +28,7 @@ def record_generation(chunks: list[Chunk], prompt: str) -> None:
     cap.delivered = actual if all(c.text in prompt for c in actual) else None
 
 
-def finalize_capture(cap: Capture, result: PipelineResult) -> dict:
+def finalize_capture(cap: Capture, result: PipelineResult, structural=None) -> dict:
     """Never serialize Chunk bodies, requirement answers, prompts or backend errors."""
 
     def hashes(chunks):
@@ -38,13 +38,40 @@ def finalize_capture(cap: Capture, result: PipelineResult) -> dict:
             else {c.chunk_id: hashlib.sha256(c.text.encode()).hexdigest() for c in chunks}
         )
 
+    requirements = []
+    for req in cap.plan.requirements if cap.plan else ():
+        linked = {
+            cid
+            for event in cap.events
+            if event.requirement_id == req.requirement_id
+            for _, ids in event.stages
+            for cid in ids
+        }
+        supplied = tuple(c for c in cap.delivered or () if c.chunk_id in linked)
+        check = None
+        if structural is not None and supplied:
+            try:
+                check = structural(req, supplied)
+            except Exception:
+                pass
+        requirements.append(
+            {
+                "id": req.requirement_id,
+                "models": req.models,
+                "attributes": req.attributes,
+                "constraints": req.constraints,
+                "units": req.units,
+                "operator": req.operator,
+                "state": "UNKNOWN",  # structural coverage is NOT semantic truth
+                "structural_state": check.state if check else "unknown",
+                "structural_reason": check.reason
+                if check
+                else "provenance_or_verifier_unavailable",
+                "witness_ids": check.witness_ids if check else (),
+            }
+        )
     return {
-        "requirements": []
-        if cap.plan is None
-        else [
-            {"id": r.requirement_id, "models": r.models, "state": "UNKNOWN"}
-            for r in cap.plan.requirements
-        ],
+        "requirements": requirements,
         "queries": [
             {
                 "query_id": e.query_id,
@@ -64,6 +91,6 @@ def finalize_capture(cap: Capture, result: PipelineResult) -> dict:
         "delivered_body_sha256": hashes(cap.delivered),
         "prompt_sha256": cap.prompt_hashes,
         "citations": tuple(result.citations),
-        "semantic_binding": "PENDING_FINAL_PR138_CONTRACT",
+        "semantic_binding": "PR138_DESCRIBE_STRUCTURAL_ONLY_SEMANTICS_UNKNOWN",
         "compression_loss": "UNKNOWN",
     }

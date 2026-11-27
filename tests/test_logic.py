@@ -57,9 +57,9 @@ def test_function_list_excludes_only_when_list_discriminates_the_function(fax_st
     plan, _ = analyze_ex(f"{A}, {B}, {C} 중 팩스 기능이 없는 모델은?", [A, B, C], fax_store)
     v = evaluate(plan, fax_store)
     # 같은 목록에 팩스를 싣는 모델(C)이 있어 목록이 팩스 유무를 구분한다 → B('-' 표기)·A(구역 칸 없음)는 목록 미기재로 '없음', C 는 값이 있어 '있음'
-    assert v.result["per_model"] == {A: TRUE, B: TRUE, C: FALSE}
+    assert v.result["per_model"] == {A: UNKNOWN, B: UNKNOWN, C: FALSE}
     text = render(v, {})
-    assert "두 근거 일치" in text and "목록이 유무를 구분함" in text
+    assert "두 근거 일치" not in text and "목록이 유무를 구분함" not in text
     assert (
         "질문한 모든 모델에 대해 각각 결과" in text
     )  # 해당하지 않는 모델도 빠뜨리지 않게 하는 지침
@@ -80,7 +80,7 @@ def test_no_false_dash_claim_when_section_has_no_dash(fax_store):
         "'-' 로 표기되어 있고" not in ln for ln in a_lines
     )  # A 에는 '-' 표기가 없다
     b_lines = [ln for ln in text.splitlines() if ln.startswith(f"- {B}") and "팩스" in ln]
-    assert any("'-' 로 표기되어 있고" in ln for ln in b_lines)  # B 는 실제 '-' 표기
+    assert all("'-' 로 표기되어 있고" not in ln for ln in b_lines)  # B 는 실제 '-' 표기
 
 
 def test_false_does_not_propagate_through_unlinked_preceding_clause(fax_store):
@@ -93,7 +93,7 @@ def test_false_does_not_propagate_through_unlinked_preceding_clause(fax_store):
         r for r in v.rows if plan.clauses[r["clause"]].key[0] == "디스플레이" and r["model"] == B
     )
     assert disp["state"] == TRUE  # 디스플레이 요구는 팩스 FALSE 의 영향을 받지 않는다
-    assert v.result["per_model"][B] == FALSE and v.result["per_model"][A] == FALSE
+    assert v.result["per_model"][B] == UNKNOWN and v.result["per_model"][A] == UNKNOWN
 
 
 # ───────── 3-a. 절별 AND/OR/NOT ─────────
@@ -104,7 +104,7 @@ def test_clause_polarity_mixed_and_shared_negation(fax_store):
     neg = {c.key[0]: c.negate for c in plan.clauses if not c.aux}
     assert neg["팩스 기능"] is True and neg["디스플레이"] is False
     per = evaluate(plan, fax_store).result["per_model"]
-    assert per[B] == TRUE and per[C] == FALSE and per[A] == TRUE
+    assert per[B] == UNKNOWN and per[C] == FALSE and per[A] == UNKNOWN
     # '와' 로 묶인 명사 둘에 걸린 부정은 둘 모두에 걸린다
     q2 = f"{A}, {B}, {C} 중 팩스와 디스플레이가 모두 없는 모델은?"
     plan2, info2 = analyze_ex(q2, [A, B, C], fax_store)

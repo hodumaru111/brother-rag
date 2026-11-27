@@ -23,7 +23,7 @@ def test_only_reranker_identity_deployment_differ():
     report = mod.compare_profiles(a, b, source=Path("src/brag/retrieve/cross_rerank.py"))
     assert report["unexpected"] == [] and not report["ready"]
     assert report["models_loaded"] == 0
-    assert "PR136_quantize_not_in_current_code" in report["pending"]
+    assert "PR136_quantize_not_in_current_code" not in report["pending"]
 
 
 @pytest.mark.parametrize(

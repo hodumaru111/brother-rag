@@ -9,12 +9,11 @@ import pytest
 
 pytest.importorskip("brag.subq")
 
-from brag.subq.requirements import State, build_plan  # noqa: E402
-from brag.subq.tracking import Check, QuerySource, trace_evidence  # noqa: E402
-
 from brag.reason.describe import make_describe, make_verifier  # noqa: E402
 from brag.reason.engine import FactStore  # noqa: E402
 from brag.schemas import Chunk, RetrievalHit  # noqa: E402
+from brag.subq.requirements import State, build_plan  # noqa: E402
+from brag.subq.tracking import Check, QuerySource, trace_evidence  # noqa: E402
 
 A = "DCP-T730DW"
 

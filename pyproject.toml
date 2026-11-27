@@ -50,4 +50,4 @@ ignore = ["E501"]  # 줄 길이는 ruff format 이 관리
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "."]

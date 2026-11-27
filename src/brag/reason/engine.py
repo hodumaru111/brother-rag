@@ -701,20 +701,7 @@ def evaluate(plan: Plan, store: FactStore) -> Verdict:
     #  ① 같은 목록에 그 기능을 싣는 모델이 저장소에 있다(= 목록이 그 기능의 유무를 구분하는 항목이다. 어느 모델도 싣지 않은 기능이면 미기재가 의미 없다)
     #  ② 이 모델의 짝지어진 구역 요구(예: 팩스 기능 구역)가 값이 아니다('-' 표기이거나 칸이 없음 — 값이 있으면 그 값이 우선)
     # 짝은 명시적 link 로만 찾는다(바로 앞 절이라는 위치 가정 없음). '-' 표기를 근거로 말하는 것은 실제로 '-' 인 경우뿐이다(why 에 구분해 담는다).
-    for i, cl in enumerate(plan.clauses):
-        if cl.aux and cl.link is not None and compact(cl.key[0]) in FUNCTION_LISTS:
-            j = next((k for k, c in enumerate(plan.clauses) if c is cl.link), None)
-            if j is None or not all(store.function_list_has(t) for t in cl.terms):
-                continue
-            for m in plan.models:
-                aux_st, sec_st = state[(m, i)], state[(m, j)]
-                if (
-                    aux_st[0] == UNKNOWN
-                    and aux_st[2].startswith("function_list_excludes")
-                    and sec_st[0] == UNKNOWN
-                    and sec_st[2] in ("dash", "no_cell")
-                ):
-                    state[(m, j)] = (FALSE, aux_st[1], f"function_list_excludes+{sec_st[2]}")
+    # Cross-model list presence and dash/no_cell never prove completeness.
     for m in plan.models:
         for i, _cl in enumerate(plan.clauses):
             st = state[(m, i)]
@@ -739,7 +726,18 @@ def evaluate(plan: Plan, store: FactStore) -> Verdict:
     return Verdict(plan, rows, result, chunk_ids)
 
 
-_ASKED_DIM = {"weight": "mass", "noise": "noise", "resolution": "dpi", "life": "pages"}
+_ASKED_DIM = {
+    "weight": {"mass"},
+    "noise": {"noise"},
+    "resolution": {"dpi"},
+    "life": {"pages"},
+    "capacity": {"sheets", "data"},
+    "extent": {"length"},
+    "size": {"length"},
+    "speed": {"ipm", "ppm", "cpm", "time"},
+    "power": {"power"},
+    "count": set(),
+}
 
 
 def _comparable(texts: list[str], asked: list[str]) -> list[float] | None:
@@ -753,9 +751,11 @@ def _comparable(texts: list[str], asked: list[str]) -> list[float] | None:
                 dims[d] = vs
         per_cell.append(dims)
     common = set.intersection(*(set(d) for d in per_cell)) if per_cell else set()
-    if len(common) > 1:  # 한 칸에 여러 차원(예: 크기 mm 와 무게 kg) — 질문이 묻는 차원으로만 고른다
-        want = {_ASKED_DIM[a] for a in asked if a in _ASKED_DIM} & common
-        common = want if len(want) == 1 else set()
+    wanted = set().union(*(_ASKED_DIM.get(a, set()) for a in asked)) if asked else set()
+    if asked and not wanted:
+        return None
+    if wanted:
+        common &= wanted
     if len(common) != 1:
         return None
     dim = next(iter(common))
@@ -775,7 +775,11 @@ def _unit_dim(u: str) -> str:
 
 
 def _sig(c: Cell) -> tuple:
-    return (tuple(c.modes[:1]), tuple(c.standards[:1]), tuple(_unit_dim(u) for u in c.unit[:1]))
+    return (
+        tuple(sorted(c.modes)),
+        tuple(sorted(c.standards)),
+        tuple(sorted({_unit_dim(u) for u in c.unit})),
+    )
 
 
 def _compare(plan: Plan, store: FactStore, state) -> dict:
@@ -789,11 +793,17 @@ def _compare(plan: Plan, store: FactStore, state) -> dict:
         if any(st != TRUE for _, st, _ in vals):
             out["items"].append({"label": label, "result": UNKNOWN, "why": "일부 항목 값 미기재"})
         else:
-            conv = _comparable([cells[0].value for _, _, cells in vals], plan.asked)
+            compatible = len({_sig(c) for _, _, cells in vals for c in cells}) == 1
+            unambiguous = all(len({c.value for c in cells}) == 1 for _, _, cells in vals)
+            conv = (
+                _comparable([cells[0].value for _, _, cells in vals], plan.asked)
+                if compatible and unambiguous
+                else None
+            )
             nums = (
                 [(vals[k][0], (v, "")) for k, v in enumerate(conv)]
                 if conv is not None
-                else [(n, _num(cells[0].value)) for n, _, cells in vals]
+                else [(n, None) for n, _, _ in vals]
             )
             if any(x is None for _, x in nums) or len({x[1] for _, x in nums if x}) > 1:
                 out["items"].append(
@@ -834,17 +844,25 @@ def _compare(plan: Plan, store: FactStore, state) -> dict:
                 }
             )
             continue
+        unambiguous = all(len({c.value for c in cells}) == 1 for _, _, cells in vals)
+        conv = (
+            _comparable([cells[0].value for _, _, cells in vals], plan.asked)
+            if unambiguous
+            else None
+        )
         if plan.op == "EQ":
-            same = len({compact(cells[0].value) for _, _, cells in vals}) == 1
             out["items"].append(
-                {"label": label, "result": TRUE if same else FALSE, "why": "기재된 값 문자열 비교"}
+                {
+                    "label": label,
+                    "result": UNKNOWN if conv is None else TRUE if len(set(conv)) == 1 else FALSE,
+                    "why": "verified_comparison_or_unknown",
+                }
             )
             continue
-        conv = _comparable([cells[0].value for _, _, cells in vals], plan.asked)
         nums = (
             [(vals[k][0], (v, "")) for k, v in enumerate(conv)]
             if conv is not None
-            else [(m, _num(cells[0].value)) for m, _, cells in vals]
+            else [(m, None) for m, _, _ in vals]
         )
         if any(x is None for _, x in nums) or len({x[1] for _, x in nums if x}) > 1:
             out["items"].append({"label": label, "result": UNKNOWN, "why": "수치·단위 해석 불가"})
