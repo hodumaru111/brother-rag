@@ -75,3 +75,114 @@ Branch: exp/A-day5-subq-completeness. No #136 integration.
   `C:/dev/brag-a-day5-sufficiency/.cache/suff/runs/{f1_m1,f1_m2,f2_m1,f2_m2}/<run>/`.
   Local aggregate: `.cache/subq_replay_summary.json` (not committed).
 - Next: final whole-suite/Ruff checks once, integration example and Draft PR.
+
+## P3 integration contract and rollback
+
+### Responsibilities and compatible contracts
+- `requirements.build_plan(question, decompose_result[0], describe=...)` consumes the
+  actual decompose list. Keep original query at index 0. No new decomposition call.
+- Requirement: stable request-local ID, text, extracted models, attributes,
+  subattributes, constraints, units, kind, operator. Unknown metadata stays empty or
+  UNKNOWN; common F4/F6 parser supplies semantics. No local alias/attribute dictionary.
+- `tracking.QuerySource(requirement_id, exact_query, candidate_ids)` must be emitted
+  by the actual successful query caller. A search failure retains its identity or
+  has no source. NEVER zip legacy subquery_ranked with query strings.
+- `trace_evidence(plan, hits, context_chunks, sources, verifier)` takes existing
+  schema Chunk/RetrievalHit objects; returns IDs, available/unavailable sets,
+  states and reason codes. It never sorts, selects, adds, removes or compresses hits.
+- Semantic `EvidenceVerifier(requirement, tuple[Chunk,...]) -> Check` must verify the
+  complete requirement (model, attribute/subattribute, condition, unit, operator).
+  Non-UNKNOWN needs local witness IDs and reason; missing fact/list entry is UNKNOWN.
+  State.CONFLICT is the existing contract's CONTRADICTED; State.MISSING is reserved
+  for an externally verified missing requirement, not a negative product feature.
+- `AnswerVerifier(trace, PipelineResult) -> AnswerCheck` supplies verified answer span
+  for support/conflict, or verified omission with reason/witness IDs. Exact span
+  membership checks provenance only, never semantic truth. No regeneration follows.
+- `render_subq` is pure and OFF by default, reuses query text without injecting fact
+  values. `diagnose` never changes PipelineResult or certifies global completeness.
+- Diagnostic reasons must be short reason codes, not PDF excerpts; no body is copied
+  into RetrievalHit/RunRecord or API output. New DTOs are internal diagnostics only;
+  core schema/API contracts are unchanged.
+
+### F4/F4b/F5/F6 compatibility, no cherry-pick
+- Read-only reviewed F4 select.Requirement(model,clause,state,chunk_ids,status),
+  engine.Plan/Clause/Verdict, match dimension gate, Reasoner.prepare and relation
+  retriever interface. Engine Plan's op can populate our operator; Clause.qualifier
+  can populate constraints; fact Cell units require explicit common-parser binding.
+- `common.observe_selector(req, row)` is a structural bridge with an explicit caller
+  binding. It preserves row provenance as FACT sources, not query-search sources.
+  SATISFIED means at least one source is in context; TRUE/FALSE is clause truth,
+  not whole-question completeness. Both remain UNKNOWN here until verified.
+- `match.compatible` alone is not a semantic verifier; select.assess alone is not
+  a sufficient-evidence check. Do not wrap either as unconditional SUPPORTED.
+- Overlap: selector and ESG both carry requirements. Reuse common parsed metadata,
+  bind stable IDs at the integration caller, keep selector mutation out of our
+  frozen DTOs. Do not construct another matcher or reimplement selector logic.
+- Current changed paths are NEW `src/brag/subq/`, one script/test/progress document:
+  no direct conflicts with reason/{match,engine,select,hook}.py, retrieve/relation.py,
+  pipeline.py, existing suff_gen attach, D2, reranker or compression.
+- Expected integration conflict: the shared caller deciding when to capture original
+  decompose output, successful-query identities and final context after selection.
+  Existing process-global ESG monkeypatch is NOT installed or expanded here.
+- No F4-F6 commits imported; F6 running records excluded. #136 not imported/downloaded.
+
+### Connection example (future integration, no pipeline changes in this PR)
+```python
+# The caller already owns `queries` returned by decompose, successful-query sources,
+# original hits, final context chunks, result, and separately reviewed verifiers.
+from brag.subq.requirements import build_plan
+from brag.subq.tracking import trace_evidence
+from brag.subq.completeness import diagnose, render_subq
+
+if cfg.get("optimization", {}).get("subq", {}).get("enabled", False):
+    plan = build_plan(question, queries, describe=shared_describe)
+    traces = trace_evidence(plan, hits, context, sources, shared_evidence_verifier)
+    # Optional hint BEFORE generation is a separate explicit opt-in; never repair.
+    hint = render_subq(plan, enabled=False)
+    report = diagnose(traces, result, tuple(c.chunk_id for c in context), shared_answer_verifier)
+    # report is diagnostic only; preserve result.answer/status/citations/usage.
+```
+No config file is changed. With the gate absent/OFF, no hint, verifier or diagnostics
+are run. For offline stored results use adapters.from_result; its serialized source
+is deliberately ineligible for hints even if enabled=True.
+
+### Recommended integration order / remaining mandatory work
+1. Review/merge dependency PR #135 through team process; review this independent module.
+2. Choose F4-F6 based on B's results; do not assume latest is best. Add explicit
+   per-successful-query identity trace in a SEPARATE integration change.
+3. Bind common semantic parser/verifier without selector SATISFIED -> SUPPORTED
+   shortcuts; include model/condition/unit/AND-OR and complete-list negative proofs.
+4. Run shadow diagnostics first, then separately evaluate optional subq hints on
+   approved regression/held-out sets; extra calls are NOT authorized in this task.
+5. Verify API usage/citation contracts and request-local concurrency before enabling.
+Rollback: leave optimization.subq.enabled absent/false and remove the caller hook;
+existing query/answer/attach/retrieval behavior is untouched. No data migration.
+
+### Success / deferred
+- Success: isolated implementation, legacy loss marked, conservative contract tests,
+  offline traceability audit; zero new LLM/embedding calls.
+- Deferred: semantic accuracy gain, omission detection on legacy records, real hint
+  effect and shared-verifier integration. These require trace instrumentation and
+  independent validation, not guessed mappings or a new matching engine.
+
+## Final validation and commit history
+- Final whole-suite run: **847 passed, 1 skipped in 24.45s** (includes 43 subq tests).
+- Final Ruff check/format: PASS (125 files formatted); forbidden-file check PASS;
+  all existing eval JSONL schema checks PASS. No new dependency installed.
+- `make check` could not start: GNU make is not installed in this Windows environment.
+  Executed the exact Makefile recipes directly with existing Python/ruff/pytest:
+  forbidden -> ruff check -> ruff format --check -> validate eval -> pytest -q.
+  Full check output is local `.cache/subq_final_checks.json`, not committed.
+- Implementation commits: 88300ac (STEP 1), 5d651d2 (STEP 2), 04884d1 (STEP 3),
+  6083c09 (loss-aware adapter, selector bridge, initial 33 tests),
+  305b4c8 (43 safety tests and F1/F2 audit). Final documentation commit follows.
+- Completed files/functions: requirements.build_plan; tracking.trace_evidence;
+  completeness.render_subq/diagnose; adapters.from_result; common.observe_selector;
+  scripts/audit_subq.audit; tests/test_subq.py.
+- No protected schema/metrics, pipeline, retrieval/selection, common matcher, facts,
+  data/config, Gold or existing ESG attach implementation was changed.
+- Draft PR is stacked on PR #135 (`exp/A-day5-sufficiency`) to show only these changes.
+  Merge requires normal team review; no main merge/deployment/submission performed.
+- Remaining: integration caller identity trace, common semantic verifier binding,
+  independently validated opt-in hint effect, final team review/CI. No blocking
+  implementation errors known; semantic measurements remain explicitly unavailable.
