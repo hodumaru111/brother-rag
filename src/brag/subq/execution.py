@@ -97,6 +97,12 @@ class ObservedPipeline(RagPipeline):
         try:
             return super()._search_queries(queries, models, tr)
         finally:
+            # Preserve registered queries that weren't reached after an original-query failure.
+            for index in range(cap._index, len(cap._queries)):
+                rid = f"sq-{index}" if index else "sq-1"
+                cap.events.append(
+                    QueryEvent(f"query-{index}", rid, cap._queries[index], "not_attempted")
+                )
             cap._owner = None
 
     def _search(self, question: str, models: list[str]) -> dict[Stage, list[RetrievalHit]]:

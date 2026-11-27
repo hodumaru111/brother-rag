@@ -206,3 +206,60 @@ existing query/answer/attach/retrieval behavior is untouched. No data migration.
 - boundaries.diagnose_boundaries separates search, selection, delivered-context loss
   and answer diagnosis. Actual delivered text + verifier required for compression loss.
 - Need dedicated new tests and final validation; old replay not repeated.
+
+## A completed increment / integration sequence
+- Reused unchanged #139 requirement/diagnosis/replay contracts and original 43 tests;
+  old 120-record replay and Gold review2 were NOT repeated.
+- New files: execution.py (ObservedPipeline, capture_queries, Capture.context/sources/
+  membership), semantic.py (SemanticEvidence, semantic_adapter), boundaries.py
+  (diagnose_boundaries), tests/test_subq_execution.py.
+- New tests: 18 passed across initial 13 verifier/boundary cases, repaired 3 fake-search
+  setup cases, and 2 extra unattempted/context-isolation cases. Setup errors were in
+  test fixture injection only (explicit fake store and FakeBackend now supplied).
+- Search attempt IDs are assigned before search; duplicate query text keeps different
+  IDs, failed/empty/not_attempted events remain explicit, duplicate candidates dedupe
+  only within recorded stage IDs. Original retrieval behavior/allowlist preserved.
+- Synthetic 5-query batch: 3 success, 1 failed, 1 empty; all 5 query IDs preserved.
+  Original-query failure keeps later queries as not_attempted; no invented execution.
+- This is actual pipeline _search/_search_queries observation using fake retrieval,
+  not an actual document-search accuracy experiment; no new LLM/backend calls.
+
+### Exact future caller connection (no global patch, no pipeline.py edit)
+```python
+from brag.subq.execution import ObservedPipeline, capture_queries
+
+pipeline = ObservedPipeline(
+    cfg, retriever=existing_retriever, store=existing_store, llm=existing_client
+)
+with capture_queries(
+    enabled=cfg.get("optimization", {}).get("subq", {}).get("enabled", False)
+) as cap:
+    result = pipeline.answer(question, existing_deadline)
+# cap.plan uses the existing decompose output seen during _search_queries.
+# cap.sources(final_stage) links exact query IDs/requirement IDs to actual candidates.
+# The owner of selection/generation must call this at their reviewed boundary:
+# cap.context(selected_ids=..., delivered=actual_post_compression_chunks,
+#             citations=tuple(result.citations))
+# Without this boundary, selection/delivery/citation membership remains None.
+```
+- Do not use the original store body as 'actual delivered context' after compression.
+  No delivered text -> no compression-loss assertion. A verified raw requirement with
+  missing selected witness is selection_excluded; search-empty is not corpus absence.
+- Common evaluator adapter retains model/attribute/subattribute/value/condition/unit/
+  polarity/scope/witness fields. It requires explicit semantic state, same requirement
+  binding and local witness IDs. SATISFIED/TRUE/FALSE conversion is still prohibited.
+- The common matcher/engine is evolving: actual engine-to-SemanticEvidence binding is
+  pending final contract review, not claimed as completed shared semantic validation.
+- New generation (B) derives only v17 rules 2/5/7/8, no prompt rewrite. Reranker (C)
+  reuses PR136 via swap configs only; current PR135 constructor cannot use quantize.
+- Data lineage: PR135 and PR133 d3d977c have identical manifest blob
+  7291e5e908bf15c0e341ac088a9344fa3995b87f and configs/base.yaml blob
+  a13e078d4a2bab60a4467081b0428a8c886e68eb. PR133's shared data mapping is preserved.
+- Recommended order: approved PR133/135 -> safe PR138 -> updated PR139 observation
+  caller -> approved PR137-derived prompt -> freeze BGE candidate -> PR136 forwarding
+  reconciliation + paired Qwen config comparison -> separate operational decision.
+- Direct common-file overlap: none among new A/B/C files or Claude's engine/matcher/
+  selector changes. Integration hot spot is PR136 vs PR138 pipeline.py; manual review
+  required. Do not auto-overwrite either implementation. No merge/deployment done.
+- API/embedding/download counts = 0, incremental cost $0; conditional repair remains
+  uninstalled/OFF. Actual independent accuracy/hint effect still UNVALIDATED.
