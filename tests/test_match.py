@@ -142,3 +142,41 @@ def test_feature_clause_is_kept_in_compound_question_with_dimensional_clause(sto
     assert plan is not None
     keys = {c.key[0] for c in plan.clauses if not c.aux}
     assert {"디스플레이", "자동문서급지대"} <= keys and not plan.dropped
+
+
+# ───────── 공식 채점 강화(11/27 09:22) 반영: 기능 목록 기반 결론·자연어 안내·부분 근거 ─────────
+@pytest.fixture
+def store_fn(tmp_path):
+    rows = [
+        fact(T730, "기능", "인쇄, 스캔, 복사"),
+        fact(T830, "기능", "인쇄, 스캔, 복사"),
+        fact(T930, "기능", "인쇄, 스캔, 복사, 팩스"),
+        fact(T830, "모뎀 속도", "-", status="dash_marked", section="팩스 기능"),
+        fact(T930, "모뎀 속도", "14.4kbps", section="팩스 기능"),
+        fact(T830, "Scan To 기능", "이미지, OCR, 이메일, 파일"),
+        fact(T930, "Scan To 기능", "이미지, OCR, 이메일, 파일, USB 메모리"),
+    ]
+    p = tmp_path / "facts_fn.jsonl"
+    p.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
+    return FactStore.load(p)
+
+
+def test_function_list_exclusion_is_false_only_for_product_function_lists(store_fn):
+    from brag.reason.engine import render
+
+    plan, info = analyze_ex(
+        f"{T730}, {T830}, {T930} 중 팩스 기능이 없는 모델을 모두 알려주세요.",
+        [T730, T830, T930],
+        store_fn,
+    )
+    assert plan is not None and info["polarity"] == "negative"
+    v = evaluate(plan, store_fn)
+    # 기능 목록(인쇄·스캔·복사)에 팩스가 없는 모델 = '없는 모델'(TRUE), 팩스가 있는 모델 = 아님(FALSE)
+    assert v.result["per_model"] == {T730: "TRUE", T830: "TRUE", T930: "FALSE"}
+    text = render(v, {})
+    assert "해당 기능 없음" in text and "자연어 문장" in text and "전체를 거부하지 마세요" in text
+    # 값 목록형(Scan To)의 미기재는 여전히 UNKNOWN — 기능 목록 예외가 번지지 않는다
+    plan2, _ = analyze_ex(
+        f"{T830}, {T930} 중 Scan To 기능에 USB 메모리가 포함된 모델은?", [T830, T930], store_fn
+    )
+    assert evaluate(plan2, store_fn).result["per_model"] == {T830: UNKNOWN, T930: "TRUE"}

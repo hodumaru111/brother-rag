@@ -31,6 +31,10 @@ from brag.reason.match import (
 )
 
 TRUE, FALSE, UNKNOWN = "TRUE", "FALSE", "UNKNOWN"
+FUNCTION_LISTS = {
+    "기능",
+    "주요기능",
+}  # 제품이 가진 기능 전체를 나열한 칸(목록에 없음 = 해당 기능 없음으로 판단하는 유일한 예외)
 NL = "\n"
 
 PROCEDURE = PROCEDURAL  # 호환 별칭: 정의는 brag.reason.match
@@ -442,6 +446,7 @@ def analyze_ex(
     unacc = list(dict.fromkeys(unacc))
     info = {
         "reason": "ok",
+        "polarity": "negative" if op == "NOT" else "positive",
         "asked": sorted(asked),
         "dropped": dropped,
         "uncovered": unc,
@@ -468,6 +473,10 @@ def _cell_state(cells: list[Cell], clause: Clause) -> tuple[str, list[Cell], str
     if clause.terms:
         got = [c for c in live if all(c.has(t) for t in clause.terms)]
         if not got:
+            if compact(clause.key[0]) in FUNCTION_LISTS:
+                # 제품 단위 '기능' 목록은 그 제품이 가진 기능 전체를 적은 칸이다 — 목록에 없으면 그 기능은 없는 것으로 본다(근거: 목록 기재).
+                # 이 예외는 기능 목록 항목에만 적용하며, 값 목록형(Scan To·인터페이스 등)의 미기재는 계속 UNKNOWN 이다.
+                return FALSE, live, "function_list_excludes:" + "/".join(clause.terms)
             return UNKNOWN, live, "term_not_listed:" + "/".join(clause.terms)
         live = got
     return TRUE, live, "stated"
@@ -498,8 +507,17 @@ def evaluate(plan: Plan, store: FactStore) -> Verdict:
     state: dict[tuple[str, int], tuple[str, list[Cell], str]] = {}
     for m in plan.models:
         for i, cl in enumerate(plan.clauses):
-            st = _cell_state(store.find(m, cl), cl)
-            state[(m, i)] = st
+            state[(m, i)] = _cell_state(store.find(m, cl), cl)
+    # 기능 구역 요구(예: 팩스 기능 구역이 '-' 이거나 칸 없음)에 함께 붙은 제품 기능 목록(보조 항목)이 그 기능을 제외하면, 구역 요구도 '없음(FALSE)' 으로 결합한다
+    for i, cl in enumerate(plan.clauses):
+        if cl.aux and compact(cl.key[0]) in FUNCTION_LISTS and i > 0:
+            for m in plan.models:
+                if state[(m, i)][0] == FALSE and state[(m, i - 1)][0] == UNKNOWN:
+                    prev = state[(m, i - 1)]
+                    state[(m, i - 1)] = (FALSE, prev[1], "function_list_excludes+" + prev[2])
+    for m in plan.models:
+        for i, _cl in enumerate(plan.clauses):
+            st = state[(m, i)]
             rows.append({"model": m, "clause": i, "state": st[0], "cells": st[1], "why": st[2]})
             for c in st[1]:
                 for cid in c.chunk_ids:
@@ -511,8 +529,9 @@ def evaluate(plan: Plan, store: FactStore) -> Verdict:
         for m in plan.models:
             vals = [state[(m, i)][0] for i, c in enumerate(plan.clauses) if not c.aux]
             if plan.op == "NOT":
-                # '없는 모델' 질문: 값이 확인되면 '없는 모델'이 아님(FALSE). 없다는 확정은 하지 않는다(UNKNOWN)
-                per[m] = FALSE if vals[0] == TRUE else UNKNOWN
+                # '없는 모델' 질문: 값이 확인되면 '없는 모델'이 아님(FALSE), 기능 목록에서 제외돼 있으면 '없는 모델'(TRUE).
+                # 그 밖의 미기재·'-' 는 없다고 확정하지 않는다(UNKNOWN)
+                per[m] = FALSE if vals[0] == TRUE else TRUE if vals[0] == FALSE else UNKNOWN
             elif plan.op == "OR":
                 per[m] = _or3(vals)
             else:
@@ -617,7 +636,7 @@ def render(v: Verdict, numbers: dict[str, int]) -> str:
         "compare": "모델 간 비교",
     }[p.kind]
     lines = [
-        f"[결정론 판단] 저장된 관계 사실에서 코드로 계산한 결과입니다({head}, 항목: {', '.join(names)}). 값·출처는 근거에 있는 그대로이며, 아래에 없는 내용을 추가하지 말고 '미확인' 은 자료에 기재되지 않았다고 답하세요.",
+        f"[결정론 판단] 저장된 관계 사실에서 코드로 계산한 결과입니다({head}, 항목: {', '.join(names)}). 값·출처는 근거에 있는 그대로이며, 아래에 없는 내용을 추가하지 말고 '미확인' 은 자료에 기재되지 않았다고 답하세요. 답변은 모델·항목·값(단위·측정 조건 포함)·결론이 이어지는 자연어 문장으로 쓰고 값만 나열하지 마세요. 확인된 항목은 그 값으로 답하고, 근거가 없는 항목만 '자료에 기재되지 않음'으로 구분하세요(일부가 미확인이라고 전체를 거부하지 마세요).",
     ]
     for r in v.rows:
         cl = p.clauses[r["clause"]]
@@ -638,6 +657,11 @@ def render(v: Verdict, numbers: dict[str, int]) -> str:
             )
             lines.append(
                 f"- {r['model']} {label}: 확인됨 → {txt}{cond}{(' 각주=' + foot) if foot else ''}{(' 근거 ' + ref) if ref else ''}"
+            )
+        elif r["state"] == FALSE and "function_list_excludes" in r["why"]:
+            got = "; ".join(_short(c.value, 60) for c in r["cells"][:1])
+            lines.append(
+                f"- {r['model']} {label}: 해당 기능 없음 → 제품 기능 목록({got})에 포함되지 않음(표의 '-' 표기와 일치). 이 모델에는 해당 기능이 없다고 답할 수 있음"
             )
         else:
             why = r["why"]
@@ -661,7 +685,7 @@ def render(v: Verdict, numbers: dict[str, int]) -> str:
     if p.kind == "filter":
         per = v.result["per_model"]
         lab = {
-            TRUE: "조건 충족 확인",
+            TRUE: "조건 충족 확인" + ("(해당 기능이 없는 모델)" if p.op == "NOT" else ""),
             FALSE: "조건 불충족 확인",
             UNKNOWN: "확정 불가(미기재 또는 '-')",
         }

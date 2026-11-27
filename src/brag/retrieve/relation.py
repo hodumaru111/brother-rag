@@ -191,6 +191,14 @@ class RelationIndex:
                 score += 2
         return score
 
+    def _scope_ok(self, models: list[str]) -> bool:
+        """strict: 질문 모델이 모두 사실 저장소(브로슈어) 범위 안일 때만 주입한다. 일부 모델이 범위 밖이면(예: 브로슈어에 없는 모델과 함께 묻는
+        설명서 질문) 사실 청크가 설명서 근거를 밀어내지 않도록 주입하지 않는다(부분 범위 질문의 결론 확정 방지)."""
+        out = [m for m in dict.fromkeys(models) if m not in self.by_model]
+        if out:
+            self.last_excluded.append((",".join(out), "model_not_in_store"))
+        return not out
+
     def _dims_ok(self, f: dict, asked: set[str]) -> bool:
         ok = compatible(
             asked, fact_dims(f["attribute_normalized"], f.get("unit"), f.get("value_raw", ""))
@@ -201,6 +209,8 @@ class RelationIndex:
 
     def cells(self, query: str, models: list[str]) -> dict[tuple[str, str], list[str]]:
         """질문이 요구하는 칸 {(모델, 항목): [그 칸을 담은 사실·비교 행 청크 ID]}. 모델·항목이 불확실하면 빈 dict."""
+        if self.strict and not self._scope_ok(models):
+            return {}
         models = [m for m in dict.fromkeys(models) if m in self.by_model]
         attrs, modes = self.parse(query)
         out: dict[tuple[str, str], list[str]] = {}
@@ -218,6 +228,8 @@ class RelationIndex:
         return {k: list(dict.fromkeys(v)) for k, v in out.items()}
 
     def lookup(self, query: str, models: list[str]) -> list[str]:
+        if self.strict and not self._scope_ok(models):
+            return []
         models = [m for m in dict.fromkeys(models) if m in self.by_model]
         attrs, modes = self.parse(query)
         if not models or not attrs:

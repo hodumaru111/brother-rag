@@ -168,3 +168,18 @@ def test_dynamic_k_keeps_question_related_chunks_from_other_documents(sel):
     kept, info = sel.trim(reqs, ctx, True, Q)
     ids = [c.chunk_id for c in kept]
     assert C[213] in ids and C[212] not in ids and info["trimmed"] == [C[212]]
+
+
+def test_strict_match_skips_injection_when_a_question_model_is_outside_the_store(facts_path):
+    idx = RelationIndex(facts_path, {}, strict=True)
+    both = f"{T830} 와 MFC-L2885DW 의 스캔 속도는 각각 몇 초인가요?"
+    assert (
+        idx.lookup(both, [T830, "MFC-L2885DW"]) == []
+        and idx.cells(both, [T830, "MFC-L2885DW"]) == {}
+    )
+    assert ("MFC-L2885DW", "model_not_in_store") in idx.last_excluded  # 제외 사유 기록
+    assert idx.lookup(
+        f"{T830} 의 스캔 속도는 몇 초인가요?", [T830]
+    )  # 저장소 안의 모델만이면 정상 주입
+    # strict 가 꺼져 있으면 기존 동작(범위 밖 모델은 조용히 걸러내고 나머지로 주입) 그대로
+    assert RelationIndex(facts_path, {}, strict=False).lookup(both, [T830, "MFC-L2885DW"])
