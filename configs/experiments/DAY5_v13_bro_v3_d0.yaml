@@ -1,7 +1,13 @@
 extends: B_hybrid_minmax_v13_sub400o3p_tf_af_xrr20_k5_mx_sq3nx3_r8.yaml
-# Day-5 PUBLIC-v3 준비 (공식 범위 확정 전 운영 반영 금지). #129 운영 후보 구성 그대로, 데이터·색인만 브로슈어 2종 추가.
-# D0: 브로슈어 일반 청킹(쪽 원문 + 조각)
+# D0 development baseline only. Known model/spec misattribution risk; not for production.
 data:
   chunks: data/processed/chunks_sub400o3p_tf_af_bro_v3_d0.jsonl
   index_dir: data/index.sub400o3ptf_af_bro_v3_d0
-# 문서 ID 매핑(bro_inkjet_t830 / bro_laser_l2805)은 configs/base.yaml api.document_ids 에 있다.
+public_v3:
+  documents: [bro_inkjet_t830, bro_laser_l2805]
+  target_chars: 400
+  overlap_lines: 3
+  base_count: 3055
+  new_count: 44
+  base_sha256: 556be51cfcd2863204f63b894eea14c40eeb1789883f2702a357b23adba78cb7
+  chunks_sha256: 98bd60667e277e12d18eb2d57694824c4ad0a4346965fd018ab3bb5ebbb9acde

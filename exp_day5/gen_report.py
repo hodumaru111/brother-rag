@@ -34,6 +34,11 @@ WRONG_NUMBERS = {  # 오귀속 함정 문항의 '답이면 안 되는' 값 (원�
 }
 
 
+def gold_numbers_all(text: str) -> list[str]:
+    """규격 번호 등 맥락 제외 없이 4자리 이상 숫자만 (조건·각주 문장용)."""
+    return list(dict.fromkeys(m.group(0) for m in re.finditer(r"\d{4,}", text)))
+
+
 def gold_numbers(text: str) -> list[str]:
     out = []
     for m in NUM.finditer(text):
@@ -67,7 +72,16 @@ def score(items: dict, recs: list[dict]) -> dict:
         cite_hit = any(c in cites for c in gold) if gold else None
         cite_full = all(c in cites for c in gold) if gold else None
         calls = r.get("llm_calls", [])
+        # 측정 조건·각주 회수: 문항 conditions 문장 속 숫자(규격 번호 등)가 답변에 있는가 (규격 번호가 없으면 None)
+        cond_nums = [n for c in (it.get("conditions") or []) for n in gold_numbers_all(c)]
+        cr = (
+            (sum(n in ans for n in cond_nums) / len(cond_nums))
+            if (cond_nums and it["answerable"])
+            else None
+        )
+        complex_q = len(gn) >= 2 or len(gold) >= 2
         per[r["qid"]] = {
+            "complex": complex_q, "cond_recall": cr, "no_cite": r["status"] == "answered" and not cites,
             "status": r["status"], "num_recall": nr, "forbid": forbid, "cite_hit": cite_hit, "cite_full": cite_full,
             "in_tok": sum(c["input_tokens"] for c in calls), "out_tok": sum(c["output_tokens"] for c in calls),
             "cost": sum(c["cost_usd"] for c in calls), "lat": r["latency_ms"],
@@ -91,6 +105,16 @@ def summarize(items: dict, per: dict) -> dict:
         "cite_hit": sum(bool(per[k]["cite_hit"]) for k in ans),
         "cite_full": sum(bool(per[k]["cite_full"]) for k in ans),
         "refusal_ok": f"{sum(per[k]['status'] == 'insufficient_evidence' for k in neg)}/{len(neg)}",
+        # 내부 근사(공식 산식 100×(0.7 Answer+0.3 Evidence) 의 대리: Answer=숫자 회수 평균, Evidence=정답 쪽 전부 인용 비율). 공식 점수 아님
+        "answer_proxy": round(statistics.mean(nr), 3) if nr else None,
+        "evidence_proxy": round(sum(bool(per[k]["cite_full"]) for k in ans) / len(ans), 3) if ans else None,
+        "composite_proxy": round(100 * (0.7 * statistics.mean(nr) + 0.3 * sum(bool(per[k]["cite_full"]) for k in ans) / len(ans)), 1) if nr and ans else None,
+        "complex_full_recall": f"{sum(per[k]['num_recall'] == 1.0 for k in ans if per[k]['complex'] and per[k]['num_recall'] is not None)}/{sum(per[k]['complex'] and per[k]['num_recall'] is not None for k in ans)}",
+        "cond_recall_mean": (round(statistics.mean(c), 3) if (c := [per[k]["cond_recall"] for k in ans if per[k]["cond_recall"] is not None]) else None),
+        "cond_recall_n": sum(per[k]["cond_recall"] is not None for k in ans),
+        "answer_min_num_recall": min(nr) if nr else None,
+        "false_answers": sum(per[k]["status"] == "answered" for k in neg),
+        "answered_without_citation": sum(per[k]["no_cite"] for k in per),
         "in_tok_total": sum(v["in_tok"] for v in per.values()),
         "out_tok_total": sum(v["out_tok"] for v in per.values()),
         "cost_usd": round(sum(v["cost"] for v in per.values()), 5),

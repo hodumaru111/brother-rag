@@ -7,6 +7,10 @@
   브로슈어 항목명·기존 설명서 용어에서 만든다. qid·문항별 규칙은 없다.
 - Cell-aware   : 관계 사실 저장소(facts.jsonl)에서 (모델 × 항목 × 모드) 셀을 직접 찾아 그 사실의 청크를 후보에 주입한다.
   질문에 모델이 둘 이상이면 같은 조건의 비교 행 청크도 주입한다.
+- Cross-document (옵션 cross_doc): 질문이 (a) 브로슈어·설명서를 함께 언급하거나 (b) 사양과 함께 절차("어떻게 설정/변경…", 방법, 절차)를
+  묻고, 관계 검색이 브로슈어 사양 칸을 찾았을 때만, 같은 모델의 설명서·QSG 청크를 검색해 검증된 것만 후보 풀 끝에 더한다.
+  검증: 질문 모델이 청크 적용 모델에 있고, 질문에서 인식한 항목어(예: 토너, 소음)가 청크 본문에 있다. 하나라도 어긋나면 연결하지 않는다.
+  사양 조건만 묻는 질문에는 설명서 근거를 더하지 않는다. LLM 호출 없음(검색 1회 추가).
 안전장치
 - 질문에 대상 모델이 없거나(임의로 모델을 좁히지 않는다), 항목이 하나도 인식되지 않으면 기존 결과를 그대로 돌려준다.
 - 주입 개수는 max_inject 로 제한하고, 기존 후보는 뒤에서 밀려날 뿐 삭제하지 않는다(top_k 안에서만).
@@ -98,6 +102,24 @@ MODE_WORDS = {
 }
 
 
+SOURCE_BROCHURE = re.compile(r"브로슈어|카탈로그|제품\s*소개서")
+SOURCE_MANUAL = re.compile(r"설명서|매뉴얼|가이드")
+# "설명서가 아니라 브로슈어 기준" 처럼 설명서를 배제한 질문에는 설명서를 연결하지 않는다
+NEGATED_MANUAL = re.compile(
+    r"(?:설명서|매뉴얼|가이드)\s*(?:가|는|이|은)?\s*(?:아니라|아닌|말고|제외|대신|빼고|뺀)"
+)
+# 빠른 설정 가이드(QSG) 를 물은 경우에만 qsg_ 문서를 허용한다('사용자 설명서' 질문에는 제외)
+# 설명서 쪽 검색에는 출처 지시어를 뺀다('브로슈어' 가 브로슈어 청크의 출처 문구와 맞아 검색을 지배하는 것을 막는다)
+SOURCE_WORDS = re.compile(
+    r"(?:브로슈어|카탈로그|제품\s*소개서|사용자\s*설명서|설명서|매뉴얼|가이드)\s*(?:와|과|가|를|을|은|는|에서|에는|의|각각|기준(?:으로)?)*"
+)
+QSG_CUE = re.compile(r"QSG|빠른\s*(?:설정|시작)|퀵|간편\s*설정|가이드")
+# "어떻게 되나요" 같은 일반 어미는 절차 요구가 아니다. 동작을 뜻하는 말이 뒤따를 때만 절차로 본다
+PROCEDURE = re.compile(
+    r"어떻게\s*(?:설정|변경|교체|바꾸|사용|하|켜|끄|연결|등록|해|취소|확인하|조정)|방법|절차|하려면|하는\s*법|순서"
+)
+
+
 def compact(s: str) -> str:
     return re.sub(r"\s+", "", s or "")
 
@@ -113,6 +135,16 @@ class RelationIndex:
         self.by_model: dict[str, list[dict]] = {}
         for f in self.facts:
             self.by_model.setdefault(f["model"], []).append(f)
+        self.brochure_docs = {f["document_id"] for f in self.facts if f.get("document_id")}
+
+    def terms(self, query: str) -> list[str]:
+        """질문에서 인식한 사양 항목어(공백 제거). 설명서 청크가 같은 항목을 다루는지 확인하는 데만 쓴다."""
+        out: list[str] = []
+        for _, rx, *_ in LEXICON:
+            m = re.search(rx, query, re.IGNORECASE)
+            if m and len(compact(m.group(0))) >= 2:
+                out.append(compact(m.group(0)).lower())
+        return list(dict.fromkeys(out))
 
     def parse(self, query: str) -> tuple[list[str], list[str]]:
         attrs = [name for name, rx, *_ in LEXICON if re.search(rx, query, re.IGNORECASE)]
@@ -180,15 +212,63 @@ class RelationIndex:
 
 
 class RelationalRetriever:
-    def __init__(self, base, index: RelationIndex, max_inject: int = 6, place: str = "after3"):
-        if place not in ("front", "after3", "extend"):
-            raise ValueError("relation.place 는 front|after3|extend")
-        self.base, self.index, self.max_inject, self.place = base, index, max_inject, place
+    """기존 검색기(운영: RuleReranker(Hybrid)) 위에 얹는 래퍼. search_stages 를 지원해 운영 파이프라인 구조를 그대로 둔다.
 
-    def search(self, query: str, models: list[str], top_k: int) -> list[RetrievalHit]:
-        hits = self.base.search(query, models, top_k)
+    place: front/after3/extend(검색 단독 평가용), prepend(운영용: 주입 사실을 맨 앞에, 기존 후보는 하나도 지우지 않음)
+    """
+
+    def __init__(self, base, index: RelationIndex, max_inject: int = 6, place: str = "after3",
+                 cross_doc: bool = False, max_link: int = 2, link_pool: int = 60):  # fmt: skip
+        if place not in ("front", "after3", "extend", "prepend"):
+            raise ValueError("relation.place 는 front|after3|extend|prepend")
+        self.base, self.index, self.max_inject, self.place = base, index, max_inject, place
+        self.cross_doc, self.max_link, self.link_pool = cross_doc, max_link, link_pool
+
+    def __getattr__(self, name):  # find_vector_index 등이 base 안쪽 검색기를 찾을 수 있게 위임
+        if name in ("base", "index"):
+            raise AttributeError(name)
+        return getattr(self.base, name)
+
+    def manual_links(self, query: str, models: list[str]) -> list[RetrievalHit]:
+        """브로슈어 사양 + 설명서 근거가 함께 필요한 질문에서 같은 모델 설명서 청크를 검증해 고른다. 불확실하면 []."""
+        if not self.cross_doc or not models or not self.index.cells(query, models):
+            return []
+        if NEGATED_MANUAL.search(query):
+            return []
+        wants_both = SOURCE_BROCHURE.search(query) and SOURCE_MANUAL.search(query)
+        if not (wants_both or PROCEDURE.search(query)):
+            return []  # 사양 조건만 있는 질문: 절차·설명서 근거를 더하지 않는다
+        user_manual_only = bool(wants_both and not QSG_CUE.search(query))
+        terms = self.index.terms(query)
+        hyb = getattr(self.base, "hybrid", self.base)
+        out: list[RetrievalHit] = []
+        pages: set[tuple[str, int]] = set()
+        link_query = re.sub(r"\s+", " ", SOURCE_WORDS.sub(" ", query)).strip() or query
+        for h in hyb.search(link_query, models, self.link_pool):
+            c = self.index.chunks.get(h.chunk_id)
+            if c is None or c.document_id in self.index.brochure_docs:
+                continue
+            if user_manual_only and c.document_id.startswith("qsg_"):
+                continue
+            if (c.document_id, c.page_start) in pages:
+                continue  # 서로 다른 쪽의 근거를 잇는다(같은 쪽 조각 중복 방지)
+            if not set(models) & set(c.applicable_models):
+                continue  # 모델이 맞지 않으면 기능명이 같아도 연결하지 않는다
+            body = compact(c.text).lower()
+            if terms and not any(t in body for t in terms):
+                continue  # 항목이 다르면 연결하지 않는다
+            out.append(h)
+            pages.add((c.document_id, c.page_start))
+            if len(out) >= self.max_link:
+                break
+        return out
+
+    def _apply(
+        self, query: str, models: list[str], hits: list[RetrievalHit], top_k: int
+    ) -> list[RetrievalHit]:
         inject_ids = self.index.lookup(query, models)[: self.max_inject]
-        if not inject_ids:
+        links = self.manual_links(query, models)
+        if not inject_ids and not links:
             return hits
         ins: list[RetrievalHit] = []
         base_ids = {h.chunk_id for h in hits}
@@ -202,6 +282,9 @@ class RelationalRetriever:
             self.place == "extend"
         ):  # 기존 후보는 그대로 두고 후보 풀만 넓힌다(재정렬 입력용). top_k 를 넘을 수 있다
             merged = list(hits) + [h for h in ins if h.chunk_id not in base_ids]
+        elif self.place == "prepend":  # 운영: 사실 칸을 앞에(보충 칸 우선권), 기존 후보 전부 유지
+            ins = [h for h in ins if h.chunk_id not in base_ids]
+            merged = ins + list(hits)
         else:
             keep = 0 if self.place == "front" else 3  # after3: 기존 상위 3개는 그대로 보호
             head = list(hits[:keep])
@@ -210,18 +293,52 @@ class RelationalRetriever:
             ins_ids = {h.chunk_id for h in ins}
             merged = head + ins + [h for h in hits[keep:] if h.chunk_id not in ins_ids]
             merged = merged[:top_k]
+        have = {h.chunk_id for h in merged}
+        merged = merged + [
+            h for h in links if h.chunk_id not in have
+        ]  # 설명서 연결 근거는 후보 풀 끝에(재정렬이 고른다)
         return [h.model_copy(update={"rank": i}) for i, h in enumerate(merged, 1)]
+
+    def search_stages(self, query: str, models: list[str], top_k: int):
+        base_stages = getattr(self.base, "search_stages", None)
+        if not callable(base_stages):
+            raise AttributeError("search_stages")
+        from brag.schemas import FINAL_STAGE_ORDER
+
+        stages = dict(base_stages(query, models, top_k))
+        final = next(st for st in FINAL_STAGE_ORDER if st in stages)
+        stages[final] = self._apply(query, models, stages[final], top_k)
+        return stages
+
+    def search(self, query: str, models: list[str], top_k: int) -> list[RetrievalHit]:
+        if callable(getattr(self.base, "search_stages", None)):
+            from brag.schemas import FINAL_STAGE_ORDER
+
+            stages = self.search_stages(query, models, top_k)
+            return stages[next(st for st in FINAL_STAGE_ORDER if st in stages)]
+        return self._apply(query, models, self.base.search(query, models, top_k), top_k)
 
 
 def build_retriever(cfg: dict):
-    """retrieval.factory 용. 기존 hybrid 검색기를 만든 뒤 관계 검색으로 감싼다."""
+    """retrieval.factory 용. 운영 검색기(설정에 rerank 단계가 있으면 RuleReranker(Hybrid))를 만든 뒤 관계 검색으로 감싼다."""
     from brag.retrieve.build_index import load_chunks
     from brag.retrieve.hybrid import build_retriever as build_hybrid
 
     rel = cfg.get("optimization", {}).get("relation", {})
-    base = build_hybrid(cfg)
+    if "rerank" in (cfg["retrieval"].get("stages") or []):
+        from brag.retrieve.rerank import build_retriever as build_rule
+
+        base = build_rule(cfg)
+    else:
+        base = build_hybrid(cfg)
     chunks = {c.chunk_id: c for c in load_chunks(Path(cfg["data"]["chunks"]))}
     index = RelationIndex(Path(rel["facts"]), chunks)
     return RelationalRetriever(
-        base, index, int(rel.get("max_inject", 6)), str(rel.get("place", "after3"))
+        base,
+        index,
+        int(rel.get("max_inject", 6)),
+        str(rel.get("place", "after3")),
+        cross_doc=bool(rel.get("cross_doc", False)),
+        max_link=int(rel.get("max_link", 2)),
+        link_pool=int(rel.get("link_pool", 60)),
     )
