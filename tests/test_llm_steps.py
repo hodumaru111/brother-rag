@@ -912,3 +912,19 @@ def test_v16_lean_config_chain():
     assert "{context}" in tpl and "{question}" in tpl and "{models}" in tpl
     assert (lr["per_query"], lr["next_chunks"]) == (1, 2)
     assert cfg["optimization"]["extra_rows"]["max_chunks"] == 4
+
+
+def test_v17_day5_changes_only_generation_prompt():
+    from brag.config import load_config
+    from brag.generate.prompt import load_template
+
+    template = "configs/experiments/B_hybrid_minmax_v{}_sub400o3p_tf_af_xrr20_k5_mx_lean.yaml"
+    base = load_config(template.format(16))
+    candidate = load_config(template.format(17))
+    assert candidate["generation"]["prompt_version"] == "v17"
+    # load_config는 파일 이름을 name으로 보고한다.
+    assert {**candidate, "name": base["name"], "generation": base["generation"]} == base
+    assert {**candidate["generation"], "prompt_version": "v16"} == base["generation"]
+    prompt = load_template("v17").format(models="모델", context="근거", question="질문")
+    assert "완전한 문장" in prompt and "확인된 사실을 먼저" in prompt
+    assert "INSUFFICIENT_EVIDENCE" in prompt

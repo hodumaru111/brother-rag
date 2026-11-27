@@ -1,0 +1,4 @@
+extends: B_hybrid_minmax_v16_sub400o3p_tf_af_xrr20_k5_mx_lean.yaml
+# Day-5 사실 단위 답변 비교용. 검색 및 데이터 설정은 v16에서 상속한다.
+generation:
+  prompt_version: v17
