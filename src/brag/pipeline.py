@@ -785,7 +785,7 @@ class RagPipeline:
                     chunks = chunks + added
                 if self.selector.dynamic_k:
                     chunks, tr["selector"]["dynamic_k"] = self.selector.trim(
-                        sel_reqs, chunks, bool(rinfo.get("complete"))
+                        sel_reqs, chunks, bool(rinfo.get("complete")), question
                     )
                 tr["context"] = [c.chunk_id for c in chunks]
         gen_question = question

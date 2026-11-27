@@ -69,7 +69,7 @@ def main(argv=None) -> int:
                 new += add
                 added_n += len(add)
             if a.dynamic_k:
-                new, di = sel.trim(reqs, new, bool(info.get("complete")))
+                new, di = sel.trim(reqs, new, bool(info.get("complete")), it["question"])
                 trimmed_n += len(di["trimmed"])
         body0 = " ".join(c.text for c in ctx).replace(",", "")
         body1 = " ".join(c.text for c in new).replace(",", "")

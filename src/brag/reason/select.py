@@ -17,6 +17,7 @@ AF F12/F13(af_ultimate/assembler.py)의 '확신 있을 때만 줄이고 검증 �
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -25,6 +26,24 @@ from brag.retrieve.relation import resolve_data_path
 from brag.schemas import Chunk
 
 SATISFIED, MISSING = "SATISFIED", "MISSING"
+_PARTICLE = re.compile(r"(?:은|는|이|가|을|를|의|에서|에|와|과|로|도|만|인가요|인지|입니까)$")
+_MODEL = re.compile(r"(?:HL|DCP|MFC)-\w+")
+_QSTOP = {
+    "얼마",
+    "무엇",
+    "알려",
+    "알려주세요",
+    "각각",
+    "몇",
+    "있나요",
+    "되나요",
+    "가능",
+    "경우",
+    "때",
+    "어떤",
+    "어떻게",
+    "모델",
+}
 ROW_HARD_CAP = 800  # 요구사항을 담은 사양 행도 이 글자 수까지만(비정상적으로 긴 행 방지)
 _STORES: dict[str, FactStore] = {}
 
@@ -53,6 +72,9 @@ class Selector:
         self.rows_quota = bool(cfg.get("rows_quota", False))
         self.max_add = int(cfg.get("max_add", 3))
         self.keep_head = int(cfg.get("keep_head", 3))
+        self.min_rel = float(
+            cfg.get("min_rel", 0.3)
+        )  # dynamic_k: 질문 핵심어 겹침이 이 값 이상인 청크는 요구사항 근거가 아니어도 남긴다
 
     @property
     def enabled(self) -> bool:
@@ -121,7 +143,11 @@ class Selector:
 
     # ───────── 2. Dynamic Top-K ─────────
     def trim(
-        self, reqs: list[Requirement], chunks: list[Chunk], complete: bool = False
+        self,
+        reqs: list[Requirement],
+        chunks: list[Chunk],
+        complete: bool = False,
+        question: str = "",
     ) -> tuple[list[Chunk], dict]:
         """확신 있을 때만 꼬리를 뺀다. 요구사항 근거 + 앞쪽 keep_head 개는 항상 남긴다. 검증 실패·불확실이면 원본 그대로."""
         ids = {c.chunk_id for c in chunks}
@@ -135,7 +161,15 @@ class Selector:
         if not reqs or any(s != SATISFIED for s in states):
             return chunks, {**info, "trimmed": [], "fallback": "not_confident"}
         protected = {c for q in reqs for c in q.chunk_ids if c in ids}
-        keep = [c for n, c in enumerate(chunks) if c.chunk_id in protected or n < self.keep_head]
+        terms = question_terms(question)
+        # 요구사항 근거 + 앞쪽 head + 질문 핵심어와 충분히 겹치는 청크(다른 문서·다른 값을 담은 관련 근거, 예: 설명서의 같은 항목)는 남긴다
+        keep = [
+            c
+            for n, c in enumerate(chunks)
+            if c.chunk_id in protected
+            or n < self.keep_head
+            or (bool(terms) and qrel(c.text, terms) >= self.min_rel)
+        ]
         if len(keep) == len(chunks):
             return chunks, {**info, "trimmed": [], "fallback": "nothing_to_trim"}
         self.assess(
@@ -163,6 +197,24 @@ class Selector:
 
     def required_ids(self, reqs: list[Requirement]) -> set[str]:
         return {c for q in reqs for c in q.chunk_ids}
+
+
+def question_terms(question: str) -> set[str]:
+    """질문의 핵심어(모델 코드·조사·일반 의문어 제외). 근거 청크와의 어휘 겹침(qrel)에만 쓴다."""
+    out: set[str] = set()
+    for t in re.findall(r"[0-9A-Za-z가-힣]{2,}", _MODEL.sub(" ", question)):
+        t = _PARTICLE.sub("", t) if len(t) > 2 else t
+        if len(t) >= 2 and t not in _QSTOP:
+            out.add(t.lower())
+    return out
+
+
+def qrel(text: str, terms: set[str]) -> float:
+    """질문 핵심어 중 청크 본문에 있는 비율(관련도 하한 점검용, 의미 판정이 아님)."""
+    if not terms:
+        return 1.0
+    body = re.sub(r"\s+", "", text).lower()
+    return sum(1 for t in terms if t in body) / len(terms)
 
 
 def row_text_limit(chunk_id: str, required: set[str], default_chars: int) -> int:

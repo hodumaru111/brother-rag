@@ -157,3 +157,14 @@ def test_resolve_data_path_is_portable(tmp_path, monkeypatch):
     )  # $BRAG_DATA_ROOT 기준
     with pytest.raises(FileNotFoundError):
         resolve_data_path("nope/facts.jsonl")
+
+
+def test_dynamic_k_keeps_question_related_chunks_from_other_documents(sel):
+    # 요구사항(브로슈어 사실)이 충족돼도, 질문 핵심어와 충분히 겹치는 다른 청크(예: 설명서의 같은 항목)는 줄이지 않는다
+    reqs, _ = sel.requirements(Q, [T830, T930])
+    related = chunk(C[213], text="스캔 속도 설명 각 모델 몇 초 걸리는지", ctype="text")
+    other = chunk(C[212], text="전혀 다른 내용 ㅋㅋ")
+    ctx = [chunk(C[214]), chunk(C[210]), chunk(C[211]), other, related]
+    kept, info = sel.trim(reqs, ctx, True, Q)
+    ids = [c.chunk_id for c in kept]
+    assert C[213] in ids and C[212] not in ids and info["trimmed"] == [C[212]]
