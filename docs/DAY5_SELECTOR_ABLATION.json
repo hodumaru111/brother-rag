@@ -1,0 +1,536 @@
+{
+ "description": "선택 기능 개별 효과(ablation)·의미 보존 검증·후보 구성 비교. 내부 대리 점수(자기 채점), 공식 점수 아님. 1회 실행·소표본.",
+ "ablation_and_candidates": {
+  "sets": {
+   "m": {
+    "n_dk": 11,
+    "n_rq": 18,
+    "arms": {
+     "redraw": {
+      "answer_dk": 0.9393939393939394,
+      "answer_rq": 0.9351851851851852,
+      "tokens_dk": 3230.090909090909,
+      "tokens_rq": 3376
+     },
+     "nodk": {
+      "answer_dk": 1.0,
+      "answer_rq": 1.0,
+      "tokens_dk": 3907.909090909091,
+      "tokens_rq": 3907.909090909091
+     },
+     "norq": {
+      "answer_dk": 0.9393939393939394,
+      "answer_rq": 0.8981481481481481,
+      "tokens_dk": 3273.909090909091,
+      "tokens_rq": 3499.4444444444443
+     },
+     "cand": {
+      "answer_dk": 1.0,
+      "answer_rq": 0.9722222222222222,
+      "tokens_dk": 3118.090909090909,
+      "tokens_rq": 3427
+     },
+     "candv17": {
+      "answer_dk": 1.0,
+      "answer_rq": 0.9722222222222222,
+      "tokens_dk": 3275.5454545454545,
+      "tokens_rq": 3506.5
+     },
+     "orig": {
+      "answer_dk": 0.9772727272727273,
+      "answer_rq": 0.9398148148148148,
+      "tokens_dk": 3291.818181818182,
+      "tokens_rq": 3460
+     }
+    },
+    "diffs": {
+     "nodk−redraw (dk 문항)": {
+      "mean": 0.060606060606060615,
+      "changed": {
+       "D5-008": 0.667
+      },
+      "n": 11
+     },
+     "norq−redraw (rq 문항)": {
+      "mean": -0.03703703703703704,
+      "changed": {
+       "D5-011": -0.667
+      },
+      "n": 18
+     },
+     "orig−redraw (노이즈, 같은 구성 다른 추출)": {
+      "mean": 0.004629629629629632,
+      "changed": {
+       "D5-012": -0.25,
+       "D5-011": -0.333,
+       "D5-008": 0.667
+      },
+      "n": 18
+     },
+     "cand−redraw (필터 힌트 모델별 지침 효과, 전체 문항)": {
+      "mean": 0.03703703703703704,
+      "changed": {
+       "D5-008": 0.667
+      },
+      "n": 18
+     },
+     "candv17−cand (v17 프롬프트 효과, 전체 문항)": {
+      "mean": 0.0,
+      "changed": {},
+      "n": 18
+     }
+    }
+   },
+   "c": {
+    "n_dk": 3,
+    "n_rq": 7,
+    "arms": {
+     "redraw": {
+      "answer_dk": 1.0,
+      "answer_rq": 1.0,
+      "tokens_dk": 3264.3333333333335,
+      "tokens_rq": 3095
+     },
+     "nodk": {
+      "answer_dk": 1.0,
+      "answer_rq": 1.0,
+      "tokens_dk": 3754.3333333333335,
+      "tokens_rq": 3754.3333333333335
+     },
+     "norq": {
+      "answer_dk": 1.0,
+      "answer_rq": 1.0,
+      "tokens_dk": 2853,
+      "tokens_rq": 2947.4285714285716
+     },
+     "cand": {
+      "answer_dk": 1.0,
+      "answer_rq": 1.0,
+      "tokens_dk": 3110,
+      "tokens_rq": 3079.285714285714
+     },
+     "candv17": {
+      "answer_dk": 1.0,
+      "answer_rq": 1.0,
+      "tokens_dk": 3150,
+      "tokens_rq": 3182.5714285714284
+     },
+     "orig": {
+      "answer_dk": 1.0,
+      "answer_rq": 1.0,
+      "tokens_dk": 3064.3333333333335,
+      "tokens_rq": 3047.714285714286
+     }
+    },
+    "diffs": {
+     "nodk−redraw (dk 문항)": {
+      "mean": 0.0,
+      "changed": {},
+      "n": 3
+     },
+     "norq−redraw (rq 문항)": {
+      "mean": 0.0,
+      "changed": {},
+      "n": 7
+     },
+     "orig−redraw (노이즈, 같은 구성 다른 추출)": {
+      "mean": 0.0,
+      "changed": {},
+      "n": 7
+     },
+     "cand−redraw (필터 힌트 모델별 지침 효과, 전체 문항)": {
+      "mean": 0.0,
+      "changed": {},
+      "n": 7
+     },
+     "candv17−cand (v17 프롬프트 효과, 전체 문항)": {
+      "mean": 0.0,
+      "changed": {},
+      "n": 7
+     }
+    }
+   },
+   "d": {
+    "n_dk": 2,
+    "n_rq": 4,
+    "arms": {
+     "redraw": {
+      "answer_dk": 1.0,
+      "answer_rq": 0.875,
+      "tokens_dk": 3088.5,
+      "tokens_rq": 3599
+     },
+     "nodk": {
+      "answer_dk": 1.0,
+      "answer_rq": 1.0,
+      "tokens_dk": 3737,
+      "tokens_rq": 3737
+     },
+     "norq": {
+      "answer_dk": 0.75,
+      "answer_rq": 0.625,
+      "tokens_dk": 3075,
+      "tokens_rq": 3528.25
+     },
+     "cand": {
+      "answer_dk": 1.0,
+      "answer_rq": 0.875,
+      "tokens_dk": 3096.5,
+      "tokens_rq": 3455.75
+     },
+     "candv17": {
+      "answer_dk": 1.0,
+      "answer_rq": 0.875,
+      "tokens_dk": 3215,
+      "tokens_rq": 3551.25
+     },
+     "orig": {
+      "answer_dk": 1.0,
+      "answer_rq": 0.875,
+      "tokens_dk": 3227,
+      "tokens_rq": 3480.5
+     }
+    },
+    "diffs": {
+     "nodk−redraw (dk 문항)": {
+      "mean": 0.0,
+      "changed": {},
+      "n": 2
+     },
+     "norq−redraw (rq 문항)": {
+      "mean": -0.25,
+      "changed": {
+       "T-011": -0.5,
+       "T-022": -0.5
+      },
+      "n": 4
+     },
+     "orig−redraw (노이즈, 같은 구성 다른 추출)": {
+      "mean": 0.0,
+      "changed": {},
+      "n": 4
+     },
+     "cand−redraw (필터 힌트 모델별 지침 효과, 전체 문항)": {
+      "mean": 0.0,
+      "changed": {},
+      "n": 4
+     },
+     "candv17−cand (v17 프롬프트 효과, 전체 문항)": {
+      "mean": 0.0,
+      "changed": {},
+      "n": 4
+     }
+    }
+   }
+  }
+ },
+ "semantic_preservation": {
+  "m": {
+   "rows": [
+    {
+     "qid": "D5-001",
+     "trimmed": 4,
+     "chars_before": 3464,
+     "chars_after": 3230,
+     "before": [
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "브로슈어 근거 [5]에 DCP-T730DW의 제품 크기와 무게가 모두 명시되어 있습니다."
+    },
+    {
+     "qid": "D5-004",
+     "trimmed": 4,
+     "chars_before": 4272,
+     "chars_after": 3829,
+     "before": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "MFC-L2805DW에 대해 근거 문서가 모뎀 속도 33,600 bps, 스피드 다이얼 200개, 그룹 다이얼 20개 그룹, 브로드캐스팅 260개를 각각 명시합니다."
+    },
+    {
+     "qid": "D5-006",
+     "trimmed": 3,
+     "chars_before": 3400,
+     "chars_after": 3400,
+     "before": [
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "근거 문서 [8]에서 MFC-L2805DW의 단면 인쇄 속도로 A4 최대 34페이지/분, Letter 최대 36페이지/분을 각각 명시합니다."
+    },
+    {
+     "qid": "D5-008",
+     "trimmed": 1,
+     "chars_before": 3259,
+     "chars_after": 2838,
+     "before": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "브로슈어 사양에 세 모델의 무게가 각각 9.7kg, 9.6kg, 8.6kg으로 명시되어 있어 MFC-T930DW가 가장 무겁습니다."
+    },
+    {
+     "qid": "D5-010",
+     "trimmed": 2,
+     "chars_before": 3977,
+     "chars_after": 3088,
+     "before": [
+      1.0,
+      1.0,
+      0.5
+     ],
+     "after": [
+      1.0,
+      1.0,
+      0.5
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "DCP-T830DW와 MFC-T930DW는 다목적 용지함 80매와 이더넷이 명시되어 있고, DCP-T730DW는 80매 다목적 용지함이나 이더넷이 미기재이며 표준 용지함과 수동 급지대 정보만 확인됩니다."
+    },
+    {
+     "qid": "D5-012",
+     "trimmed": 1,
+     "chars_before": 1583,
+     "chars_after": 1583,
+     "before": [
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "근거 문서에는 MFC-T930DW의 Brother 클라우드 앱과 WebConnect가 모두 ‘지원’, DCP-T830DW의 두 항목이 모두 ‘-’로 표기되어 있습니다."
+    },
+    {
+     "qid": "D5-013",
+     "trimmed": 9,
+     "chars_before": 4430,
+     "chars_after": 3040,
+     "before": [
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "근거 문서 [4]에 DCP-T730DW의 복사 속도와 자동 문서 급지대 모델의 ISO/IEC 24735 기준이 명시되어 있습니다."
+    },
+    {
+     "qid": "D5-014",
+     "trimmed": 4,
+     "chars_before": 3832,
+     "chars_after": 2922,
+     "before": [
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "MFC-T930DW의 ESAT 인쇄 속도는 최대 17.0 ipm(흑백) 및 16.5 ipm(컬러)이며, 측정 기준은 ISO/IEC 24734입니다."
+    },
+    {
+     "qid": "D5-023",
+     "trimmed": 5,
+     "chars_before": 4204,
+     "chars_after": 3219,
+     "before": [
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "DCP-T830DW의 평판 스캔 속도는 100 dpi 기준 흑백 3.35초·컬러 4.38초이며, 팩스 모뎀 속도는 표에 '-'로 표기되어 있습니다."
+    },
+    {
+     "qid": "D5-027",
+     "trimmed": 4,
+     "chars_before": 3429,
+     "chars_after": 3008,
+     "before": [
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "세 모델 모두 평판 스캐너 속도 3.35초/4.38초(흑백/컬러)가 명시되어 있고, ADF 사용 시 스캔 속도는 제시되어 있지 않습니다."
+    },
+    {
+     "qid": "D5-030",
+     "trimmed": 6,
+     "chars_before": 3908,
+     "chars_after": 3363,
+     "before": [
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "MFC-L2805DW는 A4 전용 자동 양면 인쇄를 지원하며 ADF 용량은 50매입니다."
+    }
+   ],
+   "lost_questions": []
+  },
+  "c": {
+   "rows": [
+    {
+     "qid": "C-05",
+     "trimmed": 3,
+     "chars_before": 3412,
+     "chars_after": 3412,
+     "before": [
+      1.0
+     ],
+     "after": [
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "브로슈어에 네 모델 각각 Mopria 지원이 명시되어 있습니다."
+    },
+    {
+     "qid": "C-06",
+     "trimmed": 8,
+     "chars_before": 5048,
+     "chars_after": 3373,
+     "before": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "근거 문서 [4]–[7]에 세 모델의 FPOT 흑백·컬러 최대 시간이 각각 명시되어 있습니다."
+    },
+    {
+     "qid": "C-08",
+     "trimmed": 3,
+     "chars_before": 1966,
+     "chars_after": 1966,
+     "before": [
+      1.0,
+      1.0,
+      0.0
+     ],
+     "after": [
+      1.0,
+      1.0,
+      0.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "MFC-L2805DW의 최대 복사 속도 34/36 cpm과 MFC-T930DW의 최대 흑백 복사 속도 13.0 ipm은 근거에 명시되어 있지만, 단위가 다르다는 사실만으로 직접 비교 불가라고 단정할 수는 없습니다."
+    }
+   ],
+   "lost_questions": []
+  },
+  "d": {
+   "rows": [
+    {
+     "qid": "T-013",
+     "trimmed": 1,
+     "chars_before": 3514,
+     "chars_after": 3256,
+     "before": [
+      1.0
+     ],
+     "after": [
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "MFC-L2805DW의 복사 해상도는 근거 문서에 최대 600 x 600 dpi로 명시되어 있습니다."
+    },
+    {
+     "qid": "T-022",
+     "trimmed": 7,
+     "chars_before": 5124,
+     "chars_after": 4253,
+     "before": [
+      1.0,
+      1.0
+     ],
+     "after": [
+      1.0,
+      1.0
+     ],
+     "lost_facts": [],
+     "gained_facts": [],
+     "note_after": "MFC-L2805DW 사양에 주소록은 200 위치, 바로 가기는 10 위치로 명시되어 있습니다."
+    }
+   ],
+   "lost_questions": []
+  }
+ },
+ "term_coverage_check": {
+  "T-007": {
+   "F5": 0.167,
+   "term_coverage_draw1": 0.667,
+   "term_coverage_draw2": 0.667
+  },
+  "T-029": {
+   "F5": 1.0,
+   "term_coverage_draw1": 0.75,
+   "term_coverage_draw2": 1.0
+  }
+ }
+}

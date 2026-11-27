@@ -47,6 +47,7 @@
 | G-7 결정론 추론 | 2 | G1 | B 평가셋(dev112·MIX)에서 `reason_coverage --list` 로 적용 범위·판단 눈 검수(API 0) → G2 `c` 8문항 | 적용 범위 확대(속성 별칭·단위 변환) | A MAX30(2)·C(2) 재사용 |
 | G-9 v16 프롬프트+다음 조각 2 | 2 | G2 | B P1 구성 위에서 같은 효과가 나는지(`c`→`max30`) | — | A 1회 결과는 A 구성 한정 |
 | G-10 F1/F2 | 2 | G2(`c`) → G3 | 5절 B 구성 레이어링 후 최종 후보 1~2개 | 구성 요소 분리(F3) | A MAX30(2)·C(2)·DEV30(1) 재사용 |
+| G-11 F4(F2 + strict_match + selector) | 2 | G1 통과 → G2 | `HANDOFF_F4` 를 `c` → `max30` → `dev30` 순으로(코드는 브랜치 `exp/A-day5-safe-match`). selector 3종 개별 효과 분리가 필요하면 설정만 바꿔 끄기 | 선택 기능 효과 분리, 의미 보존 점검 | A 1회(MAX30 87.6·DEV30 92.5·C 100.0)와 G1 PASS 재사용 |
 | G-8 겹친 줄 제거 | 4 | G2 `c` | `HANDOFF_F3`(F2−dedupe) vs F2, 8문항 1회 | text 청크 한정 규칙 재설계 | A 1회 음(−) 결과 재사용 |
 | S-3 LITE(F12) 현 스택 이식 | 3 | G1 | **수정 전 API 금지**. A 가 F12 확신 판정을 AF 원자 대신 facts 로 교체한 뒤 G1 | LiteRel(facts 기반 protected) | `lite_offline` 결과 재사용 |
 | S-4 F14·S-5 FST·S-9 RW0·G-6 subq·X4·X8·ACE-3/4/5 | 5 | 보류 | 오늘 범위 아님. 필요 시 G1 부터 | 우선순위 낮음(개발 계획 3절) | — |

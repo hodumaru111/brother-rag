@@ -1,0 +1,5 @@
+extends: SUFF_f4.yaml
+# 선택 기능 개별 효과 분리(ablation): extra_rows 관련도 quota 만 끔(나머지는 SUFF_f4 와 같음)
+optimization:
+  selector:
+    rows_quota: false

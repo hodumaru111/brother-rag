@@ -1,0 +1,14 @@
+extends: HANDOFF_F2.yaml
+# [인계용 F4 = F2 + 신규 안전 옵션 일체] D2 strict_match(질문 속성 차원·모델·항목이 맞을 때만 관계 사실 주입) +
+# 요구사항 단위 근거 선택(selector: coverage·dynamic_k·rows_quota, 완전성 판정이 있을 때만 줄임). 모두 기본 꺼짐 옵션을 켠 구성.
+# 겹친 줄 제거는 F2 와 같이 켜 둔다(분리 대조는 F3). 상대 경로만 사용.
+optimization:
+  relation:
+    strict_match: true
+  selector:
+    facts: .cache/day5/build/facts.jsonl
+    coverage: true
+    dynamic_k: true
+    rows_quota: true
+    max_add: 3
+    keep_head: 3
