@@ -21,3 +21,12 @@ Branch: exp/A-day5-subq-completeness. No #136 integration.
 - Validation: provenance contract checked against _search_queries; unit tests pending.
 - Next: pure ESG subq hint and conservative answer diagnostics.
 - Environment: first commit hook hit Windows cp949 output; PYTHONUTF8=1 resolves it.
+
+## Last completed: STEP 3
+- Added `completeness.py`: opt-in pure subq hint; no repair/generation/answer edits.
+- Empty answers with verified requirement evidence have a structural omission.
+- Other omission/conflict findings require injected semantic verdicts with local witnesses;
+  affirmative/conflict answer verdicts also require an existing answer span.
+- Unknown evidence never implies an unsupported answer; global completeness stays UNKNOWN.
+- Out-of-context citation IDs are structural diagnostics, not false-answer verdicts.
+- Validation: no LLM imports/calls, no shared hooks installed; tests next.
