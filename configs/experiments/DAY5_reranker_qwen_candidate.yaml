@@ -1,0 +1,7 @@
+﻿extends: DAY5_reranker_pending_base.yaml
+optimization:
+  local_rerank:
+    model: Qwen/Qwen3-Reranker-4B
+    device: cuda
+    quantize: int8
+    batch_size: 4
