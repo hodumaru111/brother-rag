@@ -91,21 +91,9 @@ def _write_once(path: Path, obj: dict) -> bool:
         tmp.unlink(missing_ok=True)
 
 
-_HASH_MEMO: dict[tuple[str, int, int], str] = {}
-
-
-def sha256_cached(path: Path) -> str:
-    """파일 SHA-256(같은 프로세스에서 크기·수정시각이 같으면 재계산하지 않는다)."""
-    p = Path(path)
-    st = p.stat()
-    k = (str(p.resolve()), st.st_size, st.st_mtime_ns)
-    if k not in _HASH_MEMO:
-        _HASH_MEMO[k] = sha256_file(p)
-    return _HASH_MEMO[k]
-
-
 def asset_manifest(cfg: dict) -> dict:
-    """실행이 읽는 **실제 자산 파일**의 내용 해시: 청크 파일·색인 폴더의 모든 파일(index_meta·벡터 배치)·facts. 경로가 아니라 파일 이름+SHA-256 이라 기계가 달라도 같다.
+    """(캐시하지 않는다 — 크기·수정시각 기반 캐시는 같은 길이로 바뀐 내용을 놓칠 수 있다. 실측 약 100MB·105파일 0.15초.)
+    실행이 읽는 **실제 자산 파일**의 내용 해시: 청크 파일·색인 폴더의 모든 파일(index_meta·벡터 배치)·facts. 경로가 아니라 파일 이름+SHA-256 이라 기계가 달라도 같다.
 
     메타 파일(index_meta.json)만 같고 청크·벡터 내용이 바뀐 경우를 계약 불일치로 잡기 위한 것이다. 없는 경로는 {"missing": 이름} 으로 남는다(조용히 건너뛰지 않음).
     """
@@ -114,13 +102,13 @@ def asset_manifest(cfg: dict) -> dict:
     ch = data.get("chunks")
     if ch:
         p = Path(ch)
-        out["chunks"] = {p.name: sha256_cached(p)} if p.is_file() else {"missing": p.name}
+        out["chunks"] = {p.name: sha256_file(p)} if p.is_file() else {"missing": p.name}
     idx = data.get("index_dir")
     if idx:
         d = Path(idx)
         files = sorted(x for x in d.rglob("*") if x.is_file()) if d.is_dir() else []
         out["index"] = (
-            {x.relative_to(d).as_posix(): sha256_cached(x) for x in files}
+            {x.relative_to(d).as_posix(): sha256_file(x) for x in files}
             if files
             else {"missing": d.name}
         )
@@ -129,7 +117,7 @@ def asset_manifest(cfg: dict) -> dict:
         f = (cfg.get("optimization", {}).get(sec) or {}).get("facts")
         if isinstance(f, str):
             fp = Path(f)
-            facts[f"{sec}:{fp.name}"] = sha256_cached(fp) if fp.is_file() else "missing"
+            facts[f"{sec}:{fp.name}"] = sha256_file(fp) if fp.is_file() else "missing"
     if facts:
         out["facts"] = facts
     return out
