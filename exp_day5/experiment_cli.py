@@ -102,6 +102,7 @@ def build_setup(
     asset_roots: list[Path],
     judge_model: str,
     timeout_mode: str,
+    embedding_path: str = "meter",
     profiles: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> Setup:
     unknown = [n for n in arm_names if n not in library]
@@ -124,6 +125,7 @@ def build_setup(
     contract = {
         "grade": grade_contract(judge_model),
         "timeout_mode": timeout_mode,
+        "embedding_path": embedding_path,
         "phase": phase,
         "draws": draws,
     }

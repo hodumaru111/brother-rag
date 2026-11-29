@@ -445,3 +445,39 @@ def test_legacy_cache_flag_is_forwarded_and_marks_replay(env):
 
 
 _ = (PipelineResult, Stage, Status, hit, MODEL)
+
+
+def test_embedding_path_production_skips_the_meter_and_is_part_of_the_contract(env):
+    entered = []
+
+    class Meter:
+        def __enter__(self):
+            entered.append(1)
+
+        def __exit__(self, *a):
+            return False
+
+    argv = base_argv(env, "--embedding-path", "production")
+    plan = dry_plan(env, argv)
+    ap = approval_for(plan, env.tmp / "ap.json")
+    with patch.object(final_live, "embedding_meter", return_value=Meter()):
+        # invoke() 가 embedding_meter 를 nullcontext 로 덮으므로 여기서는 직접 패치 순서를 바꿔 호출한다
+        with (
+            patch.object(final_live, "SETS", {"max30": str(env.ev)}),
+            patch.object(final_live, "load_dotenv"),
+            patch.object(final_live, "load_config", side_effect=lambda *_: copy.deepcopy(env.cfg)),
+            patch.object(final_live, "build_pipeline", return_value=FakePipe(env.cfg)),
+            patch.object(final_live, "Grader", return_value=env.grader),
+            patch.object(final_live.subprocess, "check_output", return_value=SHA.encode()),
+            patch.object(
+                socket.socket, "connect", side_effect=AssertionError("네트워크 호출 금지")
+            ),
+        ):
+            final_live.main(argv + ["--execute", "--approval", str(ap)])
+    assert entered == []  # production 경로에서는 하네스 계량기(쿼리 벡터 캐시)를 쓰지 않는다
+    d = env.out / "v16" / "max30" / "r1"
+    assert (
+        json.loads((d / "contract.json").read_text(encoding="utf-8"))["embedding_path"]
+        == "production"
+    )
+    assert plan["contract"]["embedding_path"] == "production"

@@ -25,6 +25,7 @@ import json
 import subprocess
 import threading
 import time
+from contextlib import nullcontext
 from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
@@ -113,7 +114,9 @@ def convert_record(raw, cfg, pipe):
     return converted
 
 
-def run_contract(cfg, set_name, git_sha, grader, *, arm="", timeout_mode="server") -> dict:
+def run_contract(
+    cfg, set_name, git_sha, grader, *, arm="", timeout_mode="server", embedding_path="meter"
+) -> dict:
     """재개 때 같아야 하는 평가 계약(평가셋·Gold 파일 해시, 색인, 채점 계약, 시간 제한 방식, git sha). config.json 과 별도로 contract.json 에 저장한다."""
     index_meta = Path(cfg["data"]["index_dir"]) / "index_meta.json"
     return {
@@ -123,6 +126,7 @@ def run_contract(cfg, set_name, git_sha, grader, *, arm="", timeout_mode="server
         "index_meta_sha256": sha256_file(index_meta) if index_meta.exists() else None,
         "grade_contract": xc.grade_contract(getattr(grader, "model", "")),
         "timeout_mode": timeout_mode,
+        "embedding_path": embedding_path,
         "git_sha": git_sha,
     }
 
@@ -154,6 +158,12 @@ def parse_args(argv=None):
         choices=["server", "harness60"],
         default="server",
         help="server=운영과 같은 answer_with_timeout(api.server_timeout_s, 기본 45초) / harness60=예전 Deadline(timeout_s) 직접 호출(D-08)",
+    )
+    p.add_argument(
+        "--embedding-path",
+        choices=["meter", "production"],
+        default="meter",
+        help="meter=하네스 계량 경로(쿼리 벡터 파일 캐시·max_retries=0·원장; 호출 비용 절감) / production=운영 경로(SDK 기본 재시도, 계량·캐시 없음; 예산 가드는 호출 수를 센다)",
     )
     p.add_argument(
         "--asset-root",
@@ -217,6 +227,7 @@ def run_phase(a, sha, base_cfg, library, sets, asset_roots):
         asset_roots=asset_roots,
         judge_model=str(base_cfg["generation"].get("model", "")),
         timeout_mode=a.timeout_mode,
+        embedding_path=a.embedding_path,
     )
     print(ep.summarize_plan_table(setup.estimate), flush=True)
     for n, r in setup.preflight.items():
@@ -337,7 +348,7 @@ def _execute(a, sha, setup, budget, sets):
     first_cfg["_index_dimension"] = json.loads(
         (Path(first_cfg["data"]["index_dir"]) / "index_meta.json").read_text()
     )["dimension"]
-    with embedding_meter(first_cfg, ledger):
+    with embedding_meter(first_cfg, ledger) if a.embedding_path == "meter" else nullcontext():
         for e in setup.entries:
             arm = setup.arms[e.arm]
             cfg = setup.arm_cfgs[e.arm]
@@ -368,7 +379,13 @@ def _execute(a, sha, setup, budget, sets):
             opt.setdefault("subq", {})["hint_enabled"] = eff["hint"]
             opt["context_order"] = eff["context_order"]
             contract = run_contract(
-                cfg, e.set, sha, graders[e.set], arm=e.arm, timeout_mode=a.timeout_mode
+                cfg,
+                e.set,
+                sha,
+                graders[e.set],
+                arm=e.arm,
+                timeout_mode=a.timeout_mode,
+                embedding_path=a.embedding_path,
             )
             state = prepare_run_dir(dest, snapshot, contract, allow_git_change=a.allow_git_change)
             fixed = reconcile_run(dest, lambda raw, c=cfg, p=pipe: convert_record(raw, c, p))
