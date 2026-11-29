@@ -123,6 +123,15 @@ def summarize(
     """
     if evidence_denominator not in EVIDENCE_POLICIES:
         raise ValueError(f"evidence_denominator 는 {sorted(EVIDENCE_POLICIES)} 중 하나")
+    if not items:
+        raise EvalIntegrityError("평가셋(기대 문항)이 비어 있다")
+    malformed = [
+        q
+        for q, it in items.items()
+        if not isinstance(it, dict) or "answerable" not in it or "question" not in it
+    ]
+    if malformed:
+        raise EvalIntegrityError(f"평가셋 항목에 question·answerable 이 없다: {malformed[:5]}")
     dirs = [Path(d) for d in dirs]
     if not dirs:
         raise IncompleteRunError("집계할 실행 폴더가 없다")

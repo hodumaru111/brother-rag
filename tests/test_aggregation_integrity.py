@@ -192,6 +192,16 @@ def test_missing_records_file_is_incomplete(tmp_path):
         summarize(items_of(item("q1")), FixedGrader(), [d])
 
 
+def test_invalid_eval_set_is_rejected_before_scoring(tmp_path):
+    d = directory(tmp_path, [record()])
+    with pytest.raises(EvalIntegrityError, match="비어"):
+        summarize({}, FixedGrader(), [d])
+    with pytest.raises(EvalIntegrityError, match="question·answerable"):
+        summarize({"q1": {"qid": "q1"}}, FixedGrader(), [d])
+    with pytest.raises(EvalIntegrityError):
+        summarize({"q1": "not-a-dict"}, FixedGrader(), [d])
+
+
 def test_no_dirs_is_error():
     with pytest.raises(IncompleteRunError):
         summarize(items_of(item("q1")), FixedGrader(), [])
