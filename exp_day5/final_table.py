@@ -69,6 +69,75 @@ def _config_of(d: Path) -> str | None:
     return None
 
 
+def _meta_path(d: Path, name: str) -> Path | None:
+    """실행 폴더의 설정·계약 파일(api 변환 폴더면 부모 폴더)."""
+    for cand in (d / name, d.parent / name if d.name == "api" else None):
+        if cand is not None and cand.exists():
+            return cand
+    return None
+
+
+def _contract_of(d: Path) -> dict | None:
+    f = _meta_path(d, "contract.json")
+    if f is None:
+        return None
+    try:
+        return json.loads(f.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise RunContractError(f"{f}: 계약 파일이 훼손됐다(JSON 오류)") from e
+
+
+def inspect_contracts(
+    dirs: list[Path],
+    *,
+    require_contract: bool = False,
+    historical_replay: bool = False,
+    allow_git_change: bool = False,
+) -> str:
+    """회차들의 설정 스냅샷·평가 계약(contract.json)이 같은 구성의 독립 반복으로 볼 수 있는지 검사한다. 상태를 돌려준다:
+    "VERIFIED"(모든 회차의 계약이 같음) | "ABSENT"(계약 없음 — 구형 기록·합성 입력; 정식 평가가 아님).
+
+    - 계약이 **일부 회차에만** 있으면(구형·신규 혼합) 항상 거부한다. 설정 스냅샷이 일부에만 있어도 거부한다.
+    - 계약이 있는데 스냅샷이 없으면 거부. 계약 전체(평가셋·Judge 계약·**자산 파일 해시**·시간 제한 방식 등)가 같아야 한다 — git_sha 만
+      allow_git_change 일 때 다를 수 있다. 같은 config.json 이어도 평가셋·Judge·자산이 다르면 독립 반복이 아니다.
+    - require_contract(정식 평가)인데 계약이 전혀 없으면, historical_replay(명시적 역사적 재현)가 아닌 한 거부한다.
+    """
+    cfgs = [_meta_path(Path(d), "config.json") for d in dirs]
+    cons = [_contract_of(Path(d)) for d in dirs]
+    if any(c is None for c in cfgs) and any(c is not None for c in cfgs):
+        raise RunContractError(
+            "설정 스냅샷(config.json)이 일부 회차에만 있다 — 같은 구성인지 확인할 수 없다"
+        )
+    if any(c is None for c in cons) and any(c is not None for c in cons):
+        raise RunContractError(
+            "평가 계약(contract.json)이 일부 회차에만 있다 — 구형 기록과 신규 strict 기록을 섞어 집계할 수 없다(구형은 historical_replay 로 따로 집계)"
+        )
+    if all(c is None for c in cons):
+        if require_contract and not historical_replay:
+            raise RunContractError(
+                "평가 계약(contract.json)이 없다 — 정식 평가는 계약이 있는 실행만 집계한다(구형 기록은 historical_replay=True 로 역사적 재현만)"
+            )
+        return "ABSENT"
+    if any(c is None for c in cfgs):
+        raise RunContractError("contract.json 은 있는데 config.json 이 없다 — 정본을 알 수 없다")
+    first = cons[0]
+    assert first is not None
+    for d, c in zip(dirs, cons, strict=True):
+        assert c is not None
+        keys = sorted((set(first) | set(c)) - ({"git_sha"} if allow_git_change else set()))
+        diff = [k for k in keys if _canon_json(first.get(k)) != _canon_json(c.get(k))]
+        if diff:
+            raise RunContractError(
+                f"회차 간 평가 계약이 다르다 {diff}: {d} — 같은 평가셋·Judge 계약·자산의 독립 반복이 아니다"
+                + (" (코드 변경만이면 allow_git_change)" if diff == ["git_sha"] else "")
+            )
+    return "VERIFIED"
+
+
+def _canon_json(obj: object) -> str:
+    return json.dumps(obj, sort_keys=True, ensure_ascii=False, default=str)
+
+
 def check_independent_runs(dirs: list[Path], loaded: list[dict[str, dict]]) -> list[str]:
     """서로 다른 독립 실행인지 검사한다(같은 경로·같은 run_id·다른 구성/설정이면 RunContractError). run_id 목록 반환.
 
@@ -83,11 +152,26 @@ def check_independent_runs(dirs: list[Path], loaded: list[dict[str, dict]]) -> l
     run_ids: list[str] = []
     names: set[str] = set()
     for d, recs in zip(dirs, loaded, strict=True):
-        for rid in sorted({r["run_id"] for r in recs.values() if r.get("run_id")}):
+        ids = sorted({r["run_id"] for r in recs.values() if r.get("run_id")})
+        if len(ids) > 1:
+            raise RunContractError(f"한 회차({d}) 안에 서로 다른 run_id 가 섞였다 {ids}")
+        for rid in ids:
             if rid in run_ids:
                 raise RunContractError(f"run_id 중복({rid}): {d} — 독립 반복이 아니다")
             run_ids.append(rid)
         names |= {r["config_name"] for r in recs.values() if r.get("config_name")}
+    # run_id 가 없거나 바꿔 붙인 복사본: 기록 파일이 바이트 단위로 같으면(시작 시각·지연 포함) 독립 실행이 아니라 복사본이다.
+    # (내용 — 답변·점수 — 이 같다는 이유만으로는 중복으로 보지 않는다: run_id·시각이 다르면 바이트가 다르다)
+    digests: dict[str, Path] = {}
+    for d in dirs:
+        f = Path(d) / "records.jsonl"
+        if f.exists():
+            h = hashlib.sha256(f.read_bytes()).hexdigest()
+            if h in digests:
+                raise RunContractError(
+                    f"기록 파일이 바이트 단위로 같다: {digests[h]} ↔ {d} — 같은 실행의 복사본"
+                )
+            digests[h] = Path(d)
     if len(names) > 1:
         raise RunContractError(f"회차 간 config_name 불일치: {sorted(names)}")
     known = {x for x in (_config_of(Path(d)) for d in dirs) if x}
@@ -109,6 +193,8 @@ def summarize(
     allow_invalid: bool = False,
     ignore_unexpected: bool = False,
     historical_replay: bool = False,
+    require_contract: bool = False,
+    allow_git_change: bool = False,
     evidence_denominator: str = "answerable_all",
 ) -> dict:
     """한 구성(여러 독립 회차)의 지표를 dict 로 계산한다. 회차별 값은 draws 에 담는다.
@@ -116,7 +202,8 @@ def summarize(
     무결성(strict=True 기본): 기대 문항(items) 중 기록이 없으면 IncompleteRunError, 같은 qid 중복은 DuplicateRecordError(last_wins=True 면
     마지막 값으로 진행하고 n_duplicate 보고), 채점 실패·key_facts 없음은 InvalidGradeError(allow_invalid=True 면 0점 실패로 계산),
     기대 밖 qid 는 EvalIntegrityError(ignore_unexpected=True 면 명시 부분집합으로 무시), 옛 형식 채점 캐시 재사용은 LegacyGradeError
-    (historical_replay=True 면 허용하되 결과에 표시), 같은 폴더·run_id·설정 불일치는 RunContractError.
+    (historical_replay=True 면 허용하되 결과에 표시), 같은 폴더·run_id·설정·**평가 계약(평가셋·Judge·자산 해시)** 불일치·한 회차 내 run_id 혼입·기록 파일 복사본은
+    RunContractError. require_contract=True(정식 평가)면 계약 없는 기록도 거부(historical_replay 로만 허용 → HISTORICAL_REPLAY_NO_CONTRACT).
     allow_missing=True 면 누락을 실패(Answer 0·Evidence 0)로 세어 진행한다 — 결과는 DIAGNOSTIC 이며 정식 완료 점수가 아니다.
     strict=False 는 예외 발생만 끈다(누락은 여전히 실패로, 미채점은 0점으로 계산) — 결과 score_status="UNVERIFIED" 로 표시한다.
     evidence_denominator: EVIDENCE_POLICIES 참조(결과 evidence_policy 에 기록).
@@ -154,6 +241,16 @@ def summarize(
         n_unexpected += len(extra)
         loaded.append({q: r for q, r in recs.items() if q in items})
     run_ids = check_independent_runs(dirs, loaded) if strict else []
+    contract_status = (
+        inspect_contracts(
+            dirs,
+            require_contract=require_contract,
+            historical_replay=historical_replay,
+            allow_git_change=allow_git_change,
+        )
+        if strict
+        else "UNCHECKED"
+    )
     missing = [[q for q in expected if q not in recs] for recs in loaded]
     n_missing = sum(len(m) for m in missing)
     if n_missing and strict and not allow_missing:
@@ -278,6 +375,8 @@ def summarize(
         status = "UNVERIFIED"
     elif n_legacy:
         status = "HISTORICAL_REPLAY_LEGACY_CACHE"
+    elif require_contract and contract_status == "ABSENT":
+        status = "HISTORICAL_REPLAY_NO_CONTRACT"  # 계약 없는 구형 기록의 명시적 역사적 재현 — 신규 strict 점수가 아니다
     elif defects:
         status = "DIAGNOSTIC_INCOMPLETE"
     else:
@@ -320,6 +419,7 @@ def summarize(
         "n_legacy_grades": n_legacy,
         "status_counts": status_counts,
         "run_ids": run_ids,
+        "contract_status": contract_status,
         "evidence_policy": evidence_denominator,
         "evidence_policy_detail": EVIDENCE_POLICIES[evidence_denominator],
         "answer_policy": "누락·오류·타임아웃·부당 거부=0, 근거 없음 문항은 정상 거부만 1, 정답형은 사실별 의미 채점 평균",

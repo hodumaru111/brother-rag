@@ -311,11 +311,15 @@ def test_records_without_snapshot_cannot_be_verified(tmp_path):
         prepare_run_dir(d, SNAP, CON)
 
 
-def test_legacy_run_without_contract_is_compared_by_config_only(tmp_path):
+def test_legacy_run_without_contract_is_not_resumed_nor_given_a_retroactive_contract(tmp_path):
+    """독립 검수 반영(이전 판은 config 비교만 하고 resumed 를 돌려줬다): 계약 없는 기록은 정식 평가로 이어 쓰지 않는다."""
     d = make_run(tmp_path)
     (d / "config.json").write_text(json.dumps(SNAP), encoding="utf-8")
-    assert prepare_run_dir(d, SNAP, CON) == "resumed"
-    assert not (d / "contract.json").exists()  # 없던 계약을 사실처럼 써 넣지 않는다
+    before = {f.name: f.read_bytes() for f in d.rglob("*") if f.is_file()}
+    with pytest.raises(ResumeBlockedError, match="contract.json 이 없다"):
+        prepare_run_dir(d, SNAP, CON)
+    assert not (d / "contract.json").exists()  # 없던 계약을 사실처럼 소급 생성하지 않는다
+    assert {f.name: f.read_bytes() for f in d.rglob("*") if f.is_file()} == before  # 기존 기록 불변
 
 
 # ═════════════ final_live.main 통합: 가짜 파이프라인으로 중단·재개 ═════════════

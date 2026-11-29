@@ -49,9 +49,11 @@ from exp_day5.budget_guard import (
 from exp_day5.final_table import summarize
 from exp_day5.llm_grade import Grader
 from exp_day5.query_cache import embedding_meter
+from exp_day5.run_lock import RunLockedError, run_lock
 from exp_day5.run_resume import (
     ResumeError,
     append_row,
+    asset_manifest,
     prepare_run_dir,
     reconcile_run,
     sha256_file,
@@ -135,6 +137,8 @@ def run_contract(
         "arm": arm,
         "eval_set_sha256": sha256_file(Path(SETS[set_name])),
         "index_meta_sha256": sha256_file(index_meta) if index_meta.exists() else None,
+        # 실제 청크·색인(벡터 배치 포함)·facts 파일 내용 해시 — 메타 파일만 같고 내용이 바뀐 경우를 계약 불일치로 잡는다
+        "assets": asset_manifest(cfg),
         "grade_contract": xc.grade_contract(getattr(grader, "model", "")),
         "timeout_mode": timeout_mode,
         "embedding_path": embedding_path,
@@ -169,6 +173,11 @@ def parse_args(argv=None):
         choices=["server", "harness60"],
         default="server",
         help="server=운영과 같은 answer_with_timeout(api.server_timeout_s, 기본 45초) / harness60=예전 Deadline(timeout_s) 직접 호출(D-08)",
+    )
+    p.add_argument(
+        "--break-stale-lock",
+        action="store_true",
+        help="소유 프로세스가 같은 호스트에서 사라진 stale .run.lock 만 제거(다른 실행자가 살아 있으면 거부)",
     )
     p.add_argument(
         "--no-brochure",
@@ -239,9 +248,16 @@ def main(argv=None):
     sets = {k: rows(Path(SETS[k])) for k in set_names}
     a.out.mkdir(parents=True, exist_ok=True)
     asset_roots = [Path(r) for r in a.asset_root]
-    if a.phase in ("screen", "full"):
-        return run_phase(a, sha, base_cfg, library, sets, asset_roots)
-    return report_phase(a, sha, base_cfg, library, sets, asset_roots)
+    # 같은 --out 에 실행자는 한 명: 기록·원장·요약을 쓰는 실행(--execute, report, compare)은 잠금을 잡는다. dry-run 은 plan.dry-run.json 만 쓰므로 잠그지 않는다
+    guard = (
+        run_lock(a.out, break_stale=a.break_stale_lock)
+        if (a.execute or a.phase in ("report", "compare"))
+        else nullcontext()
+    )
+    with guard:
+        if a.phase in ("screen", "full"):
+            return run_phase(a, sha, base_cfg, library, sets, asset_roots)
+        return report_phase(a, sha, base_cfg, library, sets, asset_roots)
 
 
 # ───────────────────────────── screen/full ─────────────────────────────
@@ -368,6 +384,7 @@ def _execute(a, sha, setup, budget, sets):
                 dirs,
                 ignore_unexpected=False,
                 historical_replay=a.legacy_cache,
+                require_contract=True,  # 정식 평가: 계약이 같은 독립 회차만. 계약 없는 구형 기록은 --legacy-cache(역사적 재현)로만
             )
         except (
             EvalIntegrityError
@@ -685,6 +702,7 @@ def report_phase(a, sha, base_cfg, library, sets, asset_roots):
                     dirs,
                     ignore_unexpected=subset or a.phase == "compare",
                     historical_replay=a.legacy_cache,
+                    require_contract=True,
                 )
             except EvalIntegrityError as e:
                 out[label] = {"score_status": "NOT_ISSUED", "integrity_error": str(e)}
@@ -724,5 +742,5 @@ def _f(v, nd=3):
 if __name__ == "__main__":
     try:
         main()
-    except ResumeError as e:
+    except (ResumeError, RunLockedError) as e:
         raise SystemExit(f"재개 중단: {e}") from e
