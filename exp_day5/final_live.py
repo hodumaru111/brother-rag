@@ -4,6 +4,17 @@ Persistent per-question checkpoint; no qid-specific algorithm or Gold modificati
 재개 안전성(P0-3): 문항 완료 = records·trace·api 세 파일 모두. 시작 시 `run_resume.reconcile_run` 이 대조해 api 변환 행만 없는
 문항은 LLM 호출 없이 복구하고, 원자료가 모자라면 중단한다. config.json·contract.json 은 최초 한 번만 쓰고 재개 시 비교만 한다
 (다르면 중단 — 새 설정은 새 --out 폴더). 채점 대상 답변은 운영 응답(resp.answer)이다(api_replay.api_record).
+
+실험 하네스(E-03·E-04 준비): `--arms`(구성 선택)·`--screen-sets`(소표본)·`compare`(기준선 비교)·arm 라이브러리(`experiment_plan.ARMS`
+= 기존 v16/v17/coverage/subq_hint + CX 4종 + native + E-03 사다리 + E-04 정책 암). 기존 구현(`exp/A-day5-final-cx`·`-v16min` 의
+`--arms/--screen-sets/compare`)을 이식하되 #146 의 새 채점 캐시 계약·strict 집계·재개·응답 기준 채점 위에서 동작한다.
+
+**유료 호출 안전장치(기본 dry-run)**: 계획·사전 점검·호출 수/비용 추정만 하고 아무 것도 호출하지 않는다. 실제 실행은
+`--execute --approval <승인 JSON>` 이 있어야 하며, 승인은 계획 해시(plan_sha256)에 묶이고 호출 수·비용 상한이 실행 중 강제된다
+(`budget_guard`: 기존 V7 회귀 도구의 Budget·승인 스키마 v2 이식). 상한 초과·정지 파일·429·사용량 불명이면 그 문항을 기록하지 않고 중단한다.
+
+    python -m exp_day5.final_live --phase full --arms e03_v7_d1 e03_lean_d1 --out .cache/e03/s1            # dry-run: 계획·추정
+    python -m exp_day5.final_live --phase full --arms ... --out ... --execute --approval approval.json      # 승인 후 실행
 """
 
 from __future__ import annotations
@@ -20,13 +31,22 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from brag.app.convert import usage_is_complete
 from brag.config import load_config
-from brag.pipeline import build_pipeline
+from brag.pipeline import answer_with_timeout, build_pipeline
 from brag.runtime import Deadline
 from brag.schemas import EvalItem, RunRecord, Status
+from exp_day5 import experiment_cli as xc
+from exp_day5 import experiment_plan as ep
 from exp_day5.api_replay import api_record
+from exp_day5.budget_guard import (
+    BudgetAbort,
+    canonical_sha256,
+    install_backend_budget,
+    install_embedding_guard,
+)
 from exp_day5.final_table import summarize
-from exp_day5.llm_grade import GRADING_POLICY, SCHEMA_VERSION, Grader, prompt_sha256
+from exp_day5.llm_grade import Grader
 from exp_day5.query_cache import embedding_meter
 from exp_day5.run_resume import (
     ResumeError,
@@ -42,12 +62,12 @@ SETS = {
     "dev30": "eval/dev_team.jsonl",
     "c": "docs/DAY5_MAX30C_HELDOUT.jsonl",
 }
-ARMS = {
-    "v16": {},
-    "v17": {"prompt": "v17_subq_safe"},
-    "coverage": {"coverage": True},
-    "subq_hint": {"hint": True},
-}
+BASE_CONFIG = "configs/final_preparation/bge_v16.yaml"
+# 기본 screen 구성(기존 하네스와 동일). 그 밖의 arm 은 --arms 로 고른다
+DEFAULT_SCREEN_ARMS = ("v16", "v17", "coverage", "subq_hint")
+# 하위 호환: 이전 하네스의 ARMS(이름 → 파이프라인 속성). 정본은 experiment_plan 의 arm 라이브러리다
+ARMS = {n: dict(a.pipe) for n, a in ep.LEGACY.items()}
+PIPE_ATTR = {"prompt": "prompt_version", "partial": "keep_partial_answer", "order": "context_order"}
 
 
 def rows(path):
@@ -93,49 +113,165 @@ def convert_record(raw, cfg, pipe):
     return converted
 
 
-def run_contract(cfg, set_name, git_sha, grader) -> dict:
-    """재개 때 같아야 하는 평가 계약(평가셋·Gold 파일 해시, 색인, 채점 계약, git sha). config.json 과 별도로 contract.json 에 저장한다."""
+def run_contract(cfg, set_name, git_sha, grader, *, arm="", timeout_mode="server") -> dict:
+    """재개 때 같아야 하는 평가 계약(평가셋·Gold 파일 해시, 색인, 채점 계약, 시간 제한 방식, git sha). config.json 과 별도로 contract.json 에 저장한다."""
     index_meta = Path(cfg["data"]["index_dir"]) / "index_meta.json"
     return {
         "set": set_name,
+        "arm": arm,
         "eval_set_sha256": sha256_file(Path(SETS[set_name])),
         "index_meta_sha256": sha256_file(index_meta) if index_meta.exists() else None,
-        "grade_contract": {
-            "schema": SCHEMA_VERSION,
-            "policy": GRADING_POLICY,
-            "prompt_sha256": prompt_sha256(),
-            "judge_model": getattr(grader, "model", ""),
-        },
+        "grade_contract": xc.grade_contract(getattr(grader, "model", "")),
+        "timeout_mode": timeout_mode,
         "git_sha": git_sha,
     }
 
 
-def main():
+def parse_args(argv=None):
     p = argparse.ArgumentParser()
-    p.add_argument("--phase", choices=["screen", "full", "report"], required=True)
-    p.add_argument("--out", type=Path, required=True)
-    p.add_argument("--arm", choices=list(ARMS), default="v16")
+    p.add_argument("--phase", choices=["screen", "full", "report", "compare"])
+    p.add_argument("--out", type=Path)
+    p.add_argument("--arm", default="v16", help="full 단계 단일 구성(--arms 가 없을 때)")
+    p.add_argument(
+        "--arms", nargs="+", help="screen/full/compare 대상 구성. 이름 목록은 --list-arms 로 본다"
+    )
+    p.add_argument("--list-arms", action="store_true", help="arm 라이브러리를 출력하고 종료")
     p.add_argument("--sample", type=int, default=6)
+    p.add_argument(
+        "--screen-sets",
+        help="screen 대상 '평가셋:문항수,...' 예) max30:12,dev30:6 (기본 max30:--sample)",
+    )
+    p.add_argument("--sets", nargs="+", help="대상 평가셋 이름(기본: 전부)")
+    p.add_argument("--draws", type=int, help="full 단계 회차 수(기본: max30 2, 나머지 1)")
+    p.add_argument("--base", type=Path, help="compare 기준선 출력 폴더(full 단계 결과, v16 r1·r2)")
     p.add_argument(
         "--allow-git-change",
         action="store_true",
         help="재개 시 git sha 가 달라도 진행(코드 변경이 결과에 영향을 주지 않음을 사용자가 확인한 경우에만)",
     )
-    a = p.parse_args()
+    p.add_argument(
+        "--timeout-mode",
+        choices=["server", "harness60"],
+        default="server",
+        help="server=운영과 같은 answer_with_timeout(api.server_timeout_s, 기본 45초) / harness60=예전 Deadline(timeout_s) 직접 호출(D-08)",
+    )
+    p.add_argument(
+        "--asset-root",
+        action="append",
+        default=[],
+        help="cwd 에 없는 데이터·색인·facts 를 찾을 폴더(반복 가능)",
+    )
+    p.add_argument(
+        "--legacy-cache",
+        action="store_true",
+        help="옛 형식 채점 캐시를 읽는다(역사적 재현 전용; 결과에 HISTORICAL 표시, 비교 불가)",
+    )
+    p.add_argument(
+        "--execute", action="store_true", help="실제 실행(기본은 dry-run). --approval 필수"
+    )
+    p.add_argument("--approval", type=Path, help="유료 호출 승인 JSON(plan_sha256 에 묶임)")
+    a = p.parse_args(argv)
+    if not a.list_arms and (a.phase is None or a.out is None):
+        p.error("--phase 와 --out 이 필요하다(--list-arms 제외)")
+    return a
+
+
+def print_library(library):
+    for n, a in sorted(library.items()):
+        print(f"{n:22}{a.group:13}vs={a.vs or '-':16} {'; '.join(a.changes)}")
+
+
+def main(argv=None):
+    a = parse_args(argv)
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"]).decode().strip()
+    base_cfg = load_config(BASE_CONFIG)
+    library = ep.load_arm_library(lambda path: load_config(path))
+    if a.list_arms:
+        print_library(library)
+        return
+    set_names = a.sets or list(SETS)
+    if not a.out:  # --list-arms 외에는 parse_args 가 막는다
+        return
+    sets = {k: rows(Path(SETS[k])) for k in set_names}
+    a.out.mkdir(parents=True, exist_ok=True)
+    asset_roots = [Path(r) for r in a.asset_root]
+    if a.phase in ("screen", "full"):
+        return run_phase(a, sha, base_cfg, library, sets, asset_roots)
+    return report_phase(a, sha, base_cfg, library, sets, asset_roots)
+
+
+# ───────────────────────────── screen/full ─────────────────────────────
+def run_phase(a, sha, base_cfg, library, sets, asset_roots):
+    arm_names = a.arms or (list(DEFAULT_SCREEN_ARMS) if a.phase == "screen" else [a.arm])
+    setup = xc.build_setup(
+        arm_names=arm_names,
+        library=library,
+        loader=lambda path: load_config(path),
+        rows_by_set=sets,
+        sets_paths=SETS,
+        phase=a.phase,
+        screen_sets=a.screen_sets or f"max30:{a.sample}",
+        draws=a.draws,
+        sample=sample,
+        out_dir=a.out,
+        asset_roots=asset_roots,
+        judge_model=str(base_cfg["generation"].get("model", "")),
+        timeout_mode=a.timeout_mode,
+    )
+    print(ep.summarize_plan_table(setup.estimate), flush=True)
+    for n, r in setup.preflight.items():
+        print("PREFLIGHT", n, r["status"], *r["problems"], flush=True)
+    if not a.execute:
+        path = xc.write_plan(a.out, setup, mode="dry-run", name="plan.dry-run.json")
+        print(f"[dry-run] 유료 호출 0. 계획·추정: {path}  plan_sha256={setup.plan_sha}", flush=True)
+        return
+    approval = xc.require_approval(a.approval, setup)
+    existing = a.out / "plan.json"
+    if (
+        existing.exists()
+        and json.loads(existing.read_text(encoding="utf-8"))["plan_sha256"] != setup.plan_sha
+    ):
+        raise SystemExit(
+            f"{existing}: 이 --out 폴더는 다른 실험 계획으로 시작됐다 — 새 폴더를 쓰세요"
+        )
+    xc.write_plan(a.out, setup, mode="execute")
     env = Path("C:/dev/brother-rag.env")
     load_dotenv(env if env.exists() else "C:/dev/brother-rag/.env", override=False)
-    sha = subprocess.check_output(["git", "rev-parse", "HEAD"]).decode().strip()
-    cfg = load_config("configs/final_preparation/bge_v16.yaml")
-    cfg["_index_dimension"] = json.loads(
-        (Path(cfg["data"]["index_dir"]) / "index_meta.json").read_text()
-    )["dimension"]
-    a.out.mkdir(parents=True, exist_ok=True)
-    sets = {k: rows(Path(v)) for k, v in SETS.items()}
+    budget = xc.make_budget(approval, base_cfg, a.out)
+    restore_emb = _install_embedding_guard(budget)
+    try:
+        _execute(a, sha, setup, budget, sets)
+    except BudgetAbort as e:
+        budget.persist()
+        print("BUDGET-ABORT", e, flush=True)
+        raise SystemExit(3) from e
+    finally:
+        budget.persist()
+        restore_emb()
+        print("USAGE", json.dumps(budget.snapshot(), ensure_ascii=False), flush=True)
+
+
+def _install_embedding_guard(budget):
+    try:
+        return install_embedding_guard(budget)
+    except ImportError:  # openai 미설치(시험 환경) — 임베딩 호출 자체가 없다
+        return lambda: None
+
+
+def make_graders(a, set_names, budget, *, offline=False):
     graders = {}
     judge_lock = threading.Lock()
-    for name, _items in sets.items():
+    for name in set_names:
         digest = hashlib.sha256(Path(SETS[name]).read_bytes()).hexdigest()
-        g = Grader("configs/base.yaml", a.out / f"grade_cache_{digest}.jsonl", workers=4)
+        g = Grader(
+            "configs/base.yaml",
+            a.out / f"grade_cache_{digest}.jsonl",
+            workers=4,
+            legacy_ok=a.legacy_cache,
+            offline=offline,
+        )
+        if budget is not None and hasattr(getattr(g.client, "backend", None), "complete"):
+            install_backend_budget(g.client, budget, kind="judge")
         original = g.client.complete
 
         def metered(*args, _original=original, _set=name, **kw):
@@ -149,7 +285,13 @@ def main():
 
         g.client.complete = metered
         graders[name] = g
+    return graders
+
+
+def _execute(a, sha, setup, budget, sets):
+    graders = make_graders(a, list(sets), budget)
     reports = {}
+    summary_name = f"{a.phase}_summary.json"
 
     def report(arm, name, items):
         dirs = [
@@ -157,65 +299,84 @@ def main():
             for x in sorted((a.out / arm / name).glob("r*"))
             if (x / "api/records.jsonl").exists()
         ]
-        if dirs:
-            try:
-                report = summarize({r["qid"]: r for r in items}, graders[name], dirs)
-            except (
-                EvalIntegrityError
-            ) as e:  # 불완전·미채점·중복: 정식 점수를 발행하지 않는다(하네스는 계속)
-                reports[f"{arm}/{name}"] = {"score_status": "NOT_ISSUED", "integrity_error": str(e)}
-                print("INTEGRITY", arm, name, str(e), flush=True)
-                return
-            reports[f"{arm}/{name}"] = report
-            (a.out / f"{a.phase}_summary.json").write_text(
-                json.dumps(reports, ensure_ascii=False, indent=2), encoding="utf-8"
+        if not dirs:
+            return
+        try:
+            r = summarize(
+                {i["qid"]: i for i in items},
+                graders[name],
+                dirs,
+                ignore_unexpected=False,
+                historical_replay=a.legacy_cache,
             )
-            print(
-                "SUMMARY",
-                arm,
-                name,
-                json.dumps(
-                    {k: v for k, v in report.items() if k not in ("per_q", "rows", "per_question")},
-                    ensure_ascii=True,
-                ),
-                flush=True,
-            )
-
-    if a.phase == "report":
-        for arm in ARMS:
-            for name, items in sets.items():
-                report(arm, name, items)
-        return
-    pipe = None
-    ledger = []
-    with embedding_meter(cfg, ledger):
-        pipe = build_pipeline(cfg)
-        plan = (
-            [(arm, "max30", sample(sets["max30"], a.sample), 1) for arm in ARMS]
-            if a.phase == "screen"
-            else [
-                (a.arm, name, items, draw)
-                for name, items in sets.items()
-                for draw in range(1, 3 if name == "max30" else 2)
-            ]
+        except (
+            EvalIntegrityError
+        ) as e:  # 불완전·미채점·중복: 정식 점수를 발행하지 않는다(하네스는 계속)
+            reports[f"{arm}/{name}"] = {"score_status": "NOT_ISSUED", "integrity_error": str(e)}
+            print("INTEGRITY", arm, name, str(e), flush=True)
+            return
+        reports[f"{arm}/{name}"] = r
+        (a.out / summary_name).write_text(
+            json.dumps(reports, ensure_ascii=False, indent=2), encoding="utf-8"
         )
-        for arm, name, items, draw in plan:
-            variant = ARMS[arm]
-            pipe.prompt_version = variant.get("prompt", "v16")
-            pipe.selector.coverage = variant.get("coverage", False)
-            pipe.cfg["optimization"]["subq"]["hint_enabled"] = variant.get("hint", False)
-            dest = a.out / arm / name / f"r{draw}"
+        print(
+            "SUMMARY",
+            arm,
+            name,
+            json.dumps(
+                {k: v for k, v in r.items() if k not in ("per_q", "rows", "per_question")},
+                ensure_ascii=True,
+            ),
+            flush=True,
+        )
+
+    pipes = {}  # 해석된 설정이 같은 arm 은 파이프라인(리랭커 모델 로드 등)을 공유한다
+    defaults = {}
+    ledger = []
+    first_cfg = next(iter(setup.arm_cfgs.values()))
+    first_cfg["_index_dimension"] = json.loads(
+        (Path(first_cfg["data"]["index_dir"]) / "index_meta.json").read_text()
+    )["dimension"]
+    with embedding_meter(first_cfg, ledger):
+        for e in setup.entries:
+            arm = setup.arms[e.arm]
+            cfg = setup.arm_cfgs[e.arm]
+            meta = Path(cfg["data"]["index_dir"]) / "index_meta.json"
+            cfg["_index_dimension"] = (
+                json.loads(meta.read_text())["dimension"]
+                if meta.exists()
+                else first_cfg["_index_dimension"]
+            )
+            key = canonical_sha256(cfg)
+            if key not in pipes:
+                pipes[key] = build_pipeline(cfg)
+                llm = getattr(pipes[key], "llm", None)
+                if hasattr(getattr(llm, "backend", None), "complete"):
+                    install_backend_budget(llm, budget, kind="chat")
+                defaults[key] = _capture_defaults(pipes[key], cfg)
+            pipe = pipes[key]
+            eff = _apply_arm(pipe, arm, defaults[key])
+            items = [setup.items_by_set[e.set][q] for q in e.qids]
+            dest = a.out / e.arm / e.set / f"r{e.draw}"
             snapshot = deepcopy(cfg)
-            snapshot["generation"]["prompt_version"] = pipe.prompt_version
-            snapshot["optimization"]["selector"]["coverage"] = pipe.selector.coverage
-            snapshot["optimization"]["subq"]["hint_enabled"] = variant.get("hint", False)
-            contract = run_contract(cfg, name, sha, graders[name])
+            snapshot.setdefault("generation", {})["prompt_version"] = eff["prompt_version"]
+            snapshot.setdefault("generation", {})["keep_partial_answer"] = eff[
+                "keep_partial_answer"
+            ]
+            opt = snapshot.setdefault("optimization", {})
+            opt.setdefault("selector", {})["coverage"] = eff["coverage"]
+            opt.setdefault("subq", {})["hint_enabled"] = eff["hint"]
+            opt["context_order"] = eff["context_order"]
+            contract = run_contract(
+                cfg, e.set, sha, graders[e.set], arm=e.arm, timeout_mode=a.timeout_mode
+            )
             state = prepare_run_dir(dest, snapshot, contract, allow_git_change=a.allow_git_change)
-            fixed = reconcile_run(dest, lambda raw: convert_record(raw, cfg, pipe))
+            fixed = reconcile_run(dest, lambda raw, c=cfg, p=pipe: convert_record(raw, c, p))
             if fixed["repaired_api"]:
-                print("REPAIRED-API", arm, name, draw, fixed["repaired_api"], flush=True)
+                print("REPAIRED-API", e.arm, e.set, e.draw, fixed["repaired_api"], flush=True)
             done = set(fixed["done"])
-            print("RUN", arm, name, draw, state, f"done={len(done)}", flush=True)
+            print("RUN", e.arm, e.set, e.draw, state, f"done={len(done)}", flush=True)
+            server_timeout = float(cfg.get("api", {}).get("server_timeout_s", 45))
             for item in items:
                 if item["qid"] in done:
                     continue
@@ -223,32 +384,236 @@ def main():
                 ledger.clear()
                 trace = {}
                 started = datetime.now()
-                t0 = time.perf_counter()
-                result = pipe.answer(item["question"], Deadline(cfg["timeout_s"]), trace)
-                ms = (time.perf_counter() - t0) * 1000
-                if ms > cfg["timeout_s"] * 1000:
-                    result.status = Status.TIMEOUT
+                if a.timeout_mode == "server":
+                    # 운영 서버와 같은 한도·스레드 규칙. 시간 초과 시 그 문항의 호출 기록(llm_calls)은 받지 못한다(알려진 한계 — Budget 은 별도로 센다)
+                    result, ms = answer_with_timeout(pipe, item["question"], server_timeout, trace)
+                    timeout_s = server_timeout
+                else:
+                    t0 = time.perf_counter()
+                    result = pipe.answer(item["question"], Deadline(cfg["timeout_s"]), trace)
+                    ms = (time.perf_counter() - t0) * 1000
+                    timeout_s = cfg["timeout_s"]
+                    if ms > timeout_s * 1000:
+                        result.status = Status.TIMEOUT
                 result.llm_calls += list(ledger)
                 record = RunRecord(
                     **result.model_dump(),
-                    run_id=f"{arm}-{name}-r{draw}",
+                    run_id=f"{e.arm}-{e.set}-r{e.draw}",
                     qid=item["qid"],
-                    config_name=arm,
+                    config_name=e.arm,
                     git_sha=sha,
                     started_at=started,
                     latency_ms=ms,
                     retries=sum(c.attempt > 0 for c in result.llm_calls),
                 )
                 raw = record.model_dump(mode="json")
+                harness = {
+                    "timeout_mode": a.timeout_mode,
+                    "timeout_s": timeout_s,
+                    "usage_complete": usage_is_complete(result),
+                }
                 # 비싼 LLM 결과(records·trace)를 먼저 저장하고 그 다음 변환 행을 추가한다. 변환 전에 끊기거나 변환이 실패해도
                 # 다음 시작의 reconcile_run 이 저장된 기록만으로 api 행을 복구한다(LLM 재호출 없음).
                 append(dest / "records.jsonl", raw)
-                append(dest / "trace.jsonl", {"qid": item["qid"], **trace})
+                append(dest / "trace.jsonl", {"qid": item["qid"], "harness": harness, **trace})
                 append(dest / "api/records.jsonl", convert_record(raw, cfg, pipe))
-                print("DONE", arm, name, draw, item["qid"], result.status, round(ms), flush=True)
-            report(arm, name, items)
+                print(
+                    "DONE", e.arm, e.set, e.draw, item["qid"], result.status, round(ms), flush=True
+                )
+            report(e.arm, e.set, items)
     for name, g in graders.items():
         print("JUDGE", name, g.cost, g.tokens, flush=True)
+    xc.write_report_md(a.out, reports, setup, budget.snapshot())
+
+
+def _capture_defaults(pipe, cfg):
+    sel = getattr(pipe, "selector", None)
+    return {
+        "prompt_version": getattr(
+            pipe, "prompt_version", cfg.get("generation", {}).get("prompt_version", "v16")
+        ),
+        "keep_partial_answer": bool(getattr(pipe, "keep_partial_answer", False)),
+        "context_order": str(getattr(pipe, "context_order", "") or ""),
+        "coverage": bool(getattr(sel, "coverage", False)) if sel is not None else False,
+        "hint": bool(
+            pipe.cfg.get("optimization", {}).get("subq", {}).get("hint_enabled", False)
+            if isinstance(getattr(pipe, "cfg", None), dict)
+            else False
+        ),
+    }
+
+
+def _apply_arm(pipe, arm, defaults):
+    """arm 의 런타임 속성을 적용한다. 지정하지 않은 속성은 그 파이프라인이 설정에서 가진 기본값으로 되돌려, arm 간 상태가 새지 않게 한다."""
+    p = arm.pipe
+    eff = {
+        "prompt_version": p.get("prompt", defaults["prompt_version"]),
+        "keep_partial_answer": bool(p.get("partial", defaults["keep_partial_answer"])),
+        "context_order": str(p.get("order", defaults["context_order"]) or ""),
+        "coverage": bool(p.get("coverage", defaults["coverage"])),
+        "hint": bool(p.get("hint", defaults["hint"])),
+    }
+    pipe.prompt_version = eff["prompt_version"]
+    pipe.keep_partial_answer = eff["keep_partial_answer"]
+    pipe.context_order = eff["context_order"]
+    if getattr(pipe, "selector", None) is not None:
+        pipe.selector.coverage = eff["coverage"]
+    if isinstance(getattr(pipe, "cfg", None), dict):
+        pipe.cfg.setdefault("optimization", {}).setdefault("subq", {})["hint_enabled"] = eff["hint"]
+    return eff
+
+
+# ───────────────────────────── report / compare ─────────────────────────────
+def _arm_dirs(out: Path, arm: str, name: str):
+    return [
+        x / "api"
+        for x in sorted((out / arm / name).glob("r*"))
+        if (x / "api/records.jsonl").exists()
+    ]
+
+
+def report_phase(a, sha, base_cfg, library, sets, asset_roots):
+    """report: out 아래 모든 arm 의 저장된 실행 요약. compare: --arms 의 r1 을 --base 기준선(같은 문항)과 비교.
+    새 채점 계약으로 채점한 적 없는 답변이 있으면(캐시 Miss) 채점 호출이 필요하므로 --execute --approval 이 있어야 한다. 생성·임베딩 호출은 없다."""
+    arms = a.arms or [x.name for x in sorted(a.out.iterdir()) if x.is_dir() and x.name in library]
+    work = []  # (label, set, 대상 items, dirs)
+    for arm in arms:
+        for name, items in sets.items():
+            d1 = _arm_dirs(a.out, arm, name)
+            if not d1:
+                continue
+            if a.phase == "report":
+                work.append((f"{arm}/{name}", name, {i["qid"]: i for i in items}, d1, False))
+                continue
+            r1 = a.out / arm / name / "r1" / "api"
+            if not (r1 / "records.jsonl").exists():
+                continue
+            qids = {
+                json.loads(x)["qid"]
+                for x in (r1 / "records.jsonl").read_text("utf-8").splitlines()
+                if x.strip()
+            }
+            sub = {i["qid"]: i for i in items if i["qid"] in qids}
+            base_dirs = _arm_dirs(a.base, "v16", name) if a.base else []
+            if base_dirs:
+                work.append((f"{name}/base/{arm}", name, sub, base_dirs, True))
+            work.append((f"{name}/{arm}", name, sub, [r1], True))
+    # 채점 캐시 Miss 사전 계산(호출 없음)
+    graders = make_graders(a, list(sets), None, offline=True)
+    need = 0
+    desc = []
+    for label, name, items, dirs, _subset in work:
+        recs = {}
+        for d in dirs:
+            for line in (d / "records.jsonl").read_text("utf-8").splitlines():
+                if line.strip():
+                    r = json.loads(line)
+                    recs[(str(d), r["qid"])] = r
+        seen = miss = 0
+        for d in dirs:
+            drecs = {q: r for (dd, q), r in recs.items() if dd == str(d)}
+            s, m = ep.judge_cache_misses(items, drecs, graders[name])
+            seen += s
+            miss += m
+        need += miss
+        desc.append(
+            {
+                "label": label,
+                "set": name,
+                "dirs": [str(d) for d in dirs],
+                "judgeable": seen,
+                "misses": miss,
+            }
+        )
+    print(
+        f"채점 대상 {sum(d['judgeable'] for d in desc)}건 중 캐시 Miss(=새 채점 계약 호출 필요) {need}건",
+        flush=True,
+    )
+    for d in desc:
+        print("  ", d["label"], "judgeable", d["judgeable"], "miss", d["misses"], flush=True)
+    if a.legacy_cache:
+        print(
+            "[legacy-cache] 옛 캐시 재사용 허용 — 결과는 HISTORICAL_REPLAY 이며 새 strict 점수·타 arm 과 비교 불가",
+            flush=True,
+        )
+    budget = None
+    if need:
+        retries = int(base_cfg.get("max_retries", 1))
+        plan = {
+            "plan_sha256": canonical_sha256({"phase": a.phase, "work": desc, "base": str(a.base)}),
+            "totals": {
+                "chat_calls_max": 0,
+                "embedding_calls_max": 0,
+                "judge_calls_max": need * 2 * (retries + 1),
+                "cost_usd_assumed_max": round(
+                    need * 2 * (retries + 1) * ep.JUDGE_PROFILE["cost_per_call"], 4
+                ),
+            },
+        }
+        (
+            a.out / "judge_plan.dry-run.json" if not a.execute else a.out / "judge_plan.json"
+        ).write_text(
+            json.dumps({"work": desc, **plan}, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        if not a.execute:
+            print(
+                f"[dry-run] 채점 호출 {need}건 필요 — 호출하지 않았다. plan_sha256={plan['plan_sha256']}",
+                flush=True,
+            )
+            raise SystemExit(2)
+        from exp_day5.budget_guard import load_approval
+
+        approval, probs = load_approval(a.approval, plan)
+        if probs:
+            raise SystemExit("실행 거부(채점 호출 승인 미충족):\n - " + "\n - ".join(probs))
+        env = Path("C:/dev/brother-rag.env")
+        load_dotenv(env if env.exists() else "C:/dev/brother-rag/.env", override=False)
+        budget = xc.make_budget(approval, base_cfg, a.out)
+        graders = make_graders(a, list(sets), budget)
+    out = {}
+    try:
+        for label, name, items, dirs, subset in work:
+            try:
+                s = summarize(
+                    items,
+                    graders[name],
+                    dirs,
+                    ignore_unexpected=subset or a.phase == "compare",
+                    historical_replay=a.legacy_cache,
+                )
+            except EvalIntegrityError as e:
+                out[label] = {"score_status": "NOT_ISSUED", "integrity_error": str(e)}
+                print("INTEGRITY", label, e, flush=True)
+                continue
+            out[label] = s
+            t = s["tokens_per_q"]
+            print(
+                f"{label:34} [{s['score_status']}] n={s['n']:2} A={s['answer_sem']:.3f} E={_f(s['evidence'])} C={_f(s['composite'], 1)} "
+                f"unj={s['unjust_refusal_per_run']:.1f} norm={s['normal_refusal_per_run']:.1f} false={s['false_answer_per_run']:.1f} "
+                f"tok={t['total']:.0f} p95={s['p95_latency_s']:.1f}",
+                flush=True,
+            )
+    except BudgetAbort as e:
+        print("BUDGET-ABORT", e, flush=True)
+        if budget is not None:
+            budget.persist()
+        raise SystemExit(3) from e
+    finally:
+        if budget is not None:
+            budget.persist()
+    name = "compare_summary.json" if a.phase == "compare" else "report_summary.json"
+    (a.out / name).write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+    xc.write_report_md(
+        a.out,
+        out,
+        None,
+        budget.snapshot() if budget is not None else None,
+        title=f"{a.phase} 리포트",
+    )
+
+
+def _f(v, nd=3):
+    return "-" if v is None else f"{v:.{nd}f}"
 
 
 if __name__ == "__main__":

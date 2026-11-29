@@ -322,7 +322,7 @@ def test_legacy_run_without_contract_is_compared_by_config_only(tmp_path):
 class FakePipe:
     def __init__(self, cfg, answers=None, explode=False):
         self.cfg, self.selector, self.store = (
-            cfg,
+            copy.deepcopy(cfg),  # 하네스가 pipe.cfg 를 바꿔도 시험의 설정 원본이 오염되지 않게
             SimpleNamespace(coverage=False),
             ChunkStore([chunk()]),
         )
@@ -333,11 +333,12 @@ class FakePipe:
             [],
         )
 
-    def answer(self, question, deadline, trace):
+    def answer(self, question, deadline, trace=None):
         if self.explode:
             raise AssertionError("재개 복구에서 생성 파이프라인을 호출하면 안 된다")
         self.calls.append(question)
-        trace["context"] = ["laser_ko:p0001:0001"]
+        if trace is not None:
+            trace["context"] = ["laser_ko:p0001:0001"]
         return PipelineResult(
             status=Status.ANSWERED,
             answer=self.answers.get(question, "alpha"),
@@ -355,6 +356,14 @@ class MiniGrader:
         self.cost, self.tokens, self.model, self.legacy_hits = 0, [0, 0], "judge-x", 0
         self.client = SimpleNamespace(complete=lambda *a, **k: pytest.fail("채점 LLM 호출 금지"))
         self.last_run_invalid, self.seen = {}, []
+
+    cache: dict = {}  # report 단계의 사전 계산: 모든 답변이 캐시에 있다고 가정(채점 호출 0)
+
+    def identity(self, item, answer):
+        return f"{item['qid']}:{answer}"
+
+    def cached(self, item, answer):
+        return "new"
 
     def grade_run(self, items, recs):
         self.seen += [r["answer"] for r in recs.values()]
@@ -382,7 +391,7 @@ def eval_items(*qids):
 def env(tmp_path):
     idx = tmp_path / "idx"
     idx.mkdir()
-    (idx / "index_meta.json").write_text('{"dimension":1}')
+    (idx / "index_meta.json").write_text('{"dimension":1536}')
     ev = tmp_path / "eval.jsonl"
     ev.write_text("\n".join(json.dumps(x) for x in eval_items("q1", "q2")), encoding="utf-8")
     cfg = {
@@ -391,11 +400,39 @@ def env(tmp_path):
         "optimization": {"selector": {}, "subq": {}},
         "api": API_CFG,
         "timeout_s": 60,
+        "pricing": {"models": {"gen-x": {"input": 0.1, "output": 0.5}}},
     }
     return SimpleNamespace(tmp=tmp_path, ev=ev, cfg=cfg, out=tmp_path / "out", grader=MiniGrader())
 
 
-def run_main(env, pipe, *extra, sha=SHA):
+def approval_for(plan, path, scale=10, extra=None):
+    """dry-run 이 쓴 계획 해시·총량 위에 충분한 상한의 승인 기록을 만든다(시험 전용 — 실제 승인은 사람이 쓴다)."""
+    t = plan["estimate"]["totals"]
+    extra = (10 if scale > 1 else 0) if extra is None else extra
+    path.write_text(
+        json.dumps(
+            {
+                "approved_by": "test",
+                "approved_at": "2026-11-29",
+                "plan_sha256": plan["plan_sha256"],
+                "max_chat_calls": t["chat_calls_max"] * scale + extra,
+                "max_judge_calls": t["judge_calls_max"] * scale + extra,
+                "max_embedding_calls": t["embedding_calls_max"] * scale + extra,
+                "max_cost_usd": 100.0,
+                "embedding_price_per_1m_usd": 0.02,
+                "provider_limit_status": "enforced",
+                "provider_hard_limit_usd": 100.0,
+                "provider_hard_limit_confirmed_by": "test",
+                "official_scoring_status": "closed",
+            }
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+def run_main(env, pipe, *extra, sha=SHA, execute=True, argv=None):
+    base = ["--phase", "full", "--out", str(env.out)]
     with (
         patch.object(final_live, "SETS", {"max30": str(env.ev)}),
         patch.object(final_live, "load_dotenv"),
@@ -404,10 +441,17 @@ def run_main(env, pipe, *extra, sha=SHA):
         patch.object(final_live, "Grader", return_value=env.grader),
         patch.object(final_live, "embedding_meter", return_value=nullcontext()),
         patch.object(final_live.subprocess, "check_output", return_value=sha.encode()),
-        patch("sys.argv", ["final_live", "--phase", "full", "--out", str(env.out), *extra]),
         patch.object(socket.socket, "connect", side_effect=AssertionError("네트워크 호출 금지")),
     ):
-        final_live.main()
+        if not execute:
+            final_live.main(base + list(extra))
+            return
+        final_live.main(
+            base + [a for a in extra if a != "--allow-git-change"]
+        )  # dry-run: 계획만(호출 0)
+        plan = json.loads((env.out / "plan.dry-run.json").read_text(encoding="utf-8"))
+        ap = approval_for(plan, env.tmp / "approval.json")
+        final_live.main(base + list(extra) + ["--execute", "--approval", str(ap)])
 
 
 def runs(env):
@@ -493,6 +537,13 @@ def test_resume_with_changed_config_is_blocked_and_snapshot_preserved(env):
     run_main(env, FakePipe(env.cfg))
     before = {d.name: (d / "config.json").read_bytes() for d in runs(env)}
     env.cfg["generation"]["model"] = "gen-y"  # 설정 변경
+    env.cfg["pricing"]["models"]["gen-y"] = {"input": 0.1, "output": 0.5}
+    with pytest.raises(
+        SystemExit, match="다른 실험 계획"
+    ):  # 계획 수준 차단(실험 계획 해시가 달라짐)
+        run_main(env, FakePipe(env.cfg, explode=True))
+    assert {d.name: (d / "config.json").read_bytes() for d in runs(env)} == before
+    (env.out / "plan.json").unlink()  # 계획 파일이 없는 구형 폴더라도 run 수준 스냅샷 비교가 막는다
     with pytest.raises(ResumeConfigMismatchError):
         run_main(env, FakePipe(env.cfg, explode=True))
     assert {d.name: (d / "config.json").read_bytes() for d in runs(env)} == before
@@ -506,6 +557,9 @@ def test_resume_with_changed_eval_set_or_git_is_blocked(env):
     env.ev.write_text(
         "\n".join(json.dumps(x) for x in eval_items("q1", "q2", "q3")), encoding="utf-8"
     )
+    with pytest.raises(SystemExit, match="다른 실험 계획"):  # 평가셋이 바뀌면 계획 해시가 달라진다
+        run_main(env, FakePipe(env.cfg, explode=True), "--allow-git-change")
+    (env.out / "plan.json").unlink()
     with pytest.raises(ResumeConfigMismatchError, match="eval_set_sha256"):
         run_main(env, FakePipe(env.cfg, explode=True), "--allow-git-change")
 

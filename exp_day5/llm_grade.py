@@ -157,9 +157,24 @@ def legacy_row_usable(row: dict | None, n_facts: int) -> bool:
     return row.get("answer_score") == sum(scores) / len(scores)
 
 
+class OfflineBackend:
+    """호출하면 즉시 실패하는 백엔드 — 캐시 조회·집계만 하는 채점기(키 없이 구성 가능, 유료 호출 불가)."""
+
+    def complete(self, **kw):
+        raise RuntimeError(
+            "offline Grader: 새 판정이 필요하다(캐시 Miss) — 승인된 실행에서만 호출 가능"
+        )
+
+
 class Grader:
     def __init__(
-        self, base_cfg: str, cache: Path, workers: int = 4, *, legacy_ok: bool = False
+        self,
+        base_cfg: str,
+        cache: Path,
+        workers: int = 4,
+        *,
+        legacy_ok: bool = False,
+        offline: bool = False,
     ) -> None:
         from brag.config import load_config
         from brag.generate.llm import LLMClient
@@ -168,7 +183,7 @@ class Grader:
         cfg["generation"]["reasoning_effort"] = JUDGE_EFFORT
         cfg["generation"]["max_output_tokens"] = JUDGE_MAX_TOKENS
         cfg["generation"]["reasoning_effort_by_purpose"] = {}
-        self.client = LLMClient(cfg)
+        self.client = LLMClient(cfg, backend=OfflineBackend()) if offline else LLMClient(cfg)
         self.model = str(cfg["generation"].get("model", ""))
         self.legacy_ok = legacy_ok
         self.cache_path = cache
@@ -195,6 +210,16 @@ class Grader:
             effort=JUDGE_EFFORT,
             max_tokens=JUDGE_MAX_TOKENS,
         )
+
+    def cached(self, item: dict, answer: str) -> str | None:
+        """호출 없이 캐시 상태 조회: "new"(새 계약 Hit) | "legacy"(legacy_ok 일 때 옛 행 사용 가능) | None(Miss — 판정 호출 필요)."""
+        if self.identity(item, answer) in self.cache:
+            return "new"
+        if self.legacy_ok and legacy_row_usable(
+            self._legacy.get(_key(item["question"], answer)), len(item.get("key_facts") or [])
+        ):
+            return "legacy"
+        return None
 
     def _invalid(self, key: str, reason: str, snippet: str, attempts: int) -> dict:
         info = {"key": key, "reason": reason, "attempts": attempts, "snippet": snippet[:80]}
