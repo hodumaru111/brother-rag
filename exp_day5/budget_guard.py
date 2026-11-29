@@ -173,6 +173,13 @@ def load_approval(path: Path | None, plan: Mapping[str, Any]) -> tuple[dict | No
 
 
 # ───────────────────────────── 실행 중 예산 ─────────────────────────────
+def _usage_missing(kind: str, input_tokens: int, output_tokens: int, tokens: int) -> bool:
+    """성공 응답인데 사용량이 없는가(chat/judge: 입력·출력 모두 0, embedding: tokens 0)."""
+    if kind == "embedding":
+        return tokens <= 0
+    return input_tokens <= 0 and output_tokens <= 0
+
+
 class Budget:
     """chat/judge/embedding 호출 수는 로컬 하드 상한, 비용은 로컬 근사 가드. **공급자가 강제하는 지출 한도가 아니다.**
 
@@ -273,6 +280,11 @@ class Budget:
             elif e.get("error"):
                 self.failed_calls += 1
             else:
+                # 사용량 없는 응답(usage_unavailable)은 재시작 후에도 다음 호출을 막는다 — 비용 0 으로 정상 복구하지 않는다(F-01)
+                if e.get("usage_unavailable") or _usage_missing(
+                    r["kind"], int(e.get("in", 0)), int(e.get("out", 0)), int(e.get("tokens", 0))
+                ):
+                    self.usage_unavailable = True
                 self.cost_by[r["kind"]] += float(e.get("cost_usd", 0.0))
                 self.tokens["in"] += int(e.get("in", 0))
                 self.tokens["out"] += int(e.get("out", 0))
@@ -377,6 +389,8 @@ class Budget:
                     "out": output_tokens,
                     "tokens": tokens,
                     "cost_usd": c,
+                    # 응답은 받았지만 사용량이 없다 → 이후 호출 차단 상태. 재시작 때 원장만으로 복원하려고 명시한다(상태 파일 유실에도 안전)
+                    "usage_unavailable": _usage_missing(kind, input_tokens, output_tokens, tokens),
                 }
             )
             self.persist()
