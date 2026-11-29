@@ -160,6 +160,18 @@ def parse_args(argv=None):
         help="server=운영과 같은 answer_with_timeout(api.server_timeout_s, 기본 45초) / harness60=예전 Deadline(timeout_s) 직접 호출(D-08)",
     )
     p.add_argument(
+        "--no-brochure",
+        action="store_true",
+        help="브로슈어 근거 문항을 모든 arm 에서 제외(쪽 단위 V7 데이터와 짝지은 비교용)",
+    )
+    p.add_argument(
+        "--extra-set",
+        action="append",
+        default=[],
+        metavar="NAME=PATH",
+        help="평가셋 추가(예: no_ev36=.cache/e04/no_ev36.jsonl). --sets 로 고를 수 있다",
+    )
+    p.add_argument(
         "--embedding-path",
         choices=["meter", "production"],
         default="meter",
@@ -199,6 +211,11 @@ def main(argv=None):
     if a.list_arms:
         print_library(library)
         return
+    for spec in a.extra_set:
+        name, _, path = spec.partition("=")
+        if not name or not path:
+            raise SystemExit(f"--extra-set 형식 오류: {spec!r} (NAME=PATH)")
+        SETS[name] = path
     set_names = a.sets or list(SETS)
     if not a.out:  # --list-arms 외에는 parse_args 가 막는다
         return
@@ -228,6 +245,7 @@ def run_phase(a, sha, base_cfg, library, sets, asset_roots):
         judge_model=str(base_cfg["generation"].get("model", "")),
         timeout_mode=a.timeout_mode,
         embedding_path=a.embedding_path,
+        no_brochure=a.no_brochure,
     )
     print(ep.summarize_plan_table(setup.estimate), flush=True)
     for n, r in setup.preflight.items():

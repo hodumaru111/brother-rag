@@ -60,12 +60,14 @@ def build_entries(
     draws: int | None,
     sample: Callable[[list[dict], int], list[dict]],
     arms: Mapping[str, ep.Arm],
+    no_brochure: bool = False,
 ) -> tuple[list[ep.PlanEntry], dict[str, list[str]]]:
     """계획 항목 목록과, 근거 없는 데이터라 뺀 문항(arm 이 v7-page-data 를 요구하면 브로슈어 근거 문항 제외)."""
     entries: list[ep.PlanEntry] = []
     excluded: dict[str, list[str]] = {}
     for arm in arm_names:
-        skip_bro = "v7-page-data" in arms[arm].needs
+        # 쪽 단위 V7 데이터는 브로슈어가 없어 그 근거 문항에 답할 수 없다 → 그 arm 은 자동 제외. no_brochure 면 모든 arm 을 같은 부분집합으로(짝지은 비교)
+        skip_bro = no_brochure or "v7-page-data" in arms[arm].needs
         if phase == "screen":
             specs = [(n, int(k)) for n, k in (x.split(":") for x in screen_sets.split(","))]
             for name, k in specs:
@@ -103,6 +105,7 @@ def build_setup(
     judge_model: str,
     timeout_mode: str,
     embedding_path: str = "meter",
+    no_brochure: bool = False,
     profiles: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> Setup:
     unknown = [n for n in arm_names if n not in library]
@@ -116,6 +119,7 @@ def build_setup(
         draws=draws,
         sample=sample,
         arms=library,
+        no_brochure=no_brochure,
     )
     arms = {n: library[n] for n in arm_names}
     arm_cfgs = {n: ep.resolve_arm_config(arms[n], loader, asset_roots) for n in arm_names}
@@ -126,6 +130,7 @@ def build_setup(
         "grade": grade_contract(judge_model),
         "timeout_mode": timeout_mode,
         "embedding_path": embedding_path,
+        "no_brochure": no_brochure,
         "phase": phase,
         "draws": draws,
     }

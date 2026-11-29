@@ -356,3 +356,30 @@ def test_judge_cache_misses_uses_new_contract_identity_without_calling(tmp_path)
     assert ep.judge_cache_misses({"q1": it}, recs, g) == (1, 0)
     with pytest.raises(LLMError, match="offline"):  # offline 채점기는 호출하면 즉시 실패
         g._grade_one(it, "different")
+
+
+def test_no_brochure_flag_pairs_all_arms_on_the_same_subset(lib):
+    rows = {
+        "s": [
+            {
+                "qid": "A",
+                "category": "x",
+                "question": "q",
+                "gold_evidence": [{"document_id": "bro_laser_l2805", "page": 1}],
+            },
+            {
+                "qid": "B",
+                "category": "x",
+                "question": "q2",
+                "gold_evidence": [{"document_id": "laser_ko", "page": 1}],
+            },
+        ]
+    }
+    kw = dict(phase="full", screen_sets="", draws=1, sample=lambda r, n: r[:n], arms=lib)
+    plain, _ = build_entries(["e03_v7_d1", "e03_lean_d1"], rows, **kw)
+    paired, excluded = build_entries(["e03_v7_d1", "e03_lean_d1"], rows, no_brochure=True, **kw)
+    assert [e.qids for e in plain] == [("A", "B")] * 2
+    assert [e.qids for e in paired] == [("B",)] * 2 and excluded == {
+        "e03_v7_d1": ["A"],
+        "e03_lean_d1": ["A"],
+    }

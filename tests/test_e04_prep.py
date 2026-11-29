@@ -407,3 +407,39 @@ def test_wilson_interval_shows_small_sample_limits():
         lo < 5 / 36 < hi and hi2 > lo
     )  # 36문항에서 14%(5건)와 3%(1건)의 구간이 겹친다 → 5%↔15% 판별 불가
     assert reg.wilson(0, 0) == (0.0, 1.0)
+
+
+def test_write_unique_no_evidence_set_keeps_original_items_and_uniques_qids(tmp_path):
+    a = write_set(
+        tmp_path / "a.jsonl",
+        [
+            {
+                "qid": "T1",
+                "question": "가격은 얼마인가요?",
+                "answerable": False,
+                "category": "no_evidence",
+            },
+            {"qid": "T2", "question": "정답형", "answerable": True},
+        ],
+    )
+    b = write_set(
+        tmp_path / "b.jsonl",
+        [
+            {
+                "qid": "T1",
+                "question": "고객센터 전화번호를 알려 주세요",
+                "answerable": False,
+            },  # qid 충돌
+            {
+                "qid": "T9",
+                "question": "가격은  얼마인가요?",
+                "answerable": False,
+            },  # 정규화 동일 → 합침
+        ],
+    )
+    out = tmp_path / "out" / "ne.jsonl"
+    assert reg.write_unique_no_evidence_set({"a": a, "b": b}, out) == 2
+    rows = [json.loads(x) for x in out.read_text(encoding="utf-8").splitlines()]
+    assert [r["qid"] for r in rows] == ["T1", "b:T1"] and rows[0][
+        "category"
+    ] == "no_evidence"  # 원본 항목 그대로

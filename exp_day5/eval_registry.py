@@ -243,6 +243,39 @@ def no_evidence_inventory(sources: Mapping[str, Path | str], near: float = 0.6) 
     }
 
 
+def write_unique_no_evidence_set(
+    sources: Mapping[str, Path | str], out: Path, near: float = 1.01
+) -> int:
+    """고유 근거 없음 문항(첫 출처의 원본 항목 그대로)을 평가셋 JSONL 로 쓴다. 새 문항을 만들지 않는다. 기본 near>1 = 정규화 정확 중복만 합침.
+
+    산출물은 평가 입력일 뿐이며 상태는 DEV(노출됨)다. qid 가 겹치면 뒤 항목은 `<set>:<qid>` 로 바꿔 유일하게 한다.
+    """
+    seen: list[dict[str, Any]] = []
+    used: set[str] = set()
+    for name, path in sources.items():
+        p = Path(path)
+        if not p.exists():
+            continue
+        for it in iter_items(p):
+            if it.get("answerable", True):
+                continue
+            if any(
+                norm(u["question"]) == norm(it["question"])
+                or jaccard(u["question"], it["question"]) >= near
+                for u in seen
+            ):
+                continue
+            row = dict(it)
+            if row["qid"] in used:
+                row["qid"] = f"{name}:{row['qid']}"
+            used.add(row["qid"])
+            seen.append(row)
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    body = "\n".join(json.dumps(r, ensure_ascii=False) for r in seen) + "\n"
+    Path(out).write_text(body, encoding="utf-8")
+    return len(seen)
+
+
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
     """이항 비율의 Wilson 95% 구간 — 소표본 해석 한계를 숫자로 보여 준다."""
     if n == 0:
