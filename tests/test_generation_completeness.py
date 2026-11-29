@@ -446,3 +446,15 @@ def test_plan_estimate_counts_the_f3_verification_call_only_for_f3_arms():
     assert "gc_verify" not in f0 and f1 == f0 and f3 == {**f0, "gc_verify": 1}
     typ = lambda n: ep.chat_calls_per_question(ep.resolve_arm_config(lib[n], load_config))[0]  # noqa: E731
     assert typ("gc_f3") == typ("n_a144") + 1 and typ("gc_f1") == typ("n_a144")
+
+
+def test_a_failure_inside_the_optional_check_falls_back_to_the_f0_path(monkeypatch):
+    import brag.pipeline as pl
+
+    def boom(*a, **k):
+        raise RuntimeError("synthetic failure")
+
+    monkeypatch.setattr(pl, "analyze_question", boom)
+    res, prompts, tr = run(on(f1=True, f2=True, f3=True), QC, "DCP-T730DW 8.6kg [1].")
+    assert res.status == Status.ANSWERED and len(prompts) == 1 and "[답변 점검표]" not in prompts[0]
+    assert "synthetic failure" in tr["gc"]["error"]

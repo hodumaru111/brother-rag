@@ -955,9 +955,13 @@ class RagPipeline:
         gc_gate = None
         gc_findings: list = []
         if self.gc.any:
-            gen_question, gc_gate, gc_findings = self._completeness(
-                question, gen_question, models, queries, tr
-            )
+            try:
+                gen_question, gc_gate, gc_findings = self._completeness(
+                    question, gen_question, models, queries, tr
+                )
+            except Exception as e:  # noqa: BLE001 - 선택 기능의 실패가 답변을 막지 않는다(기존 경로로 진행)
+                gc_gate, gc_findings = None, []
+                tr["gc"] = {"error": f"{type(e).__name__}: {e}"[:200]}
         if self.context_order == "first_last" and len(chunks) >= 3:
             # 프롬프트 번호 순서만 바꾼다 (검색 순위·응답 retrieved 순서는 그대로). 인용은 청크 ID로 되돌리므로 영향 없음
             chunks = order_first_last(chunks)
