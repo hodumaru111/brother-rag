@@ -33,12 +33,43 @@ def load_eval(p: Path) -> dict[str, dict]:
     }
 
 
-def load_records(run_dir: Path) -> dict[str, dict]:
+class EvalIntegrityError(ValueError):
+    """평가 집계의 무결성 위반(누락·중복·미채점·계약 불일치). 정상 완료 점수를 발행하지 않는다."""
+
+
+class DuplicateRecordError(EvalIntegrityError):
+    """records.jsonl 에 같은 qid 가 둘 이상 있다."""
+
+
+class RecordSchemaError(EvalIntegrityError):
+    """records.jsonl 행이 최소 스키마(qid·status)를 만족하지 않는다."""
+
+
+def read_records(run_dir: Path) -> tuple[dict[str, dict], list[str]]:
+    """(qid → 기록(같은 qid 는 마지막 값), 중복된 qid 목록(중복 횟수만큼)). 행 스키마(qid·status)를 검사한다."""
     f = Path(run_dir) / "records.jsonl"
-    return {
-        r["qid"]: r
-        for r in (json.loads(x) for x in f.read_text(encoding="utf-8").splitlines() if x.strip())
-    }
+    if not f.exists():
+        raise FileNotFoundError(f"records.jsonl 없음: {run_dir}")
+    out: dict[str, dict] = {}
+    dups: list[str] = []
+    for n, ln in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+        if not ln.strip():
+            continue
+        r = json.loads(ln)
+        if not isinstance(r, dict) or not isinstance(r.get("qid"), str) or "status" not in r:
+            raise RecordSchemaError(f"{f}:{n} 행에 qid·status 가 없다")
+        if r["qid"] in out:
+            dups.append(r["qid"])
+        out[r["qid"]] = r
+    return out, dups
+
+
+def load_records(run_dir: Path, *, strict: bool = False) -> dict[str, dict]:
+    """기본(strict=False)은 기존 동작(같은 qid 는 마지막 값). strict=True 면 중복 qid 를 DuplicateRecordError 로 거부한다."""
+    recs, dups = read_records(run_dir)
+    if strict and dups:
+        raise DuplicateRecordError(f"{run_dir}: 중복 qid {sorted(set(dups))}")
+    return recs
 
 
 def fact_hit(kf: str, answer: str) -> float:

@@ -176,7 +176,7 @@ def main(argv=None) -> int:
             ):  # 호출 전에는 새 점수를 계산하지 않는다(대상 답변 수만 센다)
                 per_item(items, g, ds, ch)
                 continue
-            s = summarize(items, g, [Path(d) for d in ds])
+            s = summarize(items, g, [Path(d) for d in ds], historical_replay=a.legacy_cache)
             row[tag] = compact(s)
             print(
                 f"{label:14}{tag:>4}{s['answer_sem']:7.3f}{s['evidence']:6.3f}{s['composite']:6.1f}"
