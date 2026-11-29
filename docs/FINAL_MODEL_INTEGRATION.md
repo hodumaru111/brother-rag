@@ -65,7 +65,7 @@
 - **롤백 후보 = 기존 #144**: `configs/final_preparation/bge_v16.yaml` 은 이 PR 에서 수정하지 않았다. `BRAG_CONFIG` 를 되돌리면 즉시 #144 동작이며, 코드 쪽도 플래그 전부 꺼짐 == #144 임을 시험으로 고정했다(`tests/test_generation_completeness.py`, `tests/test_final_configs.py`).
 
 ## 10. 의존 관계와 병합 순서
-`main`(732e5ad) ← **#146**(P0 평가 신뢰성, 열림·리뷰 대기, `exp_day5` 평가 하네스만 변경) ← 실험 하네스 커밋 13개(`29d3cd3`~`4c98ff6`, 미푸시였음) ← F-01 `b692786` ← F1~F3 `4ac50f3`·`b316129` ← FINAL 설정 `3eac172` ← 문서.
+`main`(732e5ad) ← **#146**(P0 평가 신뢰성, 열림·리뷰 대기; 변경은 `exp_day5` 평가 하네스와 `src/brag/evaluate/{metrics,report,run_report}.py` 3개 — 서비스 경로인 pipeline·generate 는 건드리지 않음) ← 실험 하네스 커밋 13개(`29d3cd3`~`4c98ff6`, 미푸시였음) ← F-01 `b692786` ← F1~F3 `4ac50f3`·`b316129` ← FINAL 설정 `3eac172` ← 문서.
 1. #146 검수·병합이 먼저(이 PR 은 #146 브랜치 위 **스택 PR**, #146 병합 후 base 를 main 으로 재지정).
 2. 이 PR 병합. 서비스에 영향을 주는 코드는 `src/brag/{completeness,pipeline.py,generate/generator.py,generate/prompts/verify_c1.md}` 7개 파일뿐이고 #146 과 독립이다(필요하면 이 파일들과 `configs/final/` 만 골라 main 에 먼저 올릴 수도 있다 — 팀 결정).
 3. 운영 전환은 PR 병합과 별개의 승인 사항.
