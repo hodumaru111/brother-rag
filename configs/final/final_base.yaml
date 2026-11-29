@@ -1,0 +1,12 @@
+extends: ../final_preparation/bge_v16.yaml
+# FINAL_BASE = #144(bge_v16) + F1(요구 항목 점검표). 운영 설정(configs/*.yaml)과 별개의 FINAL 후보 프로파일이며 운영 서버에 연결하지 않는다.
+# 근거: P2a(gc_f1, COMPLETE_STRICT/VERIFIED) — 점검표가 작동한 복합·비교·거짓 전제 문항에서 일관된 회복, 점검표가 붙지 않은 문항의 잡음(+2.4점)을 감안하면
+# 전체 +3점은 효과 입증이 아님(FINAL_MODEL_INTEGRATION.md). F2·F3 는 켜지 않는다(효과 미입증·훼손 사례).
+optimization:
+  generation_completeness:
+    requirement_aware:
+      enabled: true
+    relation_check:
+      enabled: false
+    selective_verify:
+      enabled: false

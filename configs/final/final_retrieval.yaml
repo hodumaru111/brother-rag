@@ -1,0 +1,6 @@
+extends: final_base.yaml
+# FINAL_RETRIEVAL = FINAL_BASE + 기존 selector.term_coverage(질문 핵심어가 컨텍스트에서 통째로 빠진 경우에만 '기존 후보'에서 보충, 호출 0).
+# 새 코드가 아니라 기존 독립 플래그다. 저장 추적 재생에서 3.3%(6/180) 문항에만 발동하고 효과는 미검증 — 검증 전까지 이 프로파일을 FINAL 로 쓰지 않는다(FINAL_BASE 가 기본).
+optimization:
+  selector:
+    term_coverage: true

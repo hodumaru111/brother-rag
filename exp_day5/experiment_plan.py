@@ -394,6 +394,17 @@ def completeness_arms() -> dict[str, Arm]:
             notes="F1·F2 없이도 구조 점검 결과로 신호를 만든다. 전체 검증으로 되돌리지 않는다(compound_always 기본 꺼짐)",
             **common,
         ),
+        "final_retrieval": Arm(
+            "final_retrieval",
+            "completeness",
+            base_config="configs/final/final_retrieval.yaml",
+            changes=(
+                "FINAL_BASE(#144+F1) + 기존 selector.term_coverage(기존 후보에서만 핵심어 보충, 호출 0)",
+            ),
+            vs="gc_f1",
+            needs=("d1", "facts"),
+            notes="비교 기준 gc_f1 은 저장된 P2a 기록(재사용). 발동 문항이 적어(저장 재생 3.3%) 효과는 발동 문항 단위로만 해석한다",
+        ),
         "gc_f1f2f3": Arm(
             "gc_f1f2f3",
             "completeness",
