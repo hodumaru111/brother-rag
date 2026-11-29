@@ -516,3 +516,14 @@ def test_runner_releases_the_lock_after_finishing(env):
     assert not (env.out / LOCK_NAME).exists()
     run_main(env, FakePipe(env.cfg))  # 두 번째 실행(재개)도 가능
     assert not (env.out / LOCK_NAME).exists()
+
+
+def test_manifest_is_not_cached_so_same_length_content_changes_are_never_missed(tmp_path):
+    """같은 길이로 바뀐 파일이 (파일 시스템 수정시각 해상도 안에서) 이전 해시로 보이는 캐시 오류를 막는다 — 매번 다시 해시한다."""
+    cfg = make_assets(tmp_path)
+    f = tmp_path / "idx" / "vector_batch_0000.json"
+    seen = {asset_manifest(cfg)["index"]["vector_batch_0000.json"]}
+    for i in range(20):  # 수정시각이 같은 틱에 몰려도 매번 다른 내용은 다른 해시
+        f.write_text(f"[[0.{i % 10}{i // 10}]]", encoding="utf-8")
+        seen.add(asset_manifest(cfg)["index"]["vector_batch_0000.json"])
+    assert len(seen) == 21
