@@ -142,6 +142,8 @@ def build_setup(
         "no_brochure": no_brochure,
         "phase": phase,
         "draws": draws,
+        # 승인이 실제 데이터 내용에 묶이도록 arm 별 자산 해시(청크·색인 전 파일·facts)를 계획 해시에 포함한다
+        "assets": {n: r.get("assets_manifest_sha256") for n, r in preflight.items()},
     }
     set_sha = {s: sha256_file(Path(p)) for s, p in sets_paths.items() if s in rows_by_set}
     fps = {n: ep.arm_fingerprint(arms[n], loader) for n in arm_names}

@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from .budget_guard import canonical_sha256
+from .run_resume import asset_manifest
 
 REMOVE = "__REMOVE__"  # 덮어쓰기 값: 해당 키를 지운다(역방향 그룹에서 lean 전용 키 제거)
 
@@ -471,6 +472,12 @@ def verify_inputs(cfg: Mapping[str, Any], needs: Iterable[str] = ()) -> dict[str
         if not problems
         else ("MISMATCH" if any(p.startswith("MISMATCH") for p in problems) else "MISSING")
     )
+    if not problems:
+        # 실행 계약과 같은 자산 해시(청크·색인의 모든 파일·facts) — 승인(plan_sha256)이 실제 데이터 내용에 묶이게 한다.
+        # run_resume.asset_manifest 를 재사용(중복 구현 없음)하고 계획 파일에는 개수와 요약 해시만 남긴다
+        manifest = asset_manifest(dict(cfg))
+        info["assets_manifest_sha256"] = canonical_sha256(manifest)
+        info["index_files"] = len(manifest.get("index", {}))
     return {"status": status, "problems": problems, **info}
 
 
