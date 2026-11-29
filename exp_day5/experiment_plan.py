@@ -352,14 +352,68 @@ def e04_arms() -> dict[str, Arm]:
     }
 
 
+def completeness_arms() -> dict[str, Arm]:
+    """FINAL 생성 완결성 후보(F1·F2·F3). 모두 기준 n_a144(=F0, 기존 #144 구성) 위에 `optimization.generation_completeness.*` 플래그만 켠다.
+    F0 는 별도 arm 을 만들지 않는다 — 기존 n_a144 (플래그 키 자체가 없는 설정)가 곧 F0 이고, 저장된 S1 기록을 계약 동일성 확인 뒤 재사용한다."""
+    gc = "optimization.generation_completeness"
+    f1 = {f"{gc}.requirement_aware.enabled": True}
+    f2 = {f"{gc}.relation_check.enabled": True, f"{gc}.relation_check.attach": True}
+    f3 = {f"{gc}.selective_verify.enabled": True}
+    common = {"needs": ("d1", "facts"), "vs": "n_a144"}
+    return {
+        "gc_f1": Arm(
+            "gc_f1",
+            "completeness",
+            overrides=f1,
+            changes=("F1 요구 항목 점검표(복합 질문에만 질문 뒤 점검표 추가, 호출 0)",),
+            **common,
+        ),
+        "gc_f2": Arm(
+            "gc_f2",
+            "completeness",
+            overrides=f2,
+            changes=("F2 관계 점검 + 인용 근거의 조건 문장 원문 덧붙임(호출 0)",),
+            notes="구조적 연결 점검이며 의미 검증이 아니다. 덧붙이는 것은 이미 인용한 청크의 원문 문장뿐",
+            **common,
+        ),
+        "gc_f1f2": Arm(
+            "gc_f1f2",
+            "completeness",
+            overrides={**f1, **f2},
+            changes=("F1 + F2",),
+            couples=(
+                "F2 의 premise/model 점검은 F1 점검표가 있을 때 의미가 커진다 — 결합 효과는 gc_f1·gc_f2 단독과 비교",
+            ),
+            **common,
+        ),
+        "gc_f3": Arm(
+            "gc_f3",
+            "completeness",
+            overrides=f3,
+            changes=("F3 위험 신호가 있는 질문만 검증 1회 추가(verify_c1, 신호 없으면 호출 0)",),
+            notes="F1·F2 없이도 구조 점검 결과로 신호를 만든다. 전체 검증으로 되돌리지 않는다(compound_always 기본 꺼짐)",
+            **common,
+        ),
+        "gc_f1f2f3": Arm(
+            "gc_f1f2f3",
+            "completeness",
+            overrides={**f1, **f2, **f3},
+            changes=("F1 + F2 + F3",),
+            couples=("F3 신호는 F2 점검 결과를 쓰고, 검증 프롬프트는 F1 점검표를 질문으로 본다",),
+            **common,
+        ),
+    }
+
+
 def load_arm_library(loader: Callable[[str], dict[str, Any]] | None = None) -> dict[str, Arm]:
-    """전체 arm 라이브러리(레거시+CX+native+E-03+E-04). loader 는 YAML 해석 함수(기본 brag.config.load_config)."""
+    """전체 arm 라이브러리(레거시+CX+native+E-03+E-04+생성 완결성). loader 는 YAML 해석 함수(기본 brag.config.load_config)."""
     if loader is None:
         from brag.config import load_config as loader  # noqa: PLW0127
     lib: dict[str, Arm] = {}
     lib.update(LEGACY)
     lib.update(native_arms())
     lib.update(e04_arms())
+    lib.update(completeness_arms())
     lib.update(build_e03_arms(loader(CFG_V7), loader(CFG_LEAN_V16)))
     return lib
 
@@ -513,6 +567,9 @@ JUDGE_PROFILE = {
     "tokens_out": 78,
     "basis": "measured: .cache/final/fix/judge_calls.jsonl 78건 평균",
 }
+# F3(선택 검증): 신호가 있는 질문만 호출하므로 실제는 일부 문항이지만, 계획·승인 상한은 **전 문항이 검증되는 상한**으로 잡는다
+# (저장 #144 기록 재생에서 신호 비율은 MAX30 14%·DEV30 7% — 재생 추정일 뿐 실측이 아니다). 검증 1회 ≈ 생성 1회 규모의 입력
+GC_VERIFY_COST_CEILING = 0.0005
 COST_MAX_MULT = 3.0  # 가정 최대 = 전형 × 3 (원본 가드 규칙). 상한 비용은 보장값이 아니다
 
 
@@ -524,15 +581,23 @@ def family_of(cfg: Mapping[str, Any]) -> str:
     return "v7" if heavy else "lean"
 
 
+def gc_verify_enabled(cfg: Mapping[str, Any]) -> bool:
+    gc = cfg.get("optimization", {}).get("generation_completeness") or {}
+    return bool((gc.get("selective_verify") or {}).get("enabled"))
+
+
 def chat_stages(cfg: Mapping[str, Any]) -> dict[str, int]:
     """문항당 전형 chat 호출의 단계별 개수(설정의 단계 on/off 에서 도출). 합 == chat_calls_per_question 의 전형."""
     opt = cfg.get("optimization", {})
-    return {
+    stages = {
         "rewrite": int(bool(opt.get("rewrite", {}).get("enabled"))),
         "rerank": int(bool(opt.get("llm_rerank", {}).get("enabled"))),
         "generate": 1,
         "verify": int(bool(opt.get("verify", {}).get("enabled"))),
     }
+    if gc_verify_enabled(cfg):  # 켜진 설정에만 키가 생긴다(꺼진 구성의 기존 출력은 그대로)
+        stages["gc_verify"] = 1
+    return stages
 
 
 def chat_calls_per_question(cfg: Mapping[str, Any]) -> tuple[float, float]:
@@ -542,6 +607,7 @@ def chat_calls_per_question(cfg: Mapping[str, Any]) -> tuple[float, float]:
     typical += 1.0 if opt.get("rewrite", {}).get("enabled") else 0.0
     typical += 1.0 if opt.get("llm_rerank", {}).get("enabled") else 0.0
     typical += 1.0 if opt.get("verify", {}).get("enabled") else 0.0
+    typical += 1.0 if gc_verify_enabled(cfg) else 0.0  # 상한 가정: 전 문항 검증
     retries = int(cfg.get("max_retries", 1))
     mx = typical * (retries + 1) + (1.0 if opt.get("cite_repair", {}).get("enabled") else 0.0)
     return typical, mx
@@ -657,8 +723,9 @@ def estimate_plan(
         hits = (judge_cache_hits or {}).get(f"{e.arm}/{e.set}/r{e.draw}", 0)
         j_typ = max(0, n_ans - hits)
         j_max = j_typ * MAX_ATTEMPTS * (retries + 1)
-        cost_typ = n * p["cost_typical"] + j_typ * JUDGE_PROFILE["cost_per_call"]
-        cost_max = n * p["cost_typical"] * COST_MAX_MULT + j_max * JUDGE_PROFILE["cost_per_call"]
+        q_cost = p["cost_typical"] + (GC_VERIFY_COST_CEILING if gc_verify_enabled(cfg) else 0.0)
+        cost_typ = n * q_cost + j_typ * JUDGE_PROFILE["cost_per_call"]
+        cost_max = n * q_cost * COST_MAX_MULT + j_max * JUDGE_PROFILE["cost_per_call"]
         rows.append(
             {
                 "arm": e.arm,

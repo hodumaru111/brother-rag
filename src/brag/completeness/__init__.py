@@ -1,0 +1,39 @@
+"""생성 완결성 후보 F1(점검표)·F2(관계 점검)·F3(선택 검증). 각각 optimization.generation_completeness.* 독립 플래그, 기본 꺼짐."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+
+@dataclass(frozen=True)
+class CompletenessConfig:
+    requirement_aware: bool = False  # F1
+    relation_check: bool = False  # F2
+    relation_attach: bool = False  # F2 옵션: 근거 조건 원문 덧붙임
+    selective_verify: bool = False  # F3
+    verify_prompt: str = "verify_c1"
+    signals: tuple[str, ...] = ()
+    compound_always: bool = False  # F3: 복합 질문이면 신호 없이도 검증(기본 꺼짐)
+
+    @property
+    def any(self) -> bool:
+        return self.requirement_aware or self.relation_check or self.selective_verify
+
+    @classmethod
+    def from_opt(cls, opt: dict[str, Any]) -> CompletenessConfig:
+        from brag.completeness.selective import ALL_SIGNALS
+
+        g = opt.get("generation_completeness") or {}
+        ra = g.get("requirement_aware") or {}
+        rc = g.get("relation_check") or {}
+        sv = g.get("selective_verify") or {}
+        return cls(
+            requirement_aware=bool(ra.get("enabled")),
+            relation_check=bool(rc.get("enabled")),
+            relation_attach=bool(rc.get("enabled")) and bool(rc.get("attach", False)),
+            selective_verify=bool(sv.get("enabled")),
+            verify_prompt=str(sv.get("prompt", "verify_c1")),
+            signals=tuple(sv.get("signals") or ALL_SIGNALS),
+            compound_always=bool(sv.get("compound_always", False)),
+        )

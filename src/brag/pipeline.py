@@ -14,6 +14,11 @@ from concurrent.futures import TimeoutError as FutureTimeout
 from pathlib import Path
 from typing import Any, Protocol
 
+from brag.completeness import CompletenessConfig
+from brag.completeness.relation import append_conditions
+from brag.completeness.relation import check as gc_check
+from brag.completeness.selective import accept_verified, risk_signals, should_verify
+from brag.completeness.spec import analyze_question, render_checklist
 from brag.generate import llm_steps
 from brag.generate.generator import generate_answer
 from brag.generate.llm import MAX_ERROR_CHARS, LLMClient
@@ -339,6 +344,10 @@ class RagPipeline:
         self.context_order = str(opt.get("context_order") or "")
         if self.context_order not in ("", "first_last"):
             raise ValueError("optimization.context_order 는 first_last 만 지원합니다")
+        # 생성 완결성 후보(optimization.generation_completeness, 기본 모두 꺼짐): F1 점검표 / F2 관계 점검 / F3 선택 검증을 각각 독립 플래그로
+        self.gc = CompletenessConfig.from_opt(opt)
+        if self.gc.selective_verify:
+            load_template(self.gc.verify_prompt)  # 없는 프롬프트면 시작할 때 실패
         for step, name in (
             (self.rewrite, "rewrite_v1"),
             (self.verify_prompt and {"prompt": self.verify_prompt}, "verify_v1"),
@@ -468,6 +477,67 @@ class RagPipeline:
             return chunks, e.calls, False
         by_chunk = {c.chunk_id: c for c in chunks}
         return [by_chunk[h.chunk_id] for h in ranked], calls, True
+
+    def _completeness(
+        self,
+        question: str,
+        gen_question: str,
+        models: list[str],
+        queries: list[str],
+        tr: dict[str, Any],
+    ):
+        """F1 점검표를 질문 뒤에 붙이고, F2·F3 가 초안마다 부를 gate 를 만든다. 전부 결정론(LLM 호출 없음, F3 검증 호출은 generate_answer 가 한다).
+
+        (생성 질문, gate 또는 None, F2 finding 목록(attach 용 — gate 가 채운다)). 질문 문자열·모델·하위 검색어·기존 요구사항만 쓴다.
+        """
+        reqs = self.selector.requirements(question, models, queries[1:])[0] if self.selector else []
+        spec = analyze_question(question, models, reqs)
+        gc: dict[str, Any] = {
+            "needs_checklist": spec.needs_checklist,
+            "compound": spec.compound,
+            "flags": [
+                k
+                for k in ("multi_model", "multi_item", "comparison", "confirmation", "negative_set")
+                if getattr(spec, k)
+            ],
+            "items": list(spec.items),
+        }
+        if self.gc.requirement_aware:
+            block = render_checklist(spec)
+            if block:
+                gen_question += "\n\n" + block
+            gc["checklist_chars"] = len(block)
+        tr["gc"] = gc
+        findings: list = []
+        if not (self.gc.relation_check or self.gc.selective_verify):
+            return gen_question, None, findings
+
+        def gate(text: str, ctx: list[Chunk]) -> dict[str, Any]:
+            found = gc_check(
+                spec,
+                text,
+                ctx,
+                question,
+                [q.status for q in Selector.assess(reqs, {c.chunk_id for c in ctx})],
+            )
+            findings[:] = found
+            sig = (
+                risk_signals(spec, found, text, self.gc.signals) if self.gc.selective_verify else []
+            )
+            return {
+                "findings": [
+                    {
+                        "code": f.code,
+                        "detail": f.detail,
+                        **({"sentence": f.sentence} if f.sentence else {}),
+                    }
+                    for f in found
+                ],
+                "signals": sig,
+                "verify": self.gc.selective_verify and should_verify(sig, self.gc.compound_always),
+            }
+
+        return gen_question, gate, findings
 
     def answer(
         self, question: str, deadline: Deadline, trace: dict[str, Any] | None = None
@@ -882,6 +952,12 @@ class RagPipeline:
             if hint:
                 gen_question += "\n\n" + hint
             tr["subq_hint_chars"] = len(hint)
+        gc_gate = None
+        gc_findings: list = []
+        if self.gc.any:
+            gen_question, gc_gate, gc_findings = self._completeness(
+                question, gen_question, models, queries, tr
+            )
         if self.context_order == "first_last" and len(chunks) >= 3:
             # 프롬프트 번호 순서만 바꾼다 (검색 순위·응답 retrieved 순서는 그대로). 인용은 청크 ID로 되돌리므로 영향 없음
             chunks = order_first_last(chunks)
@@ -908,10 +984,25 @@ class RagPipeline:
                 else {}
             ),
             keep_partial=self.keep_partial_answer,
+            **(
+                {
+                    "draft_gate": gc_gate,
+                    "gate_verify_prompt": self.gc.verify_prompt
+                    if self.gc.selective_verify
+                    else None,
+                    "verify_accept": accept_verified,
+                }
+                if gc_gate is not None
+                else {}
+            ),
         )
         if self.footnote_attach and gen.status == Status.ANSWERED and gen.answer:
             cited = [c for c in (self.store.get(x) for x in gen.citations) if c is not None]
             gen.answer = footnote_notes(gen.answer, cited)
+        if self.gc.any:
+            tr.setdefault("gc", {}).update(gen.trace.get("gc") or {})
+            if self.gc.relation_attach and gen.status == Status.ANSWERED and gen.answer:
+                gen.answer = append_conditions(gen.answer, gc_findings)
         return PipelineResult(
             answer=gen.answer,
             status=gen.status,

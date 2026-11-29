@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from brag.generate import llm_steps
@@ -42,6 +43,7 @@ class GenerationResult:
     llm_calls: list[LLMCall] = field(default_factory=list)
     error_stage: str | None = None
     error_message: str | None = None
+    trace: dict = field(default_factory=dict)  # 생성 완결성 후보(F2·F3)의 점검 기록. 기본 비어 있음
 
 
 def _cited_numbers(text: str) -> list[int]:
@@ -129,10 +131,17 @@ def generate_answer(
     prompt_options: dict | None = None,
     observe_context: bool = False,
     keep_partial: bool = False,
+    draft_gate: Callable[[str, list[Chunk]], dict | None] | None = None,
+    gate_verify_prompt: str | None = None,
+    verify_accept: Callable[[str, str, list[Chunk]], bool] | None = None,
 ) -> GenerationResult:
     """verify_prompt 가 있으면 초안(거부 토큰이 아닐 때)을 근거와 대조해 고친 답으로 바꾼 뒤 같은 검증을 한다.
 
     keep_partial 이면 확인된 서술 뒤에 '못 찾음'이 붙은 부분 답변을 not_found_answer 거부로 바꾸지 않는다.
+
+    draft_gate(생성 완결성 F2·F3, 기본 None)가 있으면 거부 토큰이 아닌 초안마다 불러 {"verify": bool, ...} 를 받고,
+    verify_prompt 가 없을 때 verify 가 True 면 gate_verify_prompt 로 **그 질문만** 검증한다(verify_accept 가 거부하면 초안 유지).
+    gate 가 None 이면 기존 동작과 완전히 같다. gate 의 기록은 GenerationResult.trace["gc"] 로 나간다.
 
     repair_prompt 가 있으면, 최종 답이 인용 형식 오류(번호 없음·넣지 않은 번호)일 때만 근거 번호를 바로잡는
     호출을 한 번 한다. 고친 답도 같은 검증을 거치고, 여전히 틀리면 원래대로 generation_error 다.
@@ -159,12 +168,35 @@ def generate_answer(
             error_message=str(e),
         )
 
-    if verify_prompt and text.strip() and not is_insufficient(text) and not deadline.expired():
+    gate_info: dict | None = None
+    if draft_gate is not None and text.strip() and not is_insufficient(text):
+        try:
+            gate_info = draft_gate(text, chunks)
+        except Exception as e:  # noqa: BLE001 - 점검 실패가 답변을 막지 않는다(기존 경로로 진행)
+            gate_info = {"error": f"{type(e).__name__}: {e}"[:200]}
+    selective = (
+        verify_prompt is None
+        and bool(gate_info and gate_info.get("verify"))
+        and gate_verify_prompt is not None
+    )
+    vprompt = gate_verify_prompt if selective else verify_prompt
+    gc_trace = {"gc": gate_info} if gate_info is not None else {}
+    if vprompt and text.strip() and not is_insufficient(text) and not deadline.expired():
         draft = text
         text, vcalls = llm_steps.verify(
-            question, models, format_context(chunks), draft, client, deadline, prompt=verify_prompt
+            question, models, format_context(chunks), draft, client, deadline, prompt=vprompt
         )
         calls = calls + vcalls
+        if selective:
+            assert gate_info is not None
+            gate_info["verified"] = True
+            if (
+                verify_accept is not None
+                and not is_insufficient(text)
+                and not verify_accept(draft, text, chunks)
+            ):
+                text = draft  # 근거·초안에 없는 숫자가 새로 생겼다 → 공백을 지어 메운 답으로 보고 버린다
+                gate_info["verify_rejected"] = "ungrounded_number"
         # 검증 답이 인용 형식을 어기면(범위 밖 번호·인용 없음·거부 토큰 섞임) 형식이 맞는 초안을 쓴다
         if not is_insufficient(text) and not _citations_ok(text, len(chunks)):
             if _citations_ok(draft, len(chunks)):
@@ -186,11 +218,14 @@ def generate_answer(
             text = fixed
 
     if is_insufficient(text):
-        return GenerationResult(status=Status.INSUFFICIENT_EVIDENCE, llm_calls=calls)
+        return GenerationResult(
+            status=Status.INSUFFICIENT_EVIDENCE, llm_calls=calls, trace=gc_trace
+        )
     if not text.strip() or INSUFFICIENT_TOKEN in text:
         return GenerationResult(
             status=Status.GENERATION_ERROR,
             llm_calls=calls,
+            trace=gc_trace,
             error_stage="format",
             error_message="빈 응답" if not text.strip() else "거부 토큰과 다른 내용이 섞인 응답",
         )
@@ -201,19 +236,24 @@ def generate_answer(
         return GenerationResult(
             status=Status.GENERATION_ERROR,
             llm_calls=calls,
+            trace=gc_trace,
             error_stage="citation",
             error_message=f"넣지 않은 근거 번호 인용: {bad[:5]} (근거 {len(chunks)}개)",
         )
     answer = strip_citation_marks(text)
     if is_not_found_only(answer, keep_partial):
         return GenerationResult(
-            status=Status.INSUFFICIENT_EVIDENCE, llm_calls=calls, error_stage="not_found_answer"
+            status=Status.INSUFFICIENT_EVIDENCE,
+            llm_calls=calls,
+            error_stage="not_found_answer",
+            trace=gc_trace,
         )
     idx = parse_citations(text, len(chunks))
     if not idx or not answer:
         return GenerationResult(
             status=Status.GENERATION_ERROR,
             llm_calls=calls,
+            trace=gc_trace,
             error_stage="citation",
             error_message="유효한 근거 번호가 없는 답변",
         )
@@ -222,4 +262,5 @@ def generate_answer(
         answer=answer,
         citations=[chunks[i].chunk_id for i in idx],
         llm_calls=calls,
+        trace=gc_trace,
     )
