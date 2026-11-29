@@ -28,9 +28,11 @@ from exp_day5.api_replay import api_record
 from exp_day5.final_table import summarize
 from exp_day5.llm_grade import GRADING_POLICY, SCHEMA_VERSION, Grader, prompt_sha256
 from exp_day5.query_cache import embedding_meter
+from exp_day5.run_lock import RunLockedError, run_lock
 from exp_day5.run_resume import (
     ResumeError,
     append_row,
+    asset_manifest,
     prepare_run_dir,
     reconcile_run,
     sha256_file,
@@ -100,6 +102,8 @@ def run_contract(cfg, set_name, git_sha, grader) -> dict:
         "set": set_name,
         "eval_set_sha256": sha256_file(Path(SETS[set_name])),
         "index_meta_sha256": sha256_file(index_meta) if index_meta.exists() else None,
+        # 실제 청크·색인(벡터 배치 포함)·facts 파일 내용 해시 — 메타 파일만 같고 내용이 바뀐 경우를 계약 불일치로 잡는다
+        "assets": asset_manifest(cfg),
         "grade_contract": {
             "schema": SCHEMA_VERSION,
             "policy": GRADING_POLICY,
@@ -121,7 +125,18 @@ def main():
         action="store_true",
         help="재개 시 git sha 가 달라도 진행(코드 변경이 결과에 영향을 주지 않음을 사용자가 확인한 경우에만)",
     )
+    p.add_argument(
+        "--break-stale-lock",
+        action="store_true",
+        help="소유 프로세스가 같은 호스트에서 사라진 stale .run.lock 만 제거(다른 실행자가 살아 있으면 거부)",
+    )
     a = p.parse_args()
+    # 같은 --out 에 실행자는 한 명: records·trace·api·config·contract 를 두 실행자가 섞어 쓰지 못하게 한다(RunLockedError → 즉시 중단)
+    with run_lock(a.out, break_stale=a.break_stale_lock):
+        _main(a)
+
+
+def _main(a):
     env = Path("C:/dev/brother-rag.env")
     load_dotenv(env if env.exists() else "C:/dev/brother-rag/.env", override=False)
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"]).decode().strip()
@@ -159,7 +174,10 @@ def main():
         ]
         if dirs:
             try:
-                report = summarize({r["qid"]: r for r in items}, graders[name], dirs)
+                # 정식 평가: 계약(평가셋·Judge·자산 해시)이 같은 독립 회차만 집계한다. 계약 없는 구형 기록은 정식 점수로 발행하지 않는다
+                report = summarize(
+                    {r["qid"]: r for r in items}, graders[name], dirs, require_contract=True
+                )
             except (
                 EvalIntegrityError
             ) as e:  # 불완전·미채점·중복: 정식 점수를 발행하지 않는다(하네스는 계속)
@@ -254,5 +272,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except ResumeError as e:
+    except (ResumeError, RunLockedError) as e:
         raise SystemExit(f"재개 중단: {e}") from e
