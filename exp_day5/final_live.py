@@ -34,7 +34,7 @@ from dotenv import load_dotenv
 
 from brag.app.convert import usage_is_complete
 from brag.config import load_config
-from brag.pipeline import answer_with_timeout, build_pipeline
+from brag.pipeline import build_pipeline
 from brag.runtime import Deadline
 from brag.schemas import EvalItem, RunRecord, Status
 from exp_day5 import experiment_cli as xc
@@ -56,7 +56,18 @@ from exp_day5.run_resume import (
     reconcile_run,
     sha256_file,
 )
+from exp_day5.scope_ctx import scope_context
 from exp_day5.suff_audit import EvalIntegrityError
+from exp_day5.usage_scope import (
+    DRAIN_DEFAULT_S,
+    ScopedLedger,
+    UnsettledTimeout,
+    drain,
+    read_ledger,
+    reconcile_usage,
+    run_scoped,
+    usage_for_record,
+)
 
 SETS = {
     "max30": "C:/dev/brag-a-day5-prtr/eval/day5_dev_v3_review2.jsonl",
@@ -172,6 +183,12 @@ def parse_args(argv=None):
         help="평가셋 추가(예: no_ev36=.cache/e04/no_ev36.jsonl). --sets 로 고를 수 있다",
     )
     p.add_argument(
+        "--drain-s",
+        type=float,
+        default=DRAIN_DEFAULT_S,
+        help="시간 초과 뒤 취소할 수 없는 작업 스레드가 끝나기를 기다리는 제한(초). 넘기면 실행을 안전하게 중단(exit 4)",
+    )
+    p.add_argument(
         "--embedding-path",
         choices=["meter", "production"],
         default="meter",
@@ -274,10 +291,24 @@ def run_phase(a, sha, base_cfg, library, sets, asset_roots):
         budget.persist()
         print("BUDGET-ABORT", e, flush=True)
         raise SystemExit(3) from e
+    except UnsettledTimeout as e:
+        budget.persist()
+        print("UNSETTLED-TIMEOUT", e, flush=True)
+        raise SystemExit(4) from e
     finally:
         budget.persist()
         restore_emb()
+        _write_usage_reconciliation(a.out, budget)
         print("USAGE", json.dumps(budget.snapshot(), ensure_ascii=False), flush=True)
+
+
+def _write_usage_reconciliation(out: Path, budget) -> dict:
+    """비용 원장 ↔ 문항별 사용량 대조를 usage_reconciliation.json 으로 남긴다(중단돼도 finally 에서 쓴다)."""
+    rec = reconcile_usage(read_ledger(budget.ledger_path), budget.snapshot())
+    Path(out, "usage_reconciliation.json").write_text(
+        json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8"
+    )
+    return rec
 
 
 def _install_embedding_guard(budget):
@@ -361,7 +392,9 @@ def _execute(a, sha, setup, budget, sets):
 
     pipes = {}  # 해석된 설정이 같은 arm 은 파이프라인(리랭커 모델 로드 등)을 공유한다
     defaults = {}
-    ledger = []
+    ledger = ScopedLedger()  # 임베딩 계량기 원장 — 문항 scope 별로 나눠 담는다(타임아웃 뒤 늦은 호출이 다음 문항에 섞이지 않게)
+    warned = False
+    typical_cost = float(setup.estimate["totals"]["cost_usd_typical"])
     first_cfg = next(iter(setup.arm_cfgs.values()))
     first_cfg["_index_dimension"] = json.loads(
         (Path(first_cfg["data"]["index_dir"]) / "index_meta.json").read_text()
@@ -416,21 +449,40 @@ def _execute(a, sha, setup, budget, sets):
                 if item["qid"] in done:
                     continue
                 EvalItem.model_validate(item)
-                ledger.clear()
+                scope = f"{e.arm}/{e.set}/r{e.draw}/{item['qid']}"
                 trace = {}
                 started = datetime.now()
+                fut = None
                 if a.timeout_mode == "server":
-                    # 운영 서버와 같은 한도·스레드 규칙. 시간 초과 시 그 문항의 호출 기록(llm_calls)은 받지 못한다(알려진 한계 — Budget 은 별도로 센다)
-                    result, ms = answer_with_timeout(pipe, item["question"], server_timeout, trace)
+                    # 운영 서버와 같은 한도·스레드 규칙(answer_with_timeout 과 같은 상태·예외 매핑). 작업 스레드에 문항 scope 를 건다
+                    result, ms, fut = run_scoped(
+                        pipe, item["question"], server_timeout, trace, scope
+                    )
                     timeout_s = server_timeout
                 else:
                     t0 = time.perf_counter()
-                    result = pipe.answer(item["question"], Deadline(cfg["timeout_s"]), trace)
+                    with scope_context(scope):
+                        result = pipe.answer(item["question"], Deadline(cfg["timeout_s"]), trace)
                     ms = (time.perf_counter() - t0) * 1000
                     timeout_s = cfg["timeout_s"]
                     if ms > timeout_s * 1000:
                         result.status = Status.TIMEOUT
-                result.llm_calls += list(ledger)
+                # 기록의 호출 목록은 '결과를 받은(또는 시간 초과로 포기한) 시점'에 닫는다 — 이후 늦은 호출은 이 기록이 아니라 late·원장에만 남는다
+                result.llm_calls += ledger.close(scope)
+                # 시간 초과: 작업 스레드는 취소할 수 없다. 끝나기를 제한 시간 기다려(settled) 늦은 호출·비용을 원장에 확정한다.
+                settled = True
+                if result.status == Status.TIMEOUT and fut is not None:
+                    settled = drain(fut, a.drain_s)
+                record = RunRecord(
+                    **result.model_dump(),
+                    run_id=f"{e.arm}-{e.set}-r{e.draw}",
+                    qid=item["qid"],
+                    config_name=e.arm,
+                    git_sha=sha,
+                    started_at=started,
+                    latency_ms=ms,
+                    retries=sum(c.attempt > 0 for c in result.llm_calls),
+                )
                 record = RunRecord(
                     **result.model_dump(),
                     run_id=f"{e.arm}-{e.set}-r{e.draw}",
@@ -442,10 +494,17 @@ def _execute(a, sha, setup, budget, sets):
                     retries=sum(c.attempt > 0 for c in result.llm_calls),
                 )
                 raw = record.model_dump(mode="json")
+                observed = usage_for_record(read_ledger(budget.ledger_path), scope)
+                # 사용량 상태: 원장에 완결된 호출만 있고(settled·UNKNOWN 0·실패 0) 호출 기록이 유실되지 않았을 때만 KNOWN. 아니면 관측된 하한(추정하지 않음)
+                known = settled and observed["complete"] and observed["failed_calls"] == 0
                 harness = {
                     "timeout_mode": a.timeout_mode,
                     "timeout_s": timeout_s,
                     "usage_complete": usage_is_complete(result),
+                    "scope": scope,
+                    "settled": settled,
+                    "usage_status": "KNOWN_FROM_LEDGER" if known else "UNKNOWN_LOWER_BOUND",
+                    "usage_observed": observed,
                 }
                 # 비싼 LLM 결과(records·trace)를 먼저 저장하고 그 다음 변환 행을 추가한다. 변환 전에 끊기거나 변환이 실패해도
                 # 다음 시작의 reconcile_run 이 저장된 기록만으로 api 행을 복구한다(LLM 재호출 없음).
@@ -455,6 +514,17 @@ def _execute(a, sha, setup, budget, sets):
                 print(
                     "DONE", e.arm, e.set, e.draw, item["qid"], result.status, round(ms), flush=True
                 )
+                if not warned and typical_cost and budget.cost > 1.5 * typical_cost:
+                    warned = True  # 실제 비용이 사전 추정(전형)을 넘기 시작했다 — 중단은 승인 상한이 한다. 알리기만 한다
+                    print(
+                        f"COST-WARN 누적 ${budget.cost:.4f} > 사전 전형 추정 ${typical_cost:.4f} × 1.5 — 승인 상한(${budget.max_cost})에서 중단된다",
+                        flush=True,
+                    )
+                if not settled:
+                    raise UnsettledTimeout(
+                        f"{scope}: 시간 초과 작업이 {a.drain_s}s 안에 끝나지 않았다(취소 불가) — 늦은 호출·비용이 확정되지 않아 실행을 중단한다. "
+                        "이 문항은 TIMEOUT 으로 기록됐고 사용량은 UNKNOWN_LOWER_BOUND 다. 같은 --out 으로 재개하면 다음 문항부터 이어간다"
+                    )
             report(e.arm, e.set, items)
     for name, g in graders.items():
         print("JUDGE", name, g.cost, g.tokens, flush=True)

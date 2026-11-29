@@ -2,7 +2,7 @@
 `Budget`·`install_*`·승인 스키마 v2 검증을 **재사용(이식)**한 것이다. 새 기능을 만든 것이 아니라 다음만 일반화했다:
 - 호출 종류를 chat(파이프라인)·judge(채점기)·embedding 으로 나누고 각각 호출 수 상한을 둔다(원본: chat·embedding).
 - 승인 기록을 특정 단계(stage)·청크 해시 대신 **계획 해시(plan_sha256)** 에 묶는다 — 다른 계획에 승인을 재사용할 수 없다.
-- 사용량 상태를 파일로 남겨(budget_state.json·budget_ledger.jsonl) 중단 후 재개해도 **누적**으로 상한을 적용한다.
+- 호출별 이벤트 원장(start→end, 문항 scope 포함)이 정본이다. 중단 후 재개하면 원장에서 다시 계산해 **누적**으로 상한을 적용하고, 응답을 못 받은 호출은 사용량 UNKNOWN 으로 센다(추정 금지).
 - 비용 상한이 호출 전 최악 추정으로 한 번 더 막는다(원본 방식 그대로).
 
 한계(원본과 같음): 이 가드는 **공급자가 강제하는 지출 한도가 아니다**. 호출 수는 로컬 하드 상한, 비용은 근사다. 시간 초과·실패·SDK 숨은
@@ -20,6 +20,8 @@ import threading
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
+
+from .scope_ctx import current_scope
 
 
 class BudgetAbort(BaseException):
@@ -172,10 +174,15 @@ def load_approval(path: Path | None, plan: Mapping[str, Any]) -> tuple[dict | No
 
 # ───────────────────────────── 실행 중 예산 ─────────────────────────────
 class Budget:
-    """chat/judge/embedding 호출 수는 로컬 하드 상한, 비용은 근사 가드. 공급자 한도가 아니다.
+    """chat/judge/embedding 호출 수는 로컬 하드 상한, 비용은 로컬 근사 가드. **공급자가 강제하는 지출 한도가 아니다.**
 
     안전장치(원본 이식): 호출 전 최악 비용 검증, 직렬 호출(전역 락), 정지 파일 감지, HTTP 429 중단, 사용량 확인 불가 시 이후 호출 차단.
-    추가: 호출 종류별 상한, 상태·원장 파일 보존(중단돼도 사용량이 남고 재개 시 누적).
+    추가(평가 하네스용):
+    - 호출 종류별 상한, 호출별 이벤트 원장(start → end), 문항 scope 귀속(`scope_ctx`).
+    - **원장이 정본**이다. 재개할 때 원장에서 호출 수·비용·토큰을 다시 계산한다(상태 파일은 캐시일 뿐 — 원장과 다르면 원장을 따른다).
+      start 만 있고 end 가 없는 호출(응답을 받기 전에 끊김·시간 초과)은 **사용량 UNKNOWN** 으로 센다. 비용은 추정해서 더하지 않고,
+      호출 직전에 계산해 둔 최악 상한을 `reserved_unknown_usd` 로 **따로 예약**해 비용 상한 검사에만 쓴다(측정값 `cost` 와 섞지 않는다).
+    - 실패한 호출(예외)은 end(error) 로 남긴다 — 제공사가 이미 처리했을 수 있어 사용량은 UNKNOWN(failed_calls).
     """
 
     KINDS = ("chat", "judge")
@@ -209,16 +216,24 @@ class Budget:
         self.calls = {"chat": 0, "judge": 0, "embedding": 0}
         self.cost_by = {"chat": 0.0, "judge": 0.0, "embedding": 0.0}
         self.tokens = {"in": 0, "out": 0, "emb": 0}
+        self.unknown_usage_calls = 0  # end 가 없는 start(사용량 UNKNOWN)
+        self.reserved_unknown_usd = 0.0  # 위 호출들의 호출 직전 최악 상한 합(예약, 측정값 아님)
+        self.failed_calls = 0  # 예외로 끝난 호출(사용량 UNKNOWN)
+        self.reconciled_from_ledger = False
         self.lock = threading.RLock()
         self.rate_limited = False
         self.usage_unavailable = False
         self.stopped_by_flag = False
         self.aborted: str | None = None
         self._local = threading.local()
-        if self.state_path is not None and self.state_path.exists():
+        self._seq = 0
+        self._open: dict[str, float] = {}  # 진행 중 호출 id → 최악 상한
+        if self.ledger_path is not None and self.ledger_path.exists():
+            self._rebuild_from_ledger()
+        elif self.state_path is not None and self.state_path.exists():
             self._load_prior()
 
-    # ── 상태 보존 ──
+    # ── 상태·원장 ──
     def _load_prior(self) -> None:
         prior = json.loads(Path(self.state_path).read_text(encoding="utf-8"))
         for k in self.calls:
@@ -228,6 +243,50 @@ class Budget:
         for k in self.tokens:
             self.tokens[k] = int(prior.get("tokens", {}).get(k, 0))
 
+    def _rebuild_from_ledger(self) -> None:
+        """원장(start/end 이벤트)에서 사용량을 다시 계산한다. 상태 파일이 있고 다르면 원장을 따르고 reconciled 로 표시한다."""
+        rows = [
+            json.loads(x)
+            for x in Path(self.ledger_path).read_text(encoding="utf-8").splitlines()
+            if x.strip()
+        ]
+        ends = {r["id"]: r for r in rows if r.get("event") == "end"}
+        legacy_rows = [r for r in rows if "event" not in r]  # 이전 형식(호출 후 한 줄) 호환
+        for r in legacy_rows:
+            k = r.get("kind", "chat")
+            self.calls[k] += 1
+            self.cost_by[k] += float(r.get("cost_usd", 0.0))
+            self.tokens["in"] += int(r.get("in", 0))
+            self.tokens["out"] += int(r.get("out", 0))
+            self.tokens["emb"] += int(r.get("tokens", 0)) if k == "embedding" else 0
+        for r in rows:
+            if r.get("event") != "start":
+                continue
+            self._seq = (
+                max(self._seq, int(r["id"].split("-")[-1]) + 1) if "-" in r["id"] else self._seq
+            )
+            self.calls[r["kind"]] += 1
+            e = ends.get(r["id"])
+            if e is None:
+                self.unknown_usage_calls += 1
+                self.reserved_unknown_usd += float(r.get("worst_usd", 0.0))
+            elif e.get("error"):
+                self.failed_calls += 1
+            else:
+                self.cost_by[r["kind"]] += float(e.get("cost_usd", 0.0))
+                self.tokens["in"] += int(e.get("in", 0))
+                self.tokens["out"] += int(e.get("out", 0))
+                self.tokens["emb"] += int(e.get("tokens", 0)) if r["kind"] == "embedding" else 0
+        if self.state_path is not None and self.state_path.exists():
+            prior = json.loads(Path(self.state_path).read_text(encoding="utf-8"))
+            if (
+                prior.get("calls") != self.calls
+                or abs(prior.get("cost_usd", 0.0) - round(self.cost, 6)) > 1e-6
+            ):
+                self.reconciled_from_ledger = (
+                    True  # 상태 파일이 원장과 달랐다(중단 시점 차이) — 원장 기준으로 되돌렸다
+                )
+
     def snapshot(self) -> dict:
         return {
             "calls": dict(self.calls),
@@ -236,11 +295,15 @@ class Budget:
             "cost_usd_by": {k: round(v, 6) for k, v in self.cost_by.items()},
             "max_cost_usd": self.max_cost,
             "tokens": dict(self.tokens),
+            "unknown_usage_calls": self.unknown_usage_calls,
+            "reserved_unknown_usd": round(self.reserved_unknown_usd, 6),
+            "failed_calls": self.failed_calls,
+            "reconciled_from_ledger": self.reconciled_from_ledger,
             "aborted": self.aborted,
             "rate_limited": self.rate_limited,
             "usage_unavailable": self.usage_unavailable,
             "stopped_by_flag": self.stopped_by_flag,
-            "note": "로컬 근사 가드 — 공급자가 강제하는 지출 한도가 아님",
+            "note": "로컬 근사 가드 — 공급자가 강제하는 지출 한도가 아님. unknown_usage_calls·failed_calls 의 사용량은 UNKNOWN(추정하지 않음)",
         }
 
     def persist(self) -> None:
@@ -257,6 +320,66 @@ class Budget:
         self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
         with self.ledger_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            f.flush()
+
+    def _start(self, kind: str, worst: float) -> str:
+        """호출 직전: start 이벤트를 먼저 남긴다(호출 중에 끊겨도 흔적이 남는다)."""
+        with self.lock:
+            cid = f"c-{self._seq}"
+            self._seq += 1
+            self._open[cid] = worst
+        self._ledger(
+            {
+                "event": "start",
+                "id": cid,
+                "kind": kind,
+                "scope": current_scope(),
+                "worst_usd": worst,
+            }
+        )
+        return cid
+
+    def end_call(
+        self,
+        cid: str,
+        kind: str,
+        *,
+        input_tokens: int = 0,
+        output_tokens: int = 0,
+        tokens: int = 0,
+        error: str | None = None,
+    ) -> None:
+        """호출 직후: end 이벤트(응답 사용량 또는 오류)를 남기고 측정값을 누적한다."""
+        with self.lock:
+            self._open.pop(cid, None)
+            if error:
+                self.failed_calls += 1
+                self._ledger({"event": "end", "id": cid, "error": error[:200]})
+                self.persist()
+                return
+            if kind == "embedding":
+                if tokens <= 0:
+                    self.usage_unavailable = True
+                self.tokens["emb"] += max(0, tokens)
+                c = tokens * self.emb_price / 1_000_000
+            else:
+                if input_tokens <= 0 and output_tokens <= 0:
+                    self.usage_unavailable = True
+                self.tokens["in"] += max(0, input_tokens)
+                self.tokens["out"] += max(0, output_tokens)
+                c = (input_tokens * self.in_price + output_tokens * self.out_price) / 1_000_000
+            self.cost_by[kind] += c
+            self._ledger(
+                {
+                    "event": "end",
+                    "id": cid,
+                    "in": input_tokens,
+                    "out": output_tokens,
+                    "tokens": tokens,
+                    "cost_usd": c,
+                }
+            )
+            self.persist()
 
     @property
     def cost(self) -> float:
@@ -282,9 +405,12 @@ class Budget:
             raise BudgetAbort(self.aborted)
 
     def _guard_cost(self, worst: float) -> None:
-        if self.max_cost is not None and self.cost + worst > self.max_cost:
+        # 측정 비용 + UNKNOWN 호출의 예약 상한 + 진행 중 호출의 최악 상한 + 이번 호출의 최악 추정
+        in_flight = sum(self._open.values())
+        total = self.cost + self.reserved_unknown_usd + in_flight + worst
+        if self.max_cost is not None and total > self.max_cost:
             self._abort(
-                f"비용 보호: 누적 ${self.cost:.4f} + 다음 호출 최악 추정 ${worst:.4f} > 한도 ${self.max_cost}"
+                f"비용 보호: 누적 ${self.cost:.4f} + UNKNOWN 예약 ${self.reserved_unknown_usd:.4f} + 진행 중 최악 ${in_flight:.4f} + 다음 호출 최악 추정 ${worst:.4f} > 한도 ${self.max_cost}"
             )
 
     def _kind(self) -> str:
@@ -303,46 +429,44 @@ class Budget:
 
         return _Ctx()
 
-    def before_chat(self, user_chars: int, max_tokens: int, kind: str | None = None) -> str:
+    def before_chat(
+        self, user_chars: int, max_tokens: int, kind: str | None = None
+    ) -> tuple[str, str]:
+        """(종류, 호출 id). 재시도도 백엔드 호출마다 이 검사를 통과해야 한다(재시도 = 새 호출)."""
         kind = kind or self._kind()
-        self.check_stop()
-        cap = self.max[kind]
-        if cap is not None and self.calls[kind] >= cap:
-            self._abort(f"{kind} 호출 예산 {cap} 소진")
-        if self.max_output_cap is not None and max_tokens > self.max_output_cap:
-            self._abort(
-                f"출력 토큰 상한 초과 요청: max_tokens {max_tokens} > 승인된 상한 {self.max_output_cap}"
-            )
-        self._guard_cost((user_chars * self.in_price + max_tokens * self.out_price) / 1_000_000)
-        self.calls[kind] += 1
-        return kind
+        with self.lock:
+            self.check_stop()
+            cap = self.max[kind]
+            if cap is not None and self.calls[kind] >= cap:
+                self._abort(f"{kind} 호출 예산 {cap} 소진")
+            if self.max_output_cap is not None and max_tokens > self.max_output_cap:
+                self._abort(
+                    f"출력 토큰 상한 초과 요청: max_tokens {max_tokens} > 승인된 상한 {self.max_output_cap}"
+                )
+            worst = (user_chars * self.in_price + max_tokens * self.out_price) / 1_000_000
+            self._guard_cost(worst)
+            self.calls[kind] += 1
+            return kind, self._start(kind, worst)
 
+    def before_embedding(self, chars: int) -> str:
+        with self.lock:
+            self.check_stop()
+            cap = self.max["embedding"]
+            if cap is not None and self.calls["embedding"] >= cap:
+                self._abort(f"embedding 호출 예산 {cap} 소진")
+            worst = chars * self.emb_price / 1_000_000
+            self._guard_cost(worst)
+            self.calls["embedding"] += 1
+            return self._start("embedding", worst)
+
+    # 이전 시그니처 호환(시험·외부 호출): 원장 id 없이 누적만 한다
     def add_chat_usage(self, kind: str, input_tokens: int, output_tokens: int) -> None:
-        if input_tokens <= 0 and output_tokens <= 0:
-            self.usage_unavailable = True
-        self.tokens["in"] += max(0, input_tokens)
-        self.tokens["out"] += max(0, output_tokens)
-        c = (input_tokens * self.in_price + output_tokens * self.out_price) / 1_000_000
-        self.cost_by[kind] += c
-        self._ledger({"kind": kind, "in": input_tokens, "out": output_tokens, "cost_usd": c})
-        self.persist()
-
-    def before_embedding(self, chars: int) -> None:
-        self.check_stop()
-        cap = self.max["embedding"]
-        if cap is not None and self.calls["embedding"] >= cap:
-            self._abort(f"embedding 호출 예산 {cap} 소진")
-        self._guard_cost(chars * self.emb_price / 1_000_000)
-        self.calls["embedding"] += 1
+        cid = self._start(kind, 0.0)
+        self.end_call(cid, kind, input_tokens=input_tokens, output_tokens=output_tokens)
 
     def add_embedding_usage(self, tokens: int) -> None:
-        if tokens <= 0:
-            self.usage_unavailable = True
-        self.tokens["emb"] += max(0, tokens)
-        c = tokens * self.emb_price / 1_000_000
-        self.cost_by["embedding"] += c
-        self._ledger({"kind": "embedding", "tokens": tokens, "cost_usd": c})
-        self.persist()
+        cid = self._start("embedding", 0.0)
+        self.end_call(cid, "embedding", tokens=tokens)
 
     def note_exception(self, e: BaseException) -> None:
         if getattr(e, "status_code", None) == 429 or type(e).__name__ == "RateLimitError":
@@ -360,19 +484,25 @@ class Budget:
 
 
 def install_backend_budget(llm_client: Any, budget: Budget, *, kind: str | None = None) -> None:
-    """LLMClient 백엔드 호출을 호출 전에 센다. kind="judge" 면 채점 호출로 센다(채점기용), None 이면 스레드의 as_judge 상태를 따른다."""
+    """LLMClient 백엔드 호출을 호출 전에 센다(재시도도 백엔드 호출마다). kind="judge" 면 채점 호출, None 이면 스레드의 as_judge 상태를 따른다."""
     backend = llm_client.backend
     orig = backend.complete
 
     def counted(**kw):
         def run():
-            k = budget.before_chat(
+            k, cid = budget.before_chat(
                 len(kw.get("user", "")) + len(kw.get("system") or ""),
                 int(kw.get("max_tokens") or 0),
                 kind,
             )
-            comp = orig(**kw)
-            budget.add_chat_usage(k, comp.input_tokens, comp.output_tokens)
+            try:
+                comp = orig(**kw)
+            except Exception as e:
+                budget.end_call(cid, k, error=f"{type(e).__name__}: {e}")
+                raise
+            budget.end_call(
+                cid, k, input_tokens=comp.input_tokens, output_tokens=comp.output_tokens
+            )
             return comp
 
         return budget.call(run)
@@ -393,10 +523,14 @@ def install_embedding_guard(budget: Budget, target: Any = None):
         def run():
             inp = kw.get("input")
             chars = sum(len(x) for x in inp) if isinstance(inp, list) else len(inp or "")
-            budget.before_embedding(chars)
-            resp = orig(self, *a, **kw)
+            cid = budget.before_embedding(chars)
+            try:
+                resp = orig(self, *a, **kw)
+            except Exception as e:
+                budget.end_call(cid, "embedding", error=f"{type(e).__name__}: {e}")
+                raise
             usage = getattr(resp, "usage", None)
-            budget.add_embedding_usage(int(getattr(usage, "total_tokens", 0) or 0))
+            budget.end_call(cid, "embedding", tokens=int(getattr(usage, "total_tokens", 0) or 0))
             return resp
 
         return budget.call(run)

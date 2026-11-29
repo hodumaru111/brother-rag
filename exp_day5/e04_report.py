@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from . import extra_facts as xf
+from . import paired_stats as ps
 from . import refusal_taxonomy as tx
 from .suff_audit import load_eval, load_records
 
@@ -94,6 +95,13 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--eval", type=Path, required=True)
     ap.add_argument("--run", type=Path, action="append", required=True)
+    ap.add_argument(
+        "--base-run",
+        type=Path,
+        action="append",
+        default=[],
+        help="기준 arm 의 독립 회차 폴더(반복 가능). 주면 --run(비교 arm 회차들)과 문항 단위 대응 비교를 낸다(참고용)",
+    )
     ap.add_argument("--chunks", type=Path, required=True)
     ap.add_argument("--grade-cache", type=Path, required=True)
     ap.add_argument("--legacy-cache", action="store_true")
@@ -131,6 +139,24 @@ def main(argv=None) -> int:
             traces=load_trace(run),
             sidecar=sidecar,
         )
+    if a.base_run:
+        # 문항 단위 대응 비교(참고용): 반복 회차는 문항별로 접어 한 값으로 — 반복 수를 문항 수로 세지 않는다
+        def tables(runs):
+            ts = []
+            for run in runs:
+                recs = load_records(run)
+                ts.append(
+                    tx.taxonomy_table(
+                        items,
+                        recs,
+                        cached_scores(g, items, recs),
+                        sidecar=sidecar,
+                        traces=load_trace(run),
+                    )
+                )
+            return ts
+
+        out["paired_vs_base"] = ps.paired_report(tables(a.base_run), tables(a.run))
     text = json.dumps(out, ensure_ascii=False, indent=1)
     if a.out:
         a.out.parent.mkdir(parents=True, exist_ok=True)

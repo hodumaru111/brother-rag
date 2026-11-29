@@ -182,7 +182,11 @@ def taxonomy_table(
             sum(v.get("policy_match") is True for v in rows.values()),
             sum(v.get("policy_match") is not None for v in rows.values()),
         ),
-        "interpretation_limit": "소표본(수십 문항) — 5%↔15% 차이는 판별하지 못한다. Wilson 구간이 겹치면 우열 미확정으로 쓴다. 구조적 상태는 의미 정답이 아니다",
+        "interpretation_limit": (
+            "소표본(수십 문항) — 5%↔15% 차이는 판별하지 못한다. Wilson 구간 비중첩은 보수적인 참고 기준일 뿐 통계적 유의성 검정이 아니다. "
+            "같은 문항을 정책별로 반복 평가하므로 반복 회차는 독립 문항이 아니다 — 정책 비교는 문항 단위 대응표와 paired_stats"
+            "(문항 단위 paired bootstrap·부호 검정, 참고용)로 본다. 구조적 상태는 의미 정답이 아니다"
+        ),
         "rows": rows,
     }
 

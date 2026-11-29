@@ -57,6 +57,32 @@ EXISTING_SETS: dict[str, dict[str, str]] = {
 }
 
 
+# 기존 문항에서 만든 파생 평가셋(새 문항이 아님). 독립 Gold 검수가 끝나지 않았으므로 DIAGNOSTIC 으로만 쓴다.
+DERIVED_SETS: dict[str, dict[str, str]] = {
+    "no_ev36": {
+        "path": "(파생) 기존 근거 없음 고유 36문항 — write_unique_no_evidence_set",
+        "state": "DIAGNOSTIC",
+        "note": "Gold 상태 unspecified 34·DRAFT_A 2 — 독립 검수 미완. 진단용으로만 쓰고 일반화·정상 거부율의 일반 수치로 인용하지 않는다",
+    },
+}
+
+
+# final_live 평가셋 이름 → 등록 이름
+SET_ALIASES = {"dev30": "dev_team", "c": "max30c_heldout"}
+
+
+def set_state(name: str) -> dict[str, str]:
+    """평가셋 이름 → 상태·허용 표현. 등록되지 않은 세트는 DIAGNOSTIC(보수적 — 일반화를 주장하지 않는다)."""
+    name = SET_ALIASES.get(name, name)
+    rec = EXISTING_SETS.get(name) or DERIVED_SETS.get(name)
+    state = rec["state"] if rec else "DIAGNOSTIC"
+    return {
+        "state": state,
+        "claim": CLAIMS[state],
+        "note": rec["note"] if rec else "미등록 세트 — 진단용으로만",
+    }
+
+
 @dataclass
 class SetState:
     name: str

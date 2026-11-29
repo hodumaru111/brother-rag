@@ -171,7 +171,11 @@ def test_usage_is_persisted_and_cumulative_across_restarts(tmp_path):
     call(c1, 2)
     st = json.loads((tmp_path / "state.json").read_text(encoding="utf-8"))
     assert st["calls"]["chat"] == 2 and st["tokens"]["in"] == 200 and st["cost_usd"] > 0
-    assert len((tmp_path / "ledger.jsonl").read_text(encoding="utf-8").splitlines()) == 2
+    ev = [
+        json.loads(x)["event"]
+        for x in (tmp_path / "ledger.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert ev.count("start") == 2 and ev.count("end") == 2  # 호출마다 start→end 이벤트
     b2 = budget(tmp_path)  # 재개: 이전 사용량에서 이어서 센다(상한은 누적)
     assert b2.calls["chat"] == 2
     c2 = client(Backend())

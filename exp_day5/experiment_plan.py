@@ -70,11 +70,19 @@ class Arm:
     couples: tuple[str, ...] = ()  # 분리하지 못하는 결합 요소 → 결합 실험 필요 표시
     needs: tuple[str, ...] = ()  # 필요한 자산 표지(d1, facts, v7-page-data, brochure-embedding …)
     notes: str = ""
+    # 구성의 성격: native(그 구성 그대로) | data-unified-comparison(D1 로 데이터를 통일한 비교 구성 — 과거 운영 모델 재현 아님) |
+    # historical-reproduction-candidate(원본 데이터 위 과거 설정 재현 후보 — 현재 코드 위에서의 설정 재현일 뿐 과거 코드·점수 재현이 아님)
+    fidelity: str = "native"
 
 
 # 하네스 호환: 기존 final_live.ARMS 의 키 의미(prompt/coverage/hint) + CX 가지의 partial/order
 LEGACY: dict[str, Arm] = {
-    "v16": Arm("v16", "baseline", changes=(), notes="기준선(#143/#144 = bge_v16)"),
+    "v16": Arm(
+        "v16",
+        "baseline",
+        changes=(),
+        notes="기준선 = 현재 main 의 bge_v16(= #144 코드). #143 과 동치가 아니다 — n_a144 주석 참조",
+    ),
     "v17": Arm("v17", "legacy", pipe={"prompt": "v17_subq_safe"}, vs="v16", changes=("prompt",)),
     "coverage": Arm(
         "coverage", "legacy", pipe={"coverage": True}, vs="v16", changes=("selector.coverage",)
@@ -196,7 +204,8 @@ def build_e03_arms(v7_cfg: Mapping[str, Any], lean_cfg: Mapping[str, Any]) -> di
         vs=None,
         couples=("data: V7 설정은 쪽 단위 청크 기준으로 튜닝됨(청킹·길이 변수가 함께 바뀜)",),
         needs=("d1",),
-        notes="사다리 시작점: V7(llm rerank 40·verify_v4·top_k 8) 설정을 D1 데이터 위에서 그대로",
+        fidelity="data-unified-comparison",
+        notes="사다리 시작점: V7 계열 설정(llm rerank 40·verify_v4·top_k 8)을 D1 데이터 위에 적용한 **비교 구성**. Day-2 당시 실제 운영 V7(쪽 단위 1,108청크·그때의 코드)이 아니다",
     )
     prev_over = dict(base_d1)
     prev = "e03_v7_d1"
@@ -214,6 +223,7 @@ def build_e03_arms(v7_cfg: Mapping[str, Any], lean_cfg: Mapping[str, Any]) -> di
             vs=prev,
             couples=COUPLES[name],
             needs=("d1",),
+            fidelity="data-unified-comparison",
         )
         prev = an
     for name, _ in GROUPS:
@@ -229,6 +239,7 @@ def build_e03_arms(v7_cfg: Mapping[str, Any], lean_cfg: Mapping[str, Any]) -> di
             vs="e03_lean_d1",
             couples=COUPLES[name],
             needs=("d1",),
+            fidelity="data-unified-comparison",
         )
     arms["e03_lean_d1"] = Arm(
         "e03_lean_d1",
@@ -238,7 +249,8 @@ def build_e03_arms(v7_cfg: Mapping[str, Any], lean_cfg: Mapping[str, Any]) -> di
         changes=("data: lean(4종 sub400) → D1",),
         vs=None,
         needs=("d1",),
-        notes="사다리 끝점 = 역방향의 기준. 끝점 설정 == lean 설정(시험으로 고정)",
+        fidelity="data-unified-comparison",
+        notes="사다리 끝점 = 역방향의 기준. 끝점 설정 == lean 설정(시험으로 고정). 데이터는 D1 로 통일한 비교 구성",
     )
     arms["e03_v7_page"] = Arm(
         "e03_v7_page",
@@ -251,7 +263,8 @@ def build_e03_arms(v7_cfg: Mapping[str, Any], lean_cfg: Mapping[str, Any]) -> di
             "브로슈어 근거 문항은 이 데이터에 답이 없다 → 비교는 브로슈어 근거 없는 문항 부분집합으로",
         ),
         needs=("v7-page-data",),
-        notes="데이터·청킹 축 단독 비교. 브로슈어 포함 쪽 단위 색인은 없다(14쪽 임베딩은 별도 승인, 이번 범위 아님)",
+        fidelity="historical-reproduction-candidate",
+        notes="데이터·청킹 축 단독 비교. V7 원본 데이터 위의 V7 설정 — 과거 운영 V7 의 **재현 후보**이나 현재 main 코드 위에서의 설정 재현이며 Day-2 점수의 재현이 아니다. 브로슈어 포함 쪽 단위 색인은 없다(14쪽 임베딩은 별도 승인, 이번 범위 아님)",
     )
     return arms
 
@@ -264,7 +277,7 @@ def native_arms() -> dict[str, Arm]:
             "native",
             CFG_BGE_V16,
             changes=("A #144 현구성 그대로",),
-            notes="#143 ≡ #144(파이프라인 동일, #143 은 하네스가 companion 을 하드코딩했을 뿐)",
+            notes="A #144 를 **대표 후보로 선택**했다(실행 비용 절감). #143 과 동치라서 합친 것이 아니다 — 해석된 설정은 api.companion_footnotes 하나만 다르나(#143 하네스는 companion=True 를 하드코딩) 코드 경로가 다르다: #144 는 rows_quota 일 때 행 후보 풀 ×3(rows_pool_factor)과 질문 관련도 행 정렬(order_rows(question))을 쓴다. 현재 main 코드로는 #143 동작을 재현할 수 없어 #143 arm 은 두지 않는다(저장된 #143 기록만 참고)",
             needs=("d1", "facts"),
         ),
         "n_v16cx": Arm(
@@ -504,6 +517,17 @@ def family_of(cfg: Mapping[str, Any]) -> str:
     return "v7" if heavy else "lean"
 
 
+def chat_stages(cfg: Mapping[str, Any]) -> dict[str, int]:
+    """문항당 전형 chat 호출의 단계별 개수(설정의 단계 on/off 에서 도출). 합 == chat_calls_per_question 의 전형."""
+    opt = cfg.get("optimization", {})
+    return {
+        "rewrite": int(bool(opt.get("rewrite", {}).get("enabled"))),
+        "rerank": int(bool(opt.get("llm_rerank", {}).get("enabled"))),
+        "generate": 1,
+        "verify": int(bool(opt.get("verify", {}).get("enabled"))),
+    }
+
+
 def chat_calls_per_question(cfg: Mapping[str, Any]) -> tuple[float, float]:
     """(전형, 최대) 문항당 chat 호출 수 — 설정의 단계 on/off 와 재시도에서 도출."""
     opt = cfg.get("optimization", {})
@@ -638,6 +662,7 @@ def estimate_plan(
                 "questions_total": len(e.qids),
                 "questions_remaining": n,
                 "chat_calls_typical": round(chat_typ, 1),
+                "chat_by_stage_typical": {k: v * n for k, v in chat_stages(cfg).items()},
                 "chat_calls_max": chat_max,
                 "embedding_calls_typical": round(emb_typ, 1),
                 "embedding_calls_max": emb_max,

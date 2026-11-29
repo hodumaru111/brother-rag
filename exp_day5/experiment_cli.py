@@ -14,10 +14,16 @@ from typing import Any
 
 from . import experiment_plan as ep
 from .budget_guard import Budget, load_approval
+from .eval_registry import set_state
 from .llm_grade import GRADING_POLICY, SCHEMA_VERSION, prompt_sha256
 from .run_resume import sha256_file
 
 BROCHURE_PREFIX = "bro_"
+LADDER_CAVEAT = (
+    "E-03 사다리는 설정 그룹을 한 번에 하나씩 바꾸지만 그룹 사이 상호작용(couples)이 있을 수 있다. 단일 순서(순방향)나 역방향 한 가지의 결과만으로 "
+    "개별 기술의 독립적인 인과효과를 확정하지 않는다. 순방향·역방향이 어긋나거나 결합 표시 그룹에서 효과가 보이면 결합 arm 을 후속 실험으로 기록한다. "
+    "e03_v7_d1 은 D1 로 데이터를 통일한 비교 구성이며 Day-2 당시 실제 운영 V7 의 재현이 아니다."
+)
 
 
 def needs_brochure(item: Mapping[str, Any]) -> bool:
@@ -40,6 +46,9 @@ class Setup:
     excluded: dict[str, list[str]] = field(
         default_factory=dict
     )  # arm → 데이터에 근거가 없어 뺀 qid
+    set_states: dict[str, dict[str, str]] = field(
+        default_factory=dict
+    )  # 평가셋 → 상태(DEV/DIAGNOSTIC …)·허용 표현
 
 
 def grade_contract(model: str) -> dict[str, Any]:
@@ -138,8 +147,18 @@ def build_setup(
     fps = {n: ep.arm_fingerprint(arms[n], loader) for n in arm_names}
     plan_sha = ep.plan_sha256(entries, fps, set_sha, contract)
     estimate["plan_sha256"] = plan_sha
+    states = {n: set_state(n) for n in rows_by_set}
     return Setup(
-        arms, entries, arm_cfgs, items_by_set, estimate, preflight, plan_sha, contract, excluded
+        arms,
+        entries,
+        arm_cfgs,
+        items_by_set,
+        estimate,
+        preflight,
+        plan_sha,
+        contract,
+        excluded,
+        states,
     )
 
 
@@ -159,6 +178,8 @@ def write_plan(out: Path, s: Setup, *, mode: str, name: str = "plan.json") -> Pa
                 "vs": a.vs,
                 "couples": list(a.couples),
                 "needs": list(a.needs),
+                "fidelity": a.fidelity,
+                "notes": a.notes,
                 "excluded_qids": s.excluded.get(n, []),
             }
             for n, a in s.arms.items()
@@ -167,6 +188,8 @@ def write_plan(out: Path, s: Setup, *, mode: str, name: str = "plan.json") -> Pa
         "entries": [
             {"arm": e.arm, "set": e.set, "draw": e.draw, "n": len(e.qids)} for e in s.entries
         ],
+        "ladder_caveat": LADDER_CAVEAT,
+        "set_states": s.set_states,
         "estimate": s.estimate,
         "note": "계획·추정만 — 유료 호출 0. 승인 기록은 이 plan_sha256 에 묶어야 한다(budget_guard.validate_approval)",
     }
@@ -246,13 +269,23 @@ def write_report_md(
     if s is not None:
         L += [
             "",
+            "## 평가셋 상태(일반화 주장 범위)",
+            "| 평가셋 | 상태 | 허용되는 표현 |",
+            "|---|---|---|",
+        ]
+        for n, st in s.set_states.items():
+            L.append(f"| {n} | {st['state']} | {st['claim']} |")
+        L += [
+            "",
+            f"> {LADDER_CAVEAT}",
+            "",
             "## 구성(arm)별 변경 요소",
-            "| arm | 그룹 | 비교 대상 | 바뀌는 것 | 결합(분리 불가) |",
-            "|---|---|---|---|---|",
+            "| arm | 그룹 | 성격 | 비교 대상 | 바뀌는 것 | 결합(분리 불가) |",
+            "|---|---|---|---|---|---|",
         ]
         for n, a in s.arms.items():
             L.append(
-                f"| {n} | {a.group} | {a.vs or '-'} | {'; '.join(a.changes) or '-'} | {'; '.join(a.couples) or '-'} |"
+                f"| {n} | {a.group} | {a.fidelity} | {a.vs or '-'} | {'; '.join(a.changes) or '-'} | {'; '.join(a.couples) or '-'} |"
             )
     if budget is not None:
         L += [

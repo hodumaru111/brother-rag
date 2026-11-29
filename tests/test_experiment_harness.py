@@ -61,7 +61,7 @@ class SlowPipe(FakePipe):
         return super().answer(question, deadline, trace)
 
 
-def invoke(env, argv, pipe=None, *, grader=None, builds=None):
+def invoke(env, argv, pipe=None, *, grader=None, builds=None, meter=None):
     pipe = pipe or FakePipe(env.cfg)
 
     def build(cfg):
@@ -75,7 +75,9 @@ def invoke(env, argv, pipe=None, *, grader=None, builds=None):
         patch.object(final_live, "load_config", side_effect=lambda *_: copy.deepcopy(env.cfg)),
         patch.object(final_live, "build_pipeline", side_effect=build),
         patch.object(final_live, "Grader", return_value=grader or env.grader),
-        patch.object(final_live, "embedding_meter", return_value=nullcontext()),
+        patch.object(
+            final_live, "embedding_meter", side_effect=meter or (lambda cfg, ledger: nullcontext())
+        ),
         patch.object(final_live.subprocess, "check_output", return_value=SHA.encode()),
         patch.object(socket.socket, "connect", side_effect=AssertionError("네트워크 호출 금지")),
     ):
@@ -289,7 +291,11 @@ def test_budget_abort_discards_the_interrupted_question_keeps_usage_and_resumes_
         and st["calls"]["chat"] == 8
         and st["cost_usd"] > 0
     )
-    assert len((env.out / "budget_ledger.jsonl").read_text(encoding="utf-8").splitlines()) == 8
+    ev = [
+        json.loads(x)["event"]
+        for x in (env.out / "budget_ledger.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert ev.count("start") == 8 and ev.count("end") == 8  # 호출 8건(= 상한), 호출마다 start→end
     # 상한을 올린 승인(같은 계획 해시)으로 재개 → 남은 문항만 하고 사용량은 누적된다
     roomy = approval_for(plan, env.tmp / "roomy.json", scale=10)
     pipe2 = LLMPipe(env.cfg, n_calls=3)
@@ -333,7 +339,10 @@ def test_server_timeout_mode_matches_production_rule_and_records_timeout(env):
     recs = read_rows(d / "records.jsonl")
     assert {r["status"] for r in recs} == {"timeout"} and all(r["latency_ms"] >= 50 for r in recs)
     h = read_rows(d / "trace.jsonl")[0]["harness"]
-    assert h == {"timeout_mode": "server", "timeout_s": 0.05, "usage_complete": False}
+    assert (h["timeout_mode"], h["timeout_s"], h["usage_complete"]) == ("server", 0.05, False)
+    assert (
+        h["settled"] is True and h["scope"] == "v16/max30/r1/q1"
+    )  # 작업 스레드가 끝나기를 기다려 확정(drain)
     assert json.loads((d / "contract.json").read_text(encoding="utf-8"))["timeout_mode"] == "server"
     api = read_rows(d / "api/records.jsonl")
     assert all(r["abstained"] for r in api)  # 운영과 같이 시간 초과 = 거부 응답
