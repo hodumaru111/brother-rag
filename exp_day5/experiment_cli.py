@@ -186,7 +186,8 @@ def write_plan(out: Path, s: Setup, *, mode: str, name: str = "plan.json") -> Pa
         },
         "preflight": s.preflight,
         "entries": [
-            {"arm": e.arm, "set": e.set, "draw": e.draw, "n": len(e.qids)} for e in s.entries
+            {"arm": e.arm, "set": e.set, "draw": e.draw, "n": len(e.qids), "qids": list(e.qids)}
+            for e in s.entries
         ],
         "ladder_caveat": LADDER_CAVEAT,
         "set_states": s.set_states,
