@@ -107,6 +107,32 @@ def is_not_found_only(answer: str, keep_partial: bool = False) -> bool:
     return only
 
 
+# 핵심 값 없음 거부 (generation.refuse_core_not_found, 기본 꺼짐): 질문이 한 가지만 묻는데 답의 첫 문장이
+# '못 찾음' 서술이면, 뒤에 붙은 문장은 질문의 핵심이 아닌 관련 일반 정보다. 이 답은 정답 대신 주변 정보를
+# 내놓은 것이므로 거부로 본다. 예) "최대 용량(GB)은 설명서에서 확인되지 않습니다. 지원 형식은 FAT32입니다."
+# 여러 가지를 묻는 질문(접속어·물음표 2개 이상)과 값을 묻지 않는 질문은 부분 답변을 지키기 위해 건드리지 않는다.
+_MULTI_ASK = re.compile(
+    r"각각|그리고|또한|또는|또 |어떻게|(이고|하고|이며|으며|이면|되면|하면)[\s,]|[?？].*[?？]"
+)
+
+
+_VALUE_ASK = re.compile(r"몇|얼마")
+_LIST_START = re.compile(r"\s*(?:[-*•]|\d+[.)]|#)")
+
+
+def is_core_not_found(question: str, answer: str) -> bool:
+    """값 하나("몇·얼마")만 묻는 질문인데, 인용 표시를 뺀 답변의 첫 문장이 '못 찾음' 서술인지.
+
+    목록·제목으로 시작하는 답(항목별 답변)은 부분 답변이므로 보지 않는다.
+    """
+    if _MULTI_ASK.search(question) or not _VALUE_ASK.search(question):
+        return False
+    if _LIST_START.match(answer):
+        return False
+    sentences = [s.strip(" -*•\t#") for s in _SENTENCE_SPLIT.split(answer) if s.strip(" -*•\t.。#")]
+    return bool(sentences) and bool(_NOT_FOUND_END.search(sentences[0]))
+
+
 def _citations_ok(text: str, n_chunks: int) -> bool:
     """거부 토큰이 섞이지 않았고, 넣은 근거 번호만 하나 이상 인용한 답변인지."""
     return (
@@ -129,6 +155,7 @@ def generate_answer(
     prompt_options: dict | None = None,
     observe_context: bool = False,
     keep_partial: bool = False,
+    refuse_core_not_found: bool = False,
 ) -> GenerationResult:
     """verify_prompt 가 있으면 초안(거부 토큰이 아닐 때)을 근거와 대조해 고친 답으로 바꾼 뒤 같은 검증을 한다.
 
@@ -208,6 +235,10 @@ def generate_answer(
     if is_not_found_only(answer, keep_partial):
         return GenerationResult(
             status=Status.INSUFFICIENT_EVIDENCE, llm_calls=calls, error_stage="not_found_answer"
+        )
+    if refuse_core_not_found and is_core_not_found(question, answer):
+        return GenerationResult(
+            status=Status.INSUFFICIENT_EVIDENCE, llm_calls=calls, error_stage="core_not_found"
         )
     idx = parse_citations(text, len(chunks))
     if not idx or not answer:

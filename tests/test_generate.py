@@ -581,3 +581,32 @@ def test_keep_partial_answer_option():
     assert is_not_found_only("설명서에서 확인되지 않습니다.", keep_partial=True)
     assert not is_not_found_only(strip_citation_marks(partial), keep_partial=True)
     assert is_not_found_only(strip_citation_marks(partial))
+
+
+# ── 핵심 값 없음 거부 (generation.refuse_core_not_found) ──
+from brag.generate.generator import is_core_not_found  # noqa: E402
+
+
+def test_core_not_found_value_question_with_related_info():
+    q = "USB 메모리 용량은 최대 몇 GB까지인가요?"
+    a = "최대 인식 용량(GB)은 설명서에서 확인되지 않습니다. 지원 형식은 FAT32입니다."
+    assert is_core_not_found(q, a)
+
+
+def test_core_not_found_keeps_answer_when_first_sentence_answers():
+    q = "USB 메모리 용량은 최대 몇 GB까지인가요?"
+    assert not is_core_not_found(q, "최대 32GB까지 인식합니다. 형식은 FAT32입니다.")
+
+
+def test_core_not_found_skips_multi_part_and_non_value_questions():
+    a = "A는 설명서에서 확인되지 않습니다. B는 10초입니다."
+    assert not is_core_not_found("A는 몇 초이고, B는 몇 초인가요?", a)
+    assert not is_core_not_found("A와 B를 각각 몇 초인지 알려 주세요.", a)
+    assert not is_core_not_found("이 설정은 어디에서 바꾸나요?", a)
+
+
+def test_core_not_found_skips_list_answers():
+    q = "최대 용량은 몇 GB인가요?"
+    assert not is_core_not_found(
+        q, "- 최대 용량: 설명서에서 확인되지 않습니다.\n- 형식: FAT32입니다."
+    )

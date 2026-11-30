@@ -1,0 +1,22 @@
+# V16CX+D1 보완 후보 (B, 2026-11-30). 기준: B_hybrid_minmax_v16cx_bro_v3_d1_xrr20_k5_mx_lean.yaml
+# 1) generation.refuse_core_not_found: 값 하나("몇·얼마")만 묻는 질문에 첫 문장부터 '확인되지 않습니다'이고
+#    뒤에 관련 정보만 붙인 답을 거부로 바꾼다 (keep_partial_answer 와 함께 쓸 때 근거 없음 문항이 answered 로 남던 문제).
+# 2) extra_rows.max_chars 200 -> 300: 브로슈어 사양 행 끝의 각주(측정 기준·지원 형식 제한)가 200자에서 잘려 나갔다.
+#    행 개수(max_chunks 4)는 그대로 둔다.
+# 4) prompt_version v16_cx_calc: v16_cx 와 같고, 규칙 1의 "계산하지 않는다"를 "근거 값만으로 계산하고 식을 함께 쓴다"로 바꿈.
+# 5) rewrite.skip_simple: 단일 모델·짧고 단순한 조회 질문은 LLM 질문 재작성을 건너뛴다 (회차 간 검색 흔들림 감소).
+#    조건은 DAY5_s2_v13.yaml 과 같다.
+extends: B_hybrid_minmax_v16cx_bro_v3_d1_xrr20_k5_mx_lean.yaml
+generation:
+  prompt_version: v16_cx_calc
+  refuse_core_not_found: true
+optimization:
+  extra_rows:
+    enabled: true
+    max_chunks: 4
+    max_chars: 300
+  rewrite:
+    skip_simple:
+      enabled: true
+      max_chars: 95
+      complex_pattern: 그리고|이면서|동시에|또는|혹은|제외|비교|각각|조건|경우|다만|지만|두 가지|및|와 |과 |방법|어떻게|절차|순서|단계|설정|오류|메시지|청소|교체|가장|최대|최소|이상|이하|미만|초과|차이|[<>≤≥]
