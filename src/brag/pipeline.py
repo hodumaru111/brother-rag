@@ -335,6 +335,9 @@ class RagPipeline:
         )
         # 부분 답변 유지(generation.keep_partial_answer, 기본 꺼짐): 확인된 서술 뒤 '못 찾음'이 붙은 답을 거부로 바꾸지 않는다
         self.keep_partial_answer = bool(cfg["generation"].get("keep_partial_answer", False))
+        # 핵심 값 없음 거부(generation.refuse_core_not_found, 기본 꺼짐): 한 가지만 묻는 질문에 첫 문장부터
+        # '못 찾음'이고 뒤에 관련 정보만 붙인 답을 거부로 바꾼다 (keep_partial 과 함께 써도 이 경우는 거부)
+        self.refuse_core_not_found = bool(cfg["generation"].get("refuse_core_not_found", False))
         # 근거 순서(optimization.context_order, 기본 그대로): first_last = 1등 근거 맨 앞·2등 근거 맨 뒤 (Lost in the Middle)
         self.context_order = str(opt.get("context_order") or "")
         if self.context_order not in ("", "first_last"):
@@ -908,6 +911,7 @@ class RagPipeline:
                 else {}
             ),
             keep_partial=self.keep_partial_answer,
+            refuse_core_not_found=self.refuse_core_not_found,
         )
         if self.footnote_attach and gen.status == Status.ANSWERED and gen.answer:
             cited = [c for c in (self.store.get(x) for x in gen.citations) if c is not None]
