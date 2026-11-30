@@ -9,6 +9,7 @@ from typing import Any
 @dataclass(frozen=True)
 class CompletenessConfig:
     requirement_aware: bool = False  # F1
+    requirement_safe: bool = False  # F1_SAFE: 점검표 머리말이 근거 계약(전부 근거 없음 → INSUFFICIENT_EVIDENCE)을 우선함을 밝힌다(기본 꺼짐)
     requirement_extended: bool = (
         False  # F1_EXT: F1 의 복합 질문 감지 확장(requirement_aware 와 함께 켠다, 기본 꺼짐)
     )
@@ -34,6 +35,7 @@ class CompletenessConfig:
         return cls(
             requirement_aware=bool(ra.get("enabled")),
             requirement_extended=bool(ra.get("enabled")) and bool(ra.get("extended", False)),
+            requirement_safe=bool(ra.get("enabled")) and bool(ra.get("safe", False)),
             relation_check=bool(rc.get("enabled")),
             relation_attach=bool(rc.get("enabled")) and bool(rc.get("attach", False)),
             selective_verify=bool(sv.get("enabled")),

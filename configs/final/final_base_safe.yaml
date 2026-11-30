@@ -1,0 +1,9 @@
+extends: final_base.yaml
+# F1_SAFE 후보 = FINAL_BASE(#144 + F1) + 점검표 머리말이 근거 계약(규칙 3: 핵심 요구 전부 근거 없음 → INSUFFICIENT_EVIDENCE)을 우선함을 밝힘.
+# 독립 평가(B, 11/30)에서 F1 점검표가 근거 없음 문항의 정상 거부를 7/8 → 1/8 로 떨어뜨린 회귀에 대한 보완 후보다. LLM 호출·검색·근거 선택 변경 없음.
+# 실제 정상 거부율 회복은 유료 비교 전까지 입증되지 않았다. 기본 FINAL 이 아니다.
+optimization:
+  generation_completeness:
+    requirement_aware:
+      enabled: true
+      safe: true

@@ -509,13 +509,15 @@ class RagPipeline:
         }
         if self.gc.requirement_extended:
             gc["ext_flags"] = list(spec.ext_flags)
+        if self.gc.requirement_safe:
+            gc["safe"] = True
         if self.gc.requirement_aware:
             if self.gc.requirement_extended:
                 from brag.completeness.spec_ext import render_checklist_ext
 
-                block = render_checklist_ext(spec)
+                block = render_checklist_ext(spec, safe=self.gc.requirement_safe)
             else:
-                block = render_checklist(spec)
+                block = render_checklist(spec, safe=self.gc.requirement_safe)
             if block:
                 gen_question += "\n\n" + block
             gc["checklist_chars"] = len(block)

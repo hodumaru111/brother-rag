@@ -13,7 +13,12 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, fields
 
-from brag.completeness.spec import QuestionSpec, analyze_question, render_checklist
+from brag.completeness.spec import (
+    QuestionSpec,
+    analyze_question,
+    checklist_header,
+    render_checklist,
+)
 
 _MODEL = re.compile(r"(?:HL|DCP|MFC)-\w+")
 _SENT = re.compile(r"[?？]|(?<=[.!。])\s+")
@@ -136,11 +141,11 @@ _LINES = {
 }
 
 
-def render_checklist_ext(spec: QuestionSpecExt) -> str:
+def render_checklist_ext(spec: QuestionSpecExt, *, safe: bool = False) -> str:
     """F1 점검표(감지된 기존 구조 줄) + 확장 구조 줄(우선순위 상위 MAX_EXT_LINES 개). 단순 질문이면 빈 문자열."""
     if not spec.needs_checklist:
         return ""
-    base = render_checklist(spec)  # 기존 F1 이 감지한 구조가 없으면 빈 문자열
+    base = render_checklist(spec, safe=safe)  # 기존 F1 이 감지한 구조가 없으면 빈 문자열
     ext = [k for k in spec.ext_flags if not (k == "multi_request" and spec.multi_item)]
     # 기존 F1 이 이미 같은 요구를 점검표에 넣은 경우(전제 수치 확인)는 중복하지 않는다
     if spec.confirmation:
@@ -148,6 +153,5 @@ def render_checklist_ext(spec: QuestionSpecExt) -> str:
     lines = [_LINES[k] for k in ext[:MAX_EXT_LINES]]
     if base:
         return base + ("\n" + "\n".join(lines) if lines else "")
-    header = render_checklist(QuestionSpec(multi_item=True))  # 기존 F1 과 같은 머리말 재사용
-    header = header.split("\n", 1)[0]
+    header = checklist_header(safe)  # 기존 F1 과 같은 머리말 재사용
     return header + "\n" + "\n".join(lines)

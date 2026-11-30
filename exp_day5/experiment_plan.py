@@ -379,6 +379,25 @@ def completeness_arms() -> dict[str, Arm]:
             needs=("d1", "facts"),
             notes="비교 기준 gc_f1 은 저장된 P2a 기록(재사용). 합성 질문 감지 평가만 있고 실제 답변 효과는 미측정",
         ),
+        "gc_f1_safe": Arm(
+            "gc_f1_safe",
+            "completeness",
+            base_config="configs/final/final_base_safe.yaml",
+            changes=(
+                "F1_SAFE: 점검표 머리말이 근거 계약(전부 근거 없음→INSUFFICIENT_EVIDENCE)을 우선(호출 0)",
+            ),
+            vs="gc_f1",
+            needs=("d1", "facts"),
+            notes="독립 평가(B)에서 F1 이 근거 없음 정상 거부를 7/8→1/8 로 떨어뜨린 회귀의 보완 후보. 정상 거부 회복은 미입증",
+        ),
+        "gc_f1_ext_safe": Arm(
+            "gc_f1_ext_safe",
+            "completeness",
+            base_config="configs/final/final_base_ext_safe.yaml",
+            changes=("F1_EXT + F1_SAFE 머리말",),
+            vs="gc_f1_ext",
+            needs=("d1", "facts"),
+        ),
         "gc_f2": Arm(
             "gc_f2",
             "completeness",

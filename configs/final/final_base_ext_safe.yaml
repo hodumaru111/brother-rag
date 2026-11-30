@@ -1,0 +1,7 @@
+extends: final_base_ext.yaml
+# F1_EXT + F1_SAFE 머리말. F1_EXT 는 점검표가 붙는 질문이 더 많아(공식 질문 집계 27% → 72%) 같은 정책 충돌 노출이 더 크다.
+# 검증 전 후보이며 기본 FINAL 이 아니다.
+optimization:
+  generation_completeness:
+    requirement_aware:
+      safe: true

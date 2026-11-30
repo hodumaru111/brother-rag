@@ -115,14 +115,30 @@ def analyze_question(
     )
 
 
-def render_checklist(spec: QuestionSpec) -> str:
-    """질문 뒤에 붙일 답변 점검표. 단순 조회(점검표 불필요)면 빈 문자열 — 프롬프트가 기존과 같다."""
+HEADER = (
+    "[답변 점검표] 아래를 빠짐없이 답에 반영하세요. 근거에 적힌 값은 단위·측정 조건·각주와 함께 쓰고, "
+    '근거에 없는 항목만 "설명서에서 확인되지 않습니다"로 구분하세요. 근거에 없는 값은 만들지 마세요.'
+)
+# F1_SAFE 머리말(requirement_aware.safe, 기본 꺼짐): 근거 계약(프롬프트 규칙 3)이 점검표보다 우선함을 먼저 밝힌다.
+# 기존 머리말은 규칙 3 의 '일부만 근거가 있을 때' 가지만 되풀이하고 '핵심 요구 전부에 근거가 없으면 INSUFFICIENT_EVIDENCE 한 줄' 가지를 빠뜨린 채
+# '빠짐없이 답에 반영'을 요구해, 근거가 전혀 없는 복합 질문에서도 항목별 답변(+관련 설명)으로 기울게 한다(독립 평가에서 정상 거부 7/8 → 1/8).
+HEADER_SAFE = (
+    "[답변 점검표] 근거 계약(규칙 3)이 이 점검표보다 우선합니다. 질문의 핵심 요구 전부에 근거가 없으면 점검표를 쓰지 말고 "
+    '"INSUFFICIENT_EVIDENCE" 한 줄만 출력하고 관련 일반 정보를 덧붙이지 마세요. 일부만 근거가 있으면 근거가 있는 항목만 '
+    '아래대로(값은 단위·측정 조건·각주와 함께) 답하고 나머지는 "설명서에서 확인되지 않습니다"로만 표시하세요. '
+    "질문의 전제가 근거와 다르면 근거의 사실로 바로잡으세요. 근거에 없는 값은 만들지 마세요."
+)
+
+
+def checklist_header(safe: bool = False) -> str:
+    return HEADER_SAFE if safe else HEADER
+
+
+def render_checklist(spec: QuestionSpec, *, safe: bool = False) -> str:
+    """질문 뒤에 붙일 답변 점검표. 단순 조회(점검표 불필요)면 빈 문자열 — 프롬프트가 기존과 같다. safe=True 면 근거 우선 머리말."""
     if not spec.needs_checklist:
         return ""
-    lines = [
-        "[답변 점검표] 아래를 빠짐없이 답에 반영하세요. 근거에 적힌 값은 단위·측정 조건·각주와 함께 쓰고, "
-        '근거에 없는 항목만 "설명서에서 확인되지 않습니다"로 구분하세요. 근거에 없는 값은 만들지 마세요.'
-    ]
+    lines = [checklist_header(safe)]
     if spec.multi_model:
         lines.append(
             f"- 모델별로 따로 확인: {', '.join(spec.models)} "
