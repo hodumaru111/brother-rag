@@ -65,6 +65,7 @@ def main(argv: list[str] | None = None) -> int | None:
         f"{m['tokens']['avg_per_question']} | {m['cost_usd']['per_question']} | "
         f"{m['success_rate']} |"
     )
+    print(f"Evidence 분모 정책: {m['evidence_policy']} (분모 {m['evidence_denominator_n']}문항)")
     if m["n_ungraded"]:
         print(f"⚠ 채점 안 된 문항 {m['n_ungraded']}개: {m['ungraded_qids']}")
 

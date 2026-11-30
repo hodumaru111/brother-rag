@@ -17,7 +17,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from .llm_grade import _key
+from .llm_grade import _key, grade_identity, legacy_row_usable, load_grade_cache
 from .suff_audit import MODEL_CODE, NUM, load_eval, load_records
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,6 +51,16 @@ def main(argv=None) -> int:
     ap.add_argument("--run", type=Path, required=True)
     ap.add_argument("--chunks", type=Path, action="append", required=True)
     ap.add_argument("--grade-cache", type=Path, default=ROOT / ".cache/suff/grade_cache.jsonl")
+    ap.add_argument(
+        "--judge-model",
+        default="",
+        help="새 형식 채점 캐시 조회용 판정 모델명(채점 계약 지문에 포함). 비우면 모델명이 빈 계약만 조회한다",
+    )
+    ap.add_argument(
+        "--legacy-cache",
+        action="store_true",
+        help="옛 형식(질문+답변 키) 채점 캐시 행도 읽는다(역사적 진단 전용, PARSE_FAIL 행은 항상 제외)",
+    )
     ap.add_argument("--out", type=Path)
     a = ap.parse_args(argv)
     items = load_eval(a.eval)
@@ -68,12 +78,7 @@ def main(argv=None) -> int:
                 t = json.loads(ln)
                 trace[t["qid"]] = t
     store = load_chunks(a.chunks)
-    cache = {}
-    if a.grade_cache.exists():
-        for ln in a.grade_cache.read_text(encoding="utf-8").splitlines():
-            if ln.strip():
-                r = json.loads(ln)
-                cache[r["key"]] = r
+    cache, legacy_cache = load_grade_cache(a.grade_cache)
     fun = Counter()
     rows = {}
     for qid, it in items.items():
@@ -89,11 +94,13 @@ def main(argv=None) -> int:
         }
         extra_ids = [c for c in tr.get("extra_rows", []) if c not in tr.get("context", [])]
         stages["ctx"] += [store.get(c, "") for c in extra_ids]
-        gr = (
-            cache.get(_key(it["question"], rec.get("answer", "")))
-            if rec["status"] == "answered"
-            else None
-        )
+        gr = None
+        if rec["status"] == "answered":
+            ans = rec.get("answer", "")
+            gr = cache.get(grade_identity(it, ans, model=a.judge_model))
+            if gr is None and a.legacy_cache:
+                old = legacy_cache.get(_key(it["question"], ans))
+                gr = old if legacy_row_usable(old, len(facts)) else None
         fact_rows = []
         for i, f in enumerate(facts):
             pr = {k: present(f, v) for k, v in stages.items()}

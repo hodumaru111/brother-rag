@@ -46,6 +46,24 @@ def is_hit(hits: list[RetrievalHit], item: EvalItem, k: int) -> bool:
     return False
 
 
+def is_hit_all(hits: list[RetrievalHit], item: EvalItem, k: int) -> bool:
+    """모든 gold 근거(문서+쪽)가 상위 k 안에 있는가(hit_all@k). is_hit(any-gold, OR) 의 의미는 바꾸지 않는다.
+
+    Gold 스키마(GoldEvidence)에는 '대체 가능 근거'를 표시하는 필드가 없고, Evidence 점수도 gold 쪽 전부를 AND 로 센다.
+    따라서 gold_evidence 의 모든 항목을 필수로 본다. gold 가 없으면(근거 없음) 판정하지 않는다(False).
+    """
+    if not item.gold_evidence:
+        return False
+    top = sorted(hits, key=lambda x: x.rank)[:k]
+    return all(
+        any(h.document_id == g.document_id and h.page_start <= g.page <= h.page_end for h in top)
+        for g in item.gold_evidence
+    )
+
+
+EVIDENCE_DENOMINATORS = ("answered_graded", "answerable_all")
+
+
 def _ratio(num: float, den: int) -> float | None:
     return round(num / den, 4) if den else None
 
@@ -56,7 +74,15 @@ def compute_metrics(
     grades: list[Grade] | None = None,
     k: int = 5,
     timeout_ms: float = 60_000,
+    evidence_denominator: str = "answered_graded",
 ) -> dict[str, Any]:
+    """evidence_denominator — Evidence 분모 정책(결과 evidence_policy 에 기록, 두 값은 항상 evidence_by_policy 에도 있다):
+    - "answered_graded"(기본, 기존 동작 유지): 정답형 중 실제로 답했고 채점된 문항만 분모(거부·오류·누락 제외).
+    - "answerable_all": 정답형 전체가 분모, 거부·오류·누락은 0 (대회 기록에 대응하는 내부 정책. 공식 채점기와 같다고 주장하지 않는다).
+      답했는데 채점이 없는 정답형이 있으면 값은 None(미완료).
+    """
+    if evidence_denominator not in EVIDENCE_DENOMINATORS:
+        raise ValueError(f"evidence_denominator 는 {EVIDENCE_DENOMINATORS} 중 하나")
     rec_by = {r.qid: r for r in records}
     grade_by = {g.qid: g for g in (grades or [])}
     n = len(items)
@@ -90,9 +116,24 @@ def compute_metrics(
         if status(it) == Status.ANSWERED and it.qid in grade_by
     ]
 
+    ev_unscored = [
+        it.qid for it in answerable if status(it) == Status.ANSWERED and it.qid not in grade_by
+    ]
+    ev_all = [
+        (grade_by[it.qid].evidence_score or 0.0)
+        if status(it) == Status.ANSWERED and it.qid in grade_by
+        else 0.0
+        for it in answerable
+    ]
+    ev_all_acc = None if ev_unscored else _ratio(sum(ev_all), len(answerable))
+    ev_answered_acc = _ratio(sum(ev_scores), len(ev_scores))
+
     # ── Hit@k (정답형 전체 분모) + 단계별 ──
     hits = sum(
         1 for it in answerable if it.qid in rec_by and is_hit(final_hits(rec_by[it.qid]), it, k)
+    )
+    hits_all = sum(
+        1 for it in answerable if it.qid in rec_by and is_hit_all(final_hits(rec_by[it.qid]), it, k)
     )
     hit_by_stage: dict[str, float | None] = {}
     for st in Stage:
@@ -133,9 +174,22 @@ def compute_metrics(
         "answer_accuracy_partial": _ratio(sum(ans_scores), len(ans_scores)),
         "n_ungraded": len(ungraded),
         "ungraded_qids": ungraded,
-        "evidence_accuracy": _ratio(sum(ev_scores), len(ev_scores)),
+        "evidence_accuracy": ev_answered_acc
+        if evidence_denominator == "answered_graded"
+        else ev_all_acc,
         "n_evidence_graded": len(ev_scores),
+        "evidence_policy": evidence_denominator,
+        "evidence_denominator_n": len(ev_scores)
+        if evidence_denominator == "answered_graded"
+        else len(answerable),
+        "evidence_by_policy": {
+            "answered_graded": ev_answered_acc,
+            "answerable_all": ev_all_acc,
+        },
+        # hit@k = gold 중 하나라도(OR). hit_all@k = gold 전부(AND, 다중 필수 근거 진단). Gold 에 대체 근거 표기가 없어 전부 필수로 본다
         f"hit@{k}": _ratio(hits, len(answerable)),
+        f"hit_all@{k}": _ratio(hits_all, len(answerable)),
+        "n_multi_gold": sum(1 for it in answerable if len(it.gold_evidence) > 1),
         f"hit@{k}_by_stage": hit_by_stage,
         "abstention_accuracy": _ratio(answered_ok + refused_ok, n),
         "no_evidence_refusal_rate": _ratio(refused_ok, len(no_ev)),

@@ -31,9 +31,20 @@ def rebuild(rec: dict) -> PipelineResult:
 
 
 def api_record(rec: dict, api_cfg: dict, store: ChunkStore, *, companion: bool, attach: bool):
+    """내부 기록 → 운영 API 변환 기록. 채점 대상 `answer` 는 운영이 실제로 돌려줄 `resp.answer` 다(P0-3, D-06).
+
+    - 64KB 초과 시 `convert.fit_size` 가 답변 끝을 잘라내므로 평가도 같은 잘린 답을 채점한다(꼬리 사실이 사라지면 점수에 반영된다).
+    - 오류·거부 상태는 운영과 같이 abstain 문구가 답변이 된다(내부 잔여 답변이 채점되지 않는다).
+    - `attach`(ESG 각주 덧붙임)는 to_response 이전에 내부 답에 적용한다 — 운영은 파이프라인이 먼저 덧붙인 뒤 변환하므로 같은 순서다.
+    - 내부 원문은 `answer_internal`, 잘림 여부는 `answer_truncated` 로 보존한다. 64KB 미만 답변은 (strip 외에) 문자열이 같다.
+    """
     cfg = dict(api_cfg)
     cfg["companion_footnotes"] = companion
-    res = rebuild(rec)
+    src = dict(rec)
+    if attach and rec.get("status") == "answered":
+        cited = [c for c in (store.get(x) for x in rec.get("citations", [])) if c is not None]
+        src["answer"] = footnote_notes(rec.get("answer", ""), cited)
+    res = rebuild(src)
     resp, dropped = to_response(res, cfg, store.get, store.footnotes)
     doc_map = cfg["document_ids"]
     cites = []
@@ -43,11 +54,13 @@ def api_record(rec: dict, api_cfg: dict, store: ChunkStore, *, companion: bool, 
             cites.append(cid)
     out = dict(rec)
     out["citations"] = cites
-    ans = rec.get("answer", "")
-    if attach and rec.get("status") == "answered":
-        cited = [c for c in (store.get(x) for x in rec.get("citations", [])) if c is not None]
-        ans = footnote_notes(ans, cited)
-    out["answer"] = ans
+    out["answer"] = resp.answer
+    out["answer_internal"] = rec.get("answer")
+    out["answer_truncated"] = bool(
+        rec.get("status") == "answered"
+        and len(resp.answer) < len((src.get("answer") or "").strip())
+    )
+    out["abstained"] = resp.abstained
     return out, resp, dropped
 
 
