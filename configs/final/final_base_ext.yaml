@@ -1,0 +1,8 @@
+extends: final_base.yaml
+# F1_EXT 후보 = FINAL_BASE(#144 + F1) + F1 복합 질문 감지 확장(requirement_aware.extended). 기본 FINAL 이 아니다.
+# LLM 호출·검색·근거 선택 변경 없음. 끄면(extended: false) FINAL_BASE 와 동일. 효과는 합성 질문 감지 평가만 있고 답변 정확도는 미측정.
+optimization:
+  generation_completeness:
+    requirement_aware:
+      enabled: true
+      extended: true

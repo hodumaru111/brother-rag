@@ -368,6 +368,17 @@ def completeness_arms() -> dict[str, Arm]:
             changes=("F1 요구 항목 점검표(복합 질문에만 질문 뒤 점검표 추가, 호출 0)",),
             **common,
         ),
+        "gc_f1_ext": Arm(
+            "gc_f1_ext",
+            "completeness",
+            base_config="configs/final/final_base_ext.yaml",
+            changes=(
+                "F1_EXT: F1 복합 질문 감지 확장(조건 소거·순서·전제·조건 결합 등, 호출 0, 검색 불변)",
+            ),
+            vs="gc_f1",
+            needs=("d1", "facts"),
+            notes="비교 기준 gc_f1 은 저장된 P2a 기록(재사용). 합성 질문 감지 평가만 있고 실제 답변 효과는 미측정",
+        ),
         "gc_f2": Arm(
             "gc_f2",
             "completeness",

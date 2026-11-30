@@ -491,7 +491,12 @@ class RagPipeline:
         (생성 질문, gate 또는 None, F2 finding 목록(attach 용 — gate 가 채운다)). 질문 문자열·모델·하위 검색어·기존 요구사항만 쓴다.
         """
         reqs = self.selector.requirements(question, models, queries[1:])[0] if self.selector else []
-        spec = analyze_question(question, models, reqs)
+        if self.gc.requirement_extended:  # F1_EXT(기본 꺼짐): 기존 F1 분석 + 확장 표지
+            from brag.completeness.spec_ext import analyze_question_ext
+
+            spec = analyze_question_ext(question, models, reqs)
+        else:
+            spec = analyze_question(question, models, reqs)
         gc: dict[str, Any] = {
             "needs_checklist": spec.needs_checklist,
             "compound": spec.compound,
@@ -502,8 +507,15 @@ class RagPipeline:
             ],
             "items": list(spec.items),
         }
+        if self.gc.requirement_extended:
+            gc["ext_flags"] = list(spec.ext_flags)
         if self.gc.requirement_aware:
-            block = render_checklist(spec)
+            if self.gc.requirement_extended:
+                from brag.completeness.spec_ext import render_checklist_ext
+
+                block = render_checklist_ext(spec)
+            else:
+                block = render_checklist(spec)
             if block:
                 gen_question += "\n\n" + block
             gc["checklist_chars"] = len(block)

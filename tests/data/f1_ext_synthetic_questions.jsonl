@@ -1,0 +1,86 @@
+{"id":"S-001","type":"simple_spec","expected_compound":false,"question":"MFC-L2805DW의 메모리 용량은 얼마인가요?"}
+{"id":"S-002","type":"simple_spec","expected_compound":false,"question":"DCP-T830DW의 본체 무게를 알려 주세요."}
+{"id":"S-003","type":"simple_spec","expected_compound":false,"question":"HL-L2464DW가 지원하는 최대 인쇄 해상도는?"}
+{"id":"S-004","type":"simple_spec","expected_compound":false,"question":"DCP-L2640DW 용지함에는 A4 용지를 몇 장까지 넣을 수 있어요?"}
+{"id":"S-005","type":"simple_spec","expected_compound":false,"question":"MFC-T930DW의 팩스 모뎀 속도는 몇 bps인가요?"}
+{"id":"S-006","type":"simple_spec","expected_compound":false,"question":"DCP-T730DW 소비 전력이 궁금합니다."}
+{"id":"S-007","type":"simple_spec","expected_compound":false,"question":"MFC-L2885DW의 스캔 해상도 최대치는 얼마입니까?"}
+{"id":"S-008","type":"simple_spec","expected_compound":false,"question":"DCP-T530DW 무선 LAN은 어떤 규격을 지원하나요?"}
+{"id":"S-009","type":"simple_spec","expected_compound":false,"question":"HL-L2464DW의 토너 카트리지 표준 출력 매수는?"}
+{"id":"S-010","type":"simple_spec","expected_compound":false,"question":"DCP-T835DW 제품 크기를 알고 싶어요."}
+{"id":"M-001","type":"menu_simple","expected_compound":false,"question":"MFC-L2805DW에서 무선 LAN 설정은 어느 메뉴에서 하나요?"}
+{"id":"M-002","type":"menu_simple","expected_compound":false,"question":"DCP-T830DW 화면 밝기를 바꾸려면 어떻게 하나요?"}
+{"id":"M-003","type":"menu_simple","expected_compound":false,"question":"HL-L2464DW의 절전 모드 시간을 변경하는 방법을 알려 주세요."}
+{"id":"M-004","type":"menu_simple","expected_compound":false,"question":"DCP-L2640DW에서 토너 잔량은 어디서 확인하나요?"}
+{"id":"M-005","type":"menu_simple","expected_compound":false,"question":"MFC-T930DW 날짜와 시간 설정 메뉴가 어디인가요?"}
+{"id":"M-006","type":"menu_simple","expected_compound":false,"question":"DCP-T730DW의 인쇄 품질 점검 페이지는 어떻게 출력하나요?"}
+{"id":"M-007","type":"menu_simple","expected_compound":false,"question":"MFC-L2885DW 기본 용지 크기 설정은 어디에 있나요?"}
+{"id":"M-008","type":"menu_simple","expected_compound":false,"question":"DCP-T530DW에서 언어를 바꾸고 싶어요."}
+{"id":"N-001","type":"no_evidence","expected_compound":false,"question":"MFC-L2805DW 현재 시중 판매 가격은 얼마인가요?"}
+{"id":"N-002","type":"no_evidence","expected_compound":false,"question":"DCP-T830DW를 지금까지 몇 장 인쇄했는지 알려 주세요."}
+{"id":"N-003","type":"no_evidence","expected_compound":false,"question":"HL-L2464DW 서비스 센터 대기 시간은 보통 얼마나 되나요?"}
+{"id":"N-004","type":"no_evidence","expected_compound":false,"question":"MFC-T930DW의 올해 판매량 순위는?"}
+{"id":"N-005","type":"no_evidence","expected_compound":false,"question":"DCP-L2640DW 내 기기의 현재 펌웨어 버전은 무엇인가요?"}
+{"id":"N-006","type":"no_evidence","expected_compound":false,"question":"DCP-T730DW 보증 기간 연장 비용이 궁금합니다."}
+{"id":"P-001","type":"multi_req_single_model","expected_compound":true,"question":"HL-L2464DW의 인쇄 속도와 첫 장 출력 시간, 소음 수준을 알려 주세요."}
+{"id":"P-002","type":"multi_req_single_model","expected_compound":true,"question":"MFC-L2805DW에서 ADF에 넣을 수 있는 용지 크기와 최대 매수, 그리고 사용 가능한 용지 무게는?"}
+{"id":"P-003","type":"multi_req_single_model","expected_compound":true,"question":"DCP-T830DW의 무선 연결 규격, 지원하는 보안 방식, 그리고 Wi-Fi Direct 지원 여부를 알려 줘요."}
+{"id":"P-004","type":"multi_req_single_model","expected_compound":true,"question":"DCP-L2640DW 토너 수명과 드럼 수명, 각각 어떤 기준으로 계산되는지도 설명해 주세요."}
+{"id":"P-005","type":"multi_req_single_model","expected_compound":true,"question":"MFC-T930DW 팩스 전송 속도 및 메모리 수신 가능 페이지 수, 그리고 팩스 해상도 종류를 알고 싶습니다."}
+{"id":"P-006","type":"multi_req_single_model","expected_compound":true,"question":"DCP-T530DW 잉크 보충 후 정상 인쇄 가능 매수와 잉크 병 종류, 보충 시 주의사항을 정리해 주세요."}
+{"id":"P-007","type":"multi_req_single_model","expected_compound":true,"question":"MFC-L2885DW에서 양면 인쇄가 가능한 용지 종류, 크기, 그리고 양면 스캔 지원 여부는?"}
+{"id":"P-008","type":"multi_req_single_model","expected_compound":true,"question":"HL-L2464DW 인터페이스 종류와 네트워크 프로토콜, 모바일 인쇄 지원 앱을 알려 주세요."}
+{"id":"P-009","type":"multi_req_single_model","expected_compound":true,"question":"DCP-T730DW가 복사할 때 확대·축소 범위와 연속 복사 최대 매수, 복사 해상도를 알려 줄래요?"}
+{"id":"P-010","type":"multi_req_single_model","expected_compound":true,"question":"MFC-L2805DW의 대기 전력, 절전 모드 전력, 그리고 전원 끄기 상태 소비 전력은 각각 얼마인가요?"}
+{"id":"E-001","type":"elimination","expected_compound":true,"question":"DCP-T830DW에서 사용할 수 있는 용지 크기 중 자동 양면 인쇄가 안 되는 크기는 무엇인가요?"}
+{"id":"E-002","type":"elimination","expected_compound":true,"question":"MFC-L2805DW 용지함에서 A4가 아닌 용지를 넣을 때 쓸 수 없는 용지 종류를 모두 알려 주세요."}
+{"id":"E-003","type":"elimination","expected_compound":true,"question":"HL-L2464DW가 지원하는 연결 방식 가운데 무선이 아닌 것만 골라 설명해 주세요."}
+{"id":"E-004","type":"elimination","expected_compound":true,"question":"DCP-T730DW에서 컬러 인쇄가 가능하지만 테두리 없는 인쇄는 못 하는 용지 크기는?"}
+{"id":"E-005","type":"elimination","expected_compound":true,"question":"MFC-T930DW의 팩스 기능 중 PC 없이는 사용할 수 없는 것을 제외하고 단독으로 되는 기능만 알려 주세요."}
+{"id":"E-006","type":"elimination","expected_compound":true,"question":"DCP-L2640DW 스캔 메뉴에서 USB 메모리로 저장할 수 없는 파일 형식이 있나요? 있다면 어떤 것인지 알려 주세요."}
+{"id":"O-001","type":"ordered_procedure","expected_compound":true,"question":"DCP-T830DW에서 잉크 탱크를 보충한 뒤 프린트 헤드를 청소하는 순서를 단계별로 알려 주세요."}
+{"id":"O-002","type":"ordered_procedure","expected_compound":true,"question":"MFC-L2805DW 토너 카트리지를 교체한 다음 드럼 유닛 카운터를 초기화하는 절차를 순서대로 설명해 주세요."}
+{"id":"O-003","type":"ordered_procedure","expected_compound":true,"question":"HL-L2464DW를 처음 설치할 때 먼저 해야 할 일과 그 다음에 할 일을 차례대로 알려 줘요."}
+{"id":"O-004","type":"ordered_procedure","expected_compound":true,"question":"DCP-T530DW 용지 걸림을 해결할 때 뒤쪽 커버를 열기 전에 해야 하는 단계와 이후 단계를 알려 주세요."}
+{"id":"O-005","type":"ordered_procedure","expected_compound":true,"question":"MFC-T930DW에 팩스 번호를 등록하고 나서 단축 다이얼을 설정하는 순서가 어떻게 되나요?"}
+{"id":"O-006","type":"ordered_procedure","expected_compound":true,"question":"DCP-L2640DW에서 무선 LAN 연결을 끝낸 뒤 스캔 프로필을 만드는 과정을 단계별로 설명해 주세요."}
+{"id":"O-007","type":"ordered_procedure","expected_compound":true,"question":"MFC-L2885DW 펌웨어를 갱신하려고 합니다. 준비 단계부터 완료 확인까지 순서를 알려 주세요."}
+{"id":"O-008","type":"ordered_procedure","expected_compound":true,"question":"DCP-T730DW를 공장 초기화한 후에 다시 설정해야 하는 항목을 순서대로 정리해 주실래요?"}
+{"id":"R-001","type":"premise_correction","expected_compound":true,"question":"DCP-T830DW가 팩스 기능을 지원한다던데 맞나요? 지원하지 않으면 대신 쓸 수 있는 기능을 알려 주세요."}
+{"id":"R-002","type":"premise_correction","expected_compound":true,"question":"MFC-L2805DW는 컬러 인쇄도 된다고 들었는데 사실인가요? 아니라면 어떤 인쇄만 되는지도 알려 주세요."}
+{"id":"R-003","type":"premise_correction","expected_compound":true,"question":"HL-L2464DW 토너는 잉크젯 모델과 호환된다고 알고 있는데 맞는지 확인해 주세요. 호환 모델이 따로 있다면 함께 알려 주세요."}
+{"id":"R-004","type":"premise_correction","expected_compound":true,"question":"DCP-T530DW 용지함에 200매를 넣을 수 있다고 하던데 맞나요? 아니라면 실제 용량은 얼마인가요?"}
+{"id":"R-005","type":"premise_correction","expected_compound":true,"question":"MFC-T930DW가 자동 양면 스캔을 지원한다고 알고 있는데 그게 맞나요, 그리고 지원하는 방식은 무엇인가요?"}
+{"id":"R-006","type":"premise_correction","expected_compound":true,"question":"DCP-L2640DW 인쇄 속도가 분당 50장이라고 들었어요. 맞는지 확인하고 정확한 값도 알려 주세요."}
+{"id":"R-007","type":"premise_correction","expected_compound":true,"question":"DCP-T730DW는 무선 연결이 안 되는 모델이라던데 사실인가요? 연결이 된다면 방법도 알려 주세요."}
+{"id":"R-008","type":"premise_correction","expected_compound":true,"question":"MFC-L2885DW에서 봉투 인쇄는 불가능하다고 하던데 맞나요? 가능하다면 조건도 설명해 주세요."}
+{"id":"C-001","type":"condition_combo","expected_compound":true,"question":"HL-L2464DW에서 양면 인쇄를 하면서 A5 용지를 쓰려면 어떤 설정이 필요하고 제한은 무엇인가요?"}
+{"id":"C-002","type":"condition_combo","expected_compound":true,"question":"MFC-L2805DW로 두꺼운 용지에 무선으로 인쇄할 때 급지 방법과 속도 제한, 주의할 점을 알려 주세요."}
+{"id":"C-003","type":"condition_combo","expected_compound":true,"question":"DCP-T830DW에서 사진 용지에 테두리 없이 인쇄하려면 필요한 용지 종류, 크기, 드라이버 설정은?"}
+{"id":"C-004","type":"condition_combo","expected_compound":true,"question":"DCP-L2640DW를 USB로 연결했을 때와 무선으로 연결했을 때 스캔 가능한 해상도 차이와 조건을 알려 주세요."}
+{"id":"C-005","type":"condition_combo","expected_compound":true,"question":"MFC-T930DW에서 팩스를 컬러로 보내려면 어떤 조건이 필요하고, 상대 기기가 지원하지 않으면 어떻게 되나요?"}
+{"id":"C-006","type":"condition_combo","expected_compound":true,"question":"DCP-T530DW에서 라벨지에 인쇄할 수 있는 경우와 인쇄하면 안 되는 경우를 조건별로 알려 주세요."}
+{"id":"C-007","type":"condition_combo","expected_compound":true,"question":"MFC-L2885DW ADF로 복사할 때 원고 크기가 섞여 있으면 사용할 수 있는지, 사용하려면 어떤 설정이 필요한지 알려 주세요."}
+{"id":"C-008","type":"condition_combo","expected_compound":true,"question":"HL-L2464DW 절전 모드에서 인쇄 요청이 들어왔을 때 응답이 느려지는 조건과 개선 설정이 있나요?"}
+{"id":"X-001","type":"multi_model_compare","expected_compound":true,"question":"DCP-T730DW, DCP-T830DW, MFC-T930DW 중 가장 무거운 모델과 그 무게는?"}
+{"id":"X-002","type":"multi_model_compare","expected_compound":true,"question":"HL-L2464DW와 DCP-L2640DW의 인쇄 속도 차이를 알려 주세요."}
+{"id":"X-003","type":"multi_model_compare","expected_compound":true,"question":"MFC-L2805DW와 MFC-L2885DW 중 팩스 기능이 있는 모델은 어느 쪽인가요?"}
+{"id":"X-004","type":"multi_model_compare","expected_compound":true,"question":"DCP-T530DW와 DCP-T730DW의 지원 용지 크기를 각각 비교해 주세요."}
+{"id":"X-005","type":"multi_model_compare","expected_compound":true,"question":"DCP-T830DW와 DCP-T835DW가 무선 LAN 규격이 같은지 알려 주세요."}
+{"id":"X-006","type":"multi_model_compare","expected_compound":true,"question":"MFC-T930DW와 DCP-T730DW 중 소음이 더 작은 모델과 두 모델의 소음 값을 알려 주세요."}
+{"id":"D-001","type":"cross_doc","expected_compound":true,"question":"MFC-L2805DW의 토너 수명을 브로슈어와 사용자 설명서에서 각각 확인하면 어떻게 되나요?"}
+{"id":"D-002","type":"cross_doc","expected_compound":true,"question":"DCP-T830DW의 무게가 빠른 설정 가이드와 사용자 설명서에 같게 적혀 있는지 알려 주세요."}
+{"id":"D-003","type":"cross_doc","expected_compound":true,"question":"HL-L2464DW 인쇄 속도 사양이 카탈로그와 설명서 사이에 다르게 표기된 부분이 있나요?"}
+{"id":"D-004","type":"cross_doc","expected_compound":true,"question":"DCP-L2640DW의 설치 절차를 빠른 설정 가이드 기준으로 설명하고 설명서에는 추가로 무엇이 있는지도 알려 주세요."}
+{"id":"A-001","type":"done_remaining","expected_compound":true,"question":"DCP-T830DW 헤드 청소를 이미 세 번 해 봤는데도 줄무늬가 나와요. 그다음에 할 수 있는 조치는 뭔가요?"}
+{"id":"A-002","type":"done_remaining","expected_compound":true,"question":"MFC-L2805DW에서 용지 걸림 메시지가 계속 뜨는데 용지함은 이미 뺐다 다시 끼웠어요. 그 외에 확인할 것을 알려 주세요."}
+{"id":"A-003","type":"done_remaining","expected_compound":true,"question":"HL-L2464DW 무선 연결이 안 돼서 공유기는 이미 재시작했습니다. 아직 시도하지 않은 방법이 있을까요?"}
+{"id":"A-004","type":"done_remaining","expected_compound":true,"question":"DCP-T530DW 잉크는 새로 보충했는데도 인쇄가 흐려요. 이미 한 조치 말고 더 해 볼 수 있는 건 무엇이죠?"}
+{"id":"W-001","type":"prohibition_caution","expected_compound":true,"question":"DCP-T730DW에 타사 잉크를 넣어도 되나요? 쓰면 안 되는 경우와 주의할 점도 알려 주세요."}
+{"id":"W-002","type":"prohibition_caution","expected_compound":true,"question":"MFC-L2805DW에서 라벨 용지를 써도 되는지, 써서는 안 되는 라벨이 있는지 알려 주세요."}
+{"id":"W-003","type":"prohibition_caution","expected_compound":true,"question":"HL-L2464DW 토너를 교체할 때 하면 안 되는 행동과 손상을 피하려면 주의할 사항을 알려 주세요."}
+{"id":"W-004","type":"prohibition_caution","expected_compound":true,"question":"DCP-L2640DW를 이동할 때 금지 사항이 있나요? 포장 시 꼭 지켜야 할 점도 함께 설명해 주세요."}
+{"id":"K-001","type":"calc_condition","expected_compound":true,"question":"DCP-T830DW 잉크 한 병으로 A4 흑백을 몇 장 인쇄할 수 있고 그 수치는 어떤 조건에서 계산된 값인가요?"}
+{"id":"K-002","type":"calc_condition","expected_compound":true,"question":"MFC-L2805DW 토너가 3,000매 출력이라면 하루 50장 인쇄할 때 약 며칠 쓰는지와 출력량 기준 조건을 알려 주세요."}
+{"id":"K-003","type":"calc_condition","expected_compound":true,"question":"HL-L2464DW가 분당 34장을 인쇄한다면 100장을 인쇄하는 데 걸리는 시간과 이 속도가 적용되는 조건은?"}
+{"id":"K-004","type":"calc_condition","expected_compound":true,"question":"DCP-T530DW 용지함 용량이 150매일 때 300장을 출력하려면 몇 번 용지를 보충해야 하고 용지 조건은 무엇인가요?"}
