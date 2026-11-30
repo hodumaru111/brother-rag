@@ -1,0 +1,7 @@
+extends: B_hybrid_minmax_v16cx_bro_v3_d1_xrr20_k5_mx_lean.yaml
+optimization:
+  local_rerank:
+    model: Qwen/Qwen3-Reranker-4B
+    device: cuda
+    quantize: int8
+    batch_size: 4
