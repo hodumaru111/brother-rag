@@ -85,6 +85,9 @@ def create_app(
     # 시간 초과 응답 usage 에 그때까지 끝난 호출의 토큰을 넣을지(api.report_partial_usage_on_timeout, 기본 꺼짐 = 기존 0 보고).
     # 끝나지 않은 호출은 어느 쪽이든 사용량을 알 수 없고 usage_complete=false 로만 남는다
     report_partial = bool(api_cfg.get("report_partial_usage_on_timeout", False))
+    max_active = int(
+        api_cfg.get("max_active_workers", 0)
+    )  # 끝나지 않은 작업이 이 수 이상이면 새 요청을 바로 거부(0=끔)
     stage_trace = bool(
         api_cfg.get("stage_trace", True)
     )  # 요청별 단계 소요 진단 로그 한 줄(질문·답변 원문 없음)
@@ -162,6 +165,7 @@ def create_app(
                     diag=diag,
                     started_at=t_recv,
                     partial_calls_on_timeout=report_partial,
+                    max_active_workers=max_active,
                 )
             )
             if stage_trace:

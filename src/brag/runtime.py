@@ -44,6 +44,16 @@ class Deadline:
         self.inflight: dict[int, tuple[str, float]] = {}  # 진행 중 호출: 토큰 사용량을 아직 모른다
         self.stages: dict[str, float] = {}  # 단계 → 누적 ms
         self.stage: str | None = None  # 지금 진행 중인 단계
+        # 요청 단위 호출 정책(RagPipeline.answer 가 설정값으로 채운다). 임베딩 등 시그니처에 설정이 없는 하위 모듈이 읽는다
+        self.retry_min_remaining_s: float = RETRY_MIN_REMAINING_S
+        self.max_retries: int = MAX_RETRIES
+        self.embed_call_timeout_s: float | None = None  # None 이면 모듈 기본값
+        self.embed = {
+            "calls": 0,
+            "failed": 0,
+            "retries": 0,
+            "inflight": 0,
+        }  # 질문 임베딩 호출 기록(진단)
         self._stage_t0 = 0.0
         self._next_token = 0
 
@@ -95,6 +105,24 @@ class Deadline:
         with self._lock:
             self.calls.append(call)
 
+    def finish_call(self, token: int, call: Any) -> None:
+        """진행 중 표시를 지우고 끝난 호출을 기록한다 — 한 번의 잠금으로 해서, 그 사이에 snapshot 을 떠도 호출이 사라지지 않는다."""
+        with self._lock:
+            self.inflight.pop(token, None)
+            self.calls.append(call)
+
+    def embed_begin(self) -> None:
+        with self._lock:
+            self.embed["inflight"] += 1
+
+    def embed_end(self, attempt: int, ok: bool) -> None:
+        """임베딩 시도 1회가 끝남(attempt: 0=첫 시도). 한 번의 잠금으로 진행 중 수를 줄이고 기록한다."""
+        with self._lock:
+            self.embed["inflight"] -= 1
+            self.embed["calls"] += 1
+            self.embed["failed"] += 0 if ok else 1
+            self.embed["retries"] += 1 if attempt > 0 else 0
+
     def snapshot(self) -> dict[str, Any]:
         """지금까지의 진단 기록(복사본). 질문·답변 원문은 담지 않는다."""
         with self._lock:
@@ -107,6 +135,7 @@ class Deadline:
                 "stages_ms": {k: round(v, 1) for k, v in stages.items()},
                 "stage_in_progress": self.stage,
                 "calls": list(self.calls),
+                "embedding": dict(self.embed),
                 "inflight": [
                     (p, round((time.perf_counter() - t) * 1000, 1))
                     for p, t in self.inflight.values()
