@@ -204,7 +204,10 @@ def generate_answer(
             status=Status.GENERATION_ERROR,
             llm_calls=calls,
             error_stage="citation",
-            error_message=f"넣지 않은 근거 번호 인용: {bad[:5]} (근거 {len(chunks)}개)",
+            error_message=(
+                f"넣지 않은 근거 번호 인용: {bad[:5]} (근거 {len(chunks)}개; "
+                f"유효 인용 {len(parse_citations(text, len(chunks)))}개 / 전체 인용 {len(_cited_numbers(text))}개)"
+            ),
         )
     answer = strip_citation_marks(text)
     if is_not_found_only(answer, keep_partial):

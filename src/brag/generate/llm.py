@@ -228,26 +228,24 @@ class LLMClient:
         """(응답 텍스트, 이번 호출의 LLMCall 목록) 반환. 실패하면 기록을 붙인 LLMError 를 던진다."""
         calls: list[LLMCall] = []
         started: dict[int, float] = {}
+        tokens: dict[int, int] = {}  # 시도 번호 → Deadline 진행 중 호출 표지
         effort = self.effort_by_purpose.get(purpose, self.reasoning_effort)
 
         def attempt(remaining_s: float) -> Completion:
-            started[len(started)] = time.perf_counter()
-            token = deadline.begin_call(
-                purpose
-            )  # 진행 중 호출 표시(시간 초과 때 사용량 미확정으로 기록)
-            try:
-                return self.backend.complete(
-                    model=self.model,
-                    system=system,
-                    user=user,
-                    max_tokens=self.max_tokens,
-                    temperature=self.temperature,
-                    seed=self.seed,
-                    reasoning_effort=effort,
-                    timeout_s=max(remaining_s, 0.001),
-                )
-            finally:
-                deadline.end_call(token)
+            n = len(started)
+            started[n] = time.perf_counter()
+            # 진행 중 호출 표시(시간 초과 때 사용량 미확정으로 기록). 끝난 호출 기록과 같은 잠금에서만 지운다(finish_call)
+            tokens[n] = deadline.begin_call(purpose)
+            return self.backend.complete(
+                model=self.model,
+                system=system,
+                user=user,
+                max_tokens=self.max_tokens,
+                temperature=self.temperature,
+                seed=self.seed,
+                reasoning_effort=effort,
+                timeout_s=max(remaining_s, 0.001),
+            )
 
         def on_error(n: int, exc: BaseException) -> None:
             t0 = started.get(n, time.perf_counter())
@@ -259,7 +257,11 @@ class LLMClient:
                 error=f"{type(exc).__name__}: {exc}"[:MAX_ERROR_CHARS],
             )
             calls.append(failed)
-            deadline.record_call(failed)
+            tok = tokens.pop(n, None)
+            if tok is not None:
+                deadline.finish_call(tok, failed)
+            else:
+                deadline.record_call(failed)
 
         try:
             comp, n = call_with_retry(
@@ -284,7 +286,11 @@ class LLMClient:
             token_source="estimated" if isinstance(self.backend, FakeBackend) else "measured",
         )
         calls.append(done)
-        deadline.record_call(done)
+        tok = tokens.pop(n, None)
+        if tok is not None:
+            deadline.finish_call(tok, done)
+        else:
+            deadline.record_call(done)
         return comp.text, calls
 
 

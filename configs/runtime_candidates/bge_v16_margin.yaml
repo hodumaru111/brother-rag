@@ -1,0 +1,6 @@
+extends: ../final_preparation/bge_v16.yaml
+# 후보(운영 기본값 아님): 파이프라인 한도를 응답 여유만큼 앞당긴다. 서버 처리 자체는 로컬 측정 p99 약 10ms·최대 약 44ms
+# (runtime-analysis/a4_post_pipeline_overhead.py, HTTP·ngrok 제외)이고 11/27 타임아웃 응답이 45.01~45.05초에 도착한 것과 같은 규모다.
+# 네트워크 지연은 미측정이라 1.0초는 근거 있는 최적값이 아니라 보수적 후보이며, 운영 로그(invoke_stages)로 확인한 뒤 정한다.
+api:
+  response_margin_s: 1.0

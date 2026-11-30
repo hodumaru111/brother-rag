@@ -10,7 +10,7 @@ from pathlib import Path
 from openai import OpenAI
 
 from brag.retrieve.build_index import load_chunks, sha256_file
-from brag.runtime import MAX_RETRIES, Deadline, call_with_retry, current_deadline
+from brag.runtime import Deadline, call_with_retry, current_deadline
 from brag.schemas import Chunk, RetrievalHit
 from brag.settings import require
 
@@ -76,15 +76,32 @@ def make_query_embedder(client, model: str, dimension: int) -> Callable[[str], l
         else:
             deadline = Deadline(EMBED_CALL_TIMEOUT_S)
 
-        def attempt(remaining_s: float):
-            return client.embeddings.create(
-                model=model,
-                input=query,
-                encoding_format="float",
-                timeout=max(min(remaining_s, EMBED_CALL_TIMEOUT_S), 0.001),
-            )
+        cap = deadline.embed_call_timeout_s or EMBED_CALL_TIMEOUT_S
+        idx = [0]  # 시도 번호(0=첫 시도): 진단 기록에서 재시도를 센다
 
-        response, _ = call_with_retry(attempt, deadline, MAX_RETRIES)
+        def attempt(remaining_s: float):
+            n = idx[0]
+            idx[0] += 1
+            deadline.embed_begin()
+            try:
+                response = client.embeddings.create(
+                    model=model,
+                    input=query,
+                    encoding_format="float",
+                    timeout=max(min(remaining_s, cap), 0.001),
+                )
+            except BaseException:
+                deadline.embed_end(n, ok=False)
+                raise
+            deadline.embed_end(n, ok=True)
+            return response
+
+        response, _ = call_with_retry(
+            attempt,
+            deadline,
+            deadline.max_retries,
+            min_retry_remaining_s=deadline.retry_min_remaining_s,
+        )
         vector = response.data[0].embedding
         if len(vector) != dimension:
             raise ValueError("질문 벡터와 색인 벡터의 차원이 다릅니다")

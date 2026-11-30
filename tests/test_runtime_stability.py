@@ -690,3 +690,207 @@ def test_concurrent_compound_requests_do_not_mix_answers():
     with ThreadPoolExecutor(3) as ex:
         results = list(ex.map(lambda q: answer_with_timeout(Echo(), q, 5)[0], qs))
     assert [r.answer for r in results] == [f"답:{q}" for q in qs]  # 질문-답 짝 보존(문항 독립성)
+
+
+# ───────────── Track A 보완: 배포 임베딩 경로·설정 일관성·남은 작업·기록 경쟁·인용 상태 ─────────────
+def test_deployed_factory_chain_ends_in_the_bounded_embedder():
+    import inspect
+
+    import exp_day5.relation_retrieval as shell
+    from brag.retrieve import hybrid, relation
+
+    assert (
+        shell.build_retriever is relation.build_retriever
+    )  # 배포 설정의 팩토리는 src 구현과 같은 함수
+    assert "from brag.retrieve.hybrid import build_retriever" in inspect.getsource(
+        relation.build_retriever
+    )
+    assert (
+        hybrid.build_vector_retriever is vector_mod.build_retriever
+    )  # 마지막은 #148 의 임베딩 경로
+
+
+def test_pipeline_puts_runtime_settings_on_the_deadline_for_submodules():
+    from tests.test_pipeline import FakeRetriever, _cfg, _pipe
+
+    seen = {}
+
+    class Spy(FakeRetriever):
+        def search(self, query, models, top_k):
+            d = rt.current_deadline()
+            seen.update(
+                retry_min=d.retry_min_remaining_s, retries=d.max_retries, cap=d.embed_call_timeout_s
+            )
+            return super().search(query, models, top_k)
+
+    cfg = _cfg()
+    cfg["max_retries"] = 2
+    cfg["runtime"] = {"retry_min_remaining_s": 0.5, "embed_call_timeout_s": 7}
+    pipe, _, _ = _pipe(cfg=cfg, retriever=Spy())
+    answer_with_timeout(pipe, Q, 10)  # 서버와 같은 경로: Deadline 이 컨텍스트에 묶인다
+    assert seen == {"retry_min": 0.5, "retries": 2, "cap": 7.0}
+
+
+def test_embedder_uses_the_same_retry_policy_and_cap_as_the_llm_client():
+    d = Deadline(30)
+    d.max_retries, d.retry_min_remaining_s, d.embed_call_timeout_s = 2, 0.5, 7.0
+    c = FakeClient([ConnectionError("a"), ConnectionError("b"), None])
+    with rt.bind_deadline(d):
+        vector_mod.make_query_embedder(c, "m", 2)("q")
+    assert len(c.embeddings.calls) == 3 and all(k["timeout"] <= 7.0 for k in c.embeddings.calls)
+
+
+def test_embedding_attempts_failures_and_retries_are_recorded_without_error_text():
+    d = Deadline(30)
+    c = FakeClient([ConnectionError("secret-detail"), None])
+    with rt.bind_deadline(d):
+        vector_mod.make_query_embedder(c, "m", 2)("q")
+    e = d.snapshot()["embedding"]
+    assert e == {"calls": 2, "failed": 1, "retries": 1, "inflight": 0}
+    assert "secret-detail" not in json.dumps(e)
+
+
+def test_embedding_failure_modes_map_to_retrieval_error_or_timeout():
+    from tests.test_pipeline import FakeRetriever, _pipe
+
+    p1, _, _ = _pipe(retriever=FakeRetriever(error=ConnectionError("embedding down")))
+    assert (
+        p1.answer(Q, Deadline(10)).status == Status.RETRIEVAL_ERROR
+    )  # 연결 오류: 검색 실패로 기록
+    p2, _, _ = _pipe(retriever=FakeRetriever(error=rt.DeadlineExceeded("x")))
+    r = p2.answer(Q, Deadline(10))
+    assert r.status == Status.TIMEOUT and r.error_stage == "retrieve"  # 한도 초과: 시간 초과로 구분
+
+
+def test_request_that_expired_in_the_queue_never_starts_the_pipeline():
+    p = Probe()
+    r, _ = answer_with_timeout(p, Q, 0.2, started_at=time.perf_counter() - 1.0)
+    assert r.status == Status.TIMEOUT and p.deadline is None  # 파이프라인 미실행
+    assert _wait(lambda: pl.active_workers() == 0)
+
+
+def test_worker_cap_sheds_new_work_but_is_off_by_default():
+    release = threading.Event()
+    started = []
+
+    class Blocked:
+        def answer(self, q, deadline):
+            started.append(q)
+            release.wait(5)
+            return PipelineResult(answer="x", status=Status.ANSWERED)
+
+    answer_with_timeout(Blocked(), "first", 0.1)  # 시간 초과 → 작업 1개가 남는다
+    assert pl.active_workers() == 1
+    d = {}
+    r, _ = answer_with_timeout(Blocked(), "second", 1, diag=d, max_active_workers=1)
+    assert r.status == Status.TIMEOUT and r.error_stage == "overload" and d["shed"] is True
+    assert started == ["first"]  # 두 번째는 시작도 하지 않음
+    r3, _ = answer_with_timeout(Probe(), Q, 1)  # 기본(0)은 차단하지 않는다
+    assert r3.status == Status.ANSWERED
+    release.set()
+    assert _wait(lambda: pl.active_workers() == 0)
+
+
+def test_server_worker_cap_is_wired(caplog):
+    caplog.set_level(logging.INFO, logger="brag.app")
+    release = threading.Event()
+
+    class Blocked:
+        def answer(self, q, deadline):
+            release.wait(5)
+            return PipelineResult(answer="x", status=Status.ANSWERED)
+
+    c = _app(Blocked(), server_timeout_s=0.1, max_active_workers=1)
+    c.post("/agent/invoke", json={"question": Q})  # 시간 초과 → 남은 작업 1개
+    t = time.perf_counter()
+    body = c.post("/agent/invoke", json={"question": Q}).json()
+    assert body["abstained"] is True and time.perf_counter() - t < 0.09  # 두 번째는 즉시 거부
+    release.set()
+    assert _wait(lambda: pl.active_workers() == 0)
+
+
+def test_finished_call_is_never_invisible_between_completion_and_recording():
+    """끝난 호출은 기록되기 전까지 '진행 중'으로 보여야 한다 — 그 사이 snapshot 에서 호출이 사라지면 사용량이 누락된다."""
+    d = Deadline(10)
+    snaps = []
+
+    class Snoop:
+        text, input_tokens, model = "ok", 10, "fake-model"
+
+        @property
+        def output_tokens(self):  # LLMCall 을 만들 때(= 완료 후·기록 전) 읽힌다
+            snaps.append(d.snapshot())
+            return 5
+
+    class B:
+        def complete(self, **kw):
+            return Snoop()
+
+    _client(B()).complete("q", d)
+    s = snaps[0]
+    assert (
+        len(s["inflight"]) + len(s["calls"]) == 1
+    )  # 진행 중이거나 기록됐거나 — 둘 다 아닌 틈이 없다
+    after = d.snapshot()
+    assert len(after["calls"]) == 1 and after["inflight"] == []
+
+
+def test_failed_attempt_logging_has_no_error_text_and_counts_failures(caplog):
+    caplog.set_level(logging.INFO, logger="brag.app")
+    b = ScriptedBackend([(0, ConnectionError("secret-detail"))])
+
+    class P:
+        client = _client(b, retry_min_remaining_s=0)
+
+        def answer(self, q, deadline):
+            self.client.complete("q", deadline)
+            return PipelineResult(answer="x", status=Status.ANSWERED)
+
+    _app(P(), max_retries=0).post("/agent/invoke", json={"question": Q})
+    text = "\n".join(r.getMessage() for r in caplog.records)
+    assert "secret-detail" not in text and Q not in text  # 오류 문구·질문은 로그에 없다
+    ev = [e for e in _events(caplog) if e["event"] == "invoke_stages"][-1]
+    assert ev["llm_failed_attempts"] >= 1 and "embedding_calls" in ev
+
+
+def test_diag_reports_embedding_counts_and_inflight_at_return():
+    class Embeds:
+        def answer(self, q, deadline):
+            deadline.embed_begin()
+            deadline.embed_end(0, ok=True)
+            deadline.embed_begin()  # 끝나지 않은 임베딩 1개
+            time.sleep(0.3)
+            return PipelineResult(status=Status.ANSWERED, answer="x")
+
+    d = {}
+    answer_with_timeout(Embeds(), Q, 0.1, diag=d)
+    assert d["embedding_calls"] == 1 and d["embedding_inflight_at_return"] == 1 and d["timed_out"]
+
+
+# ───────────── A6 인용 상태 구분(현재 정책의 특성화, 정책은 바꾸지 않음) ─────────────
+def _cite_gen(reply, *, repair_min=100):
+    b = ScriptedBackend([(0, reply)])
+    return generate_answer(
+        Q,
+        _chunks(3),
+        ["MFC-L2805DW"],
+        Deadline(5),
+        _client(b),
+        "v1",
+        repair_prompt="cite_repair_v1",
+        repair_min_remaining_s=repair_min,
+    )
+
+
+def test_citation_states_all_valid_partial_invalid_and_no_repair_time():
+    ok = _cite_gen("가 [1]. 나 [2].")
+    assert ok.status == Status.ANSWERED
+    partial = _cite_gen("가 [1]. 나 [9].")  # 일부만 잘못됨 + 보정 시간 없음
+    assert partial.status == Status.GENERATION_ERROR and partial.answer == ""
+    assert (
+        "유효 인용 1개 / 전체 인용 2개" in partial.error_message
+    )  # 운영에서 '부분 유효' 유실 빈도를 셀 수 있다
+    none = _cite_gen("근거 없는 주장")  # 인용 자체가 없음
+    assert none.status == Status.GENERATION_ERROR
+    refuse = _cite_gen("INSUFFICIENT_EVIDENCE")
+    assert refuse.status == Status.INSUFFICIENT_EVIDENCE  # 근거 없음은 정상 거부로 구분
