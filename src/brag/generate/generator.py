@@ -129,6 +129,7 @@ def generate_answer(
     prompt_options: dict | None = None,
     observe_context: bool = False,
     keep_partial: bool = False,
+    reasoning_effort: str | None = None,
 ) -> GenerationResult:
     """verify_prompt 가 있으면 초안(거부 토큰이 아닐 때)을 근거와 대조해 고친 답으로 바꾼 뒤 같은 검증을 한다.
 
@@ -150,7 +151,12 @@ def generate_answer(
 
         record_generation(chunks, prompt)
     try:
-        text, calls = client.complete(prompt, deadline, purpose="generate")
+        text, calls = client.complete(
+            prompt,
+            deadline,
+            purpose="generate",
+            **({"reasoning_effort": reasoning_effort} if reasoning_effort else {}),
+        )
     except LLMError as e:
         return GenerationResult(
             status=Status.TIMEOUT if e.is_timeout else Status.GENERATION_ERROR,
@@ -161,6 +167,7 @@ def generate_answer(
 
     if verify_prompt and text.strip() and not is_insufficient(text) and not deadline.expired():
         draft = text
+        deadline.begin("verify")
         text, vcalls = llm_steps.verify(
             question, models, format_context(chunks), draft, client, deadline, prompt=verify_prompt
         )
@@ -178,6 +185,7 @@ def generate_answer(
         and not _citations_ok(text, len(chunks))
         and deadline.remaining() > repair_min_remaining_s
     ):
+        deadline.begin("repair")
         fixed, rcalls = llm_steps.repair_citations(
             question, models, format_context(chunks), text, client, deadline, prompt=repair_prompt
         )
