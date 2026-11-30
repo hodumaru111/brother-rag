@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 from brag.models import in_scope_codes
+from brag.runtime import current_deadline
 from brag.schemas import Chunk
 
 
@@ -69,12 +70,27 @@ class CrossEncoderReranker:
             **({"model_kwargs": model_kwargs} if model_kwargs else {}),
         )
 
+    def _predict(self, pairs: list[tuple[str, str]]) -> Any:
+        """점수 계산. 요청 Deadline 이 묶여 있으면 배치 사이마다 한도를 확인해 넘기면 멈춘다(배치 도중은 멈출 수 없다).
+        배치 구성이 같아(batch_size 단위, 입력 순서 그대로) 한도 안에서는 한 번에 계산한 것과 같은 점수다."""
+        deadline = current_deadline()
+        if deadline is None or len(pairs) <= self.batch_size:
+            return self.model.predict(pairs, batch_size=self.batch_size, show_progress_bar=False)
+        out: list[Any] = []
+        for i in range(0, len(pairs), self.batch_size):
+            deadline.check("rerank")
+            part = self.model.predict(
+                pairs[i : i + self.batch_size], batch_size=self.batch_size, show_progress_bar=False
+            )
+            out.extend(part)
+        return out
+
     def rerank(self, question: str, chunks: list[Chunk]) -> list[Chunk]:
         """관련도 높은 순서로 정렬한 청크 (입력 순서 = 검색 순위). 점수가 같으면 검색 순서를 지킨다."""
         if len(chunks) < 2:
             return list(chunks)
         pairs = [(question, c.text[: self.max_chars]) for c in chunks]
-        raw = self.model.predict(pairs, batch_size=self.batch_size, show_progress_bar=False)
+        raw = self._predict(pairs)
         scores = [float(s) for s in raw]
         if self.search_weight > 0:
             # 두 점수의 단위가 달라 후보 안에서 0~1 로 맞춘 뒤 섞는다. 검색 점수는 순위(1위=1, 꼴찌=0)로 쓴다

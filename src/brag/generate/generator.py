@@ -183,6 +183,7 @@ def generate_answer(
     gc_trace = {"gc": gate_info} if gate_info is not None else {}
     if vprompt and text.strip() and not is_insufficient(text) and not deadline.expired():
         draft = text
+        deadline.begin("verify")
         text, vcalls = llm_steps.verify(
             question, models, format_context(chunks), draft, client, deadline, prompt=vprompt
         )
@@ -210,6 +211,7 @@ def generate_answer(
         and not _citations_ok(text, len(chunks))
         and deadline.remaining() > repair_min_remaining_s
     ):
+        deadline.begin("repair")
         fixed, rcalls = llm_steps.repair_citations(
             question, models, format_context(chunks), text, client, deadline, prompt=repair_prompt
         )
