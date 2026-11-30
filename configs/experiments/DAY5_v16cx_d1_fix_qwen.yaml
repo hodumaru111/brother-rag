@@ -1,0 +1,8 @@
+extends: B_hybrid_minmax_v16cx_bro_v3_d1_xrr20_k5_mx_lean_fix.yaml
+# #151 후보에서 로컬 리랭커만 교체한다. CUDA INT8 실행 환경과 Qwen 모델 캐시가 필요하다.
+optimization:
+  local_rerank:
+    model: Qwen/Qwen3-Reranker-4B
+    device: cuda
+    quantize: int8
+    batch_size: 4
