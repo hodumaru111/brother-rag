@@ -23,7 +23,9 @@ import argparse
 import json
 import logging
 import os
+import time
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -75,6 +77,20 @@ def create_app(
     """서버 시작 시 파이프라인을 한 번만 만든다 (색인·모델 로드는 파이프라인 생성 시점)."""
     api_cfg = cfg["api"]
     timeout_s = float(api_cfg["server_timeout_s"])
+    # 응답을 직렬화·전송할 여유(api.response_margin_s, 기본 0 = 기존 동작): 파이프라인 한도를 그만큼 앞당긴다
+    margin_s = float(api_cfg.get("response_margin_s", 0.0))
+    if not 0.0 <= margin_s < timeout_s:
+        raise ValueError("api.response_margin_s 는 0 이상 server_timeout_s 미만이어야 합니다")
+    pipeline_timeout_s = timeout_s - margin_s
+    # 시간 초과 응답 usage 에 그때까지 끝난 호출의 토큰을 넣을지(api.report_partial_usage_on_timeout, 기본 꺼짐 = 기존 0 보고).
+    # 끝나지 않은 호출은 어느 쪽이든 사용량을 알 수 없고 usage_complete=false 로만 남는다
+    report_partial = bool(api_cfg.get("report_partial_usage_on_timeout", False))
+    max_active = int(
+        api_cfg.get("max_active_workers", 0)
+    )  # 끝나지 않은 작업이 이 수 이상이면 새 요청을 바로 거부(0=끔)
+    stage_trace = bool(
+        api_cfg.get("stage_trace", True)
+    )  # 요청별 단계 소요 진단 로그 한 줄(질문·답변 원문 없음)
     pipe = pipeline if pipeline is not None else build_pipeline(cfg)
     footnotes = None
     if lookup is None and isinstance(pipe, RagPipeline):
@@ -124,6 +140,7 @@ def create_app(
     @app.post("/agent/invoke")
     async def invoke(request: Request) -> Response:
         received_at = datetime.now(UTC)
+        t_recv = time.perf_counter()  # 한도·지연의 기준: 요청 수신 시각(큐 대기 포함)
         req: InvokeRequest | None = None
         request_id: str | None = None
         result = None
@@ -138,9 +155,26 @@ def create_app(
                 return abstain_json()
             request_id = (req.request_id or "")[:MAX_LOGGED_REQUEST_ID] or None
 
+            diag: dict[str, Any] = {}
             result, latency_ms = await run_in_threadpool(
-                answer_with_timeout, pipe, req.question, timeout_s
+                partial(
+                    answer_with_timeout,
+                    pipe,
+                    req.question,
+                    pipeline_timeout_s,
+                    diag=diag,
+                    started_at=t_recv,
+                    partial_calls_on_timeout=report_partial,
+                    max_active_workers=max_active,
+                )
             )
+            if stage_trace:
+                _log_event(
+                    event="invoke_stages",
+                    request_id=request_id,
+                    deadline_s=pipeline_timeout_s,
+                    **diag,
+                )
             resp, dropped = to_response(result, api_cfg, lookup, footnotes)
             resp.usage = build_usage(result.llm_calls, models)
             _log_event(

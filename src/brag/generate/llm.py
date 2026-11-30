@@ -15,7 +15,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
-from brag.runtime import Deadline, call_with_retry
+from brag.runtime import RETRY_MIN_REMAINING_S, Deadline, call_with_retry
 from brag.schemas import LLMCall
 
 Purpose = Literal["generate", "rewrite", "rerank", "judge", "other"]
@@ -196,6 +196,10 @@ class LLMClient:
         # 호출 목적(purpose)별 추론 강도 덮어쓰기 (예: {rewrite: low, generate: high}). 없으면 reasoning_effort
         self.effort_by_purpose: dict[str, str] = dict(gen.get("reasoning_effort_by_purpose") or {})
         self.max_retries = int(cfg.get("max_retries", 1))
+        # 남은 시간이 이 값 미만이면 재시도하지 않는다(runtime.retry_min_remaining_s, 0 이하면 끔)
+        self.retry_min_remaining_s = float(
+            (cfg.get("runtime") or {}).get("retry_min_remaining_s", RETRY_MIN_REMAINING_S)
+        )
         self.pricing: Mapping[str, Any] = cfg.get("pricing") or {}
         if backend is None:
             provider = gen.get("provider")
@@ -224,10 +228,14 @@ class LLMClient:
         """(응답 텍스트, 이번 호출의 LLMCall 목록) 반환. 실패하면 기록을 붙인 LLMError 를 던진다."""
         calls: list[LLMCall] = []
         started: dict[int, float] = {}
+        tokens: dict[int, int] = {}  # 시도 번호 → Deadline 진행 중 호출 표지
         effort = self.effort_by_purpose.get(purpose, self.reasoning_effort)
 
         def attempt(remaining_s: float) -> Completion:
-            started[len(started)] = time.perf_counter()
+            n = len(started)
+            started[n] = time.perf_counter()
+            # 진행 중 호출 표시(시간 초과 때 사용량 미확정으로 기록). 끝난 호출 기록과 같은 잠금에서만 지운다(finish_call)
+            tokens[n] = deadline.begin_call(purpose)
             return self.backend.complete(
                 model=self.model,
                 system=system,
@@ -241,34 +249,48 @@ class LLMClient:
 
         def on_error(n: int, exc: BaseException) -> None:
             t0 = started.get(n, time.perf_counter())
-            calls.append(
-                LLMCall(
-                    model=self.model,
-                    purpose=purpose,
-                    latency_ms=round((time.perf_counter() - t0) * 1000, 1),
-                    attempt=n,
-                    error=f"{type(exc).__name__}: {exc}"[:MAX_ERROR_CHARS],
-                )
+            failed = LLMCall(
+                model=self.model,
+                purpose=purpose,
+                latency_ms=round((time.perf_counter() - t0) * 1000, 1),
+                attempt=n,
+                error=f"{type(exc).__name__}: {exc}"[:MAX_ERROR_CHARS],
             )
+            calls.append(failed)
+            tok = tokens.pop(n, None)
+            if tok is not None:
+                deadline.finish_call(tok, failed)
+            else:
+                deadline.record_call(failed)
 
         try:
-            comp, n = call_with_retry(attempt, deadline, self.max_retries, on_error)
+            comp, n = call_with_retry(
+                attempt,
+                deadline,
+                self.max_retries,
+                on_error,
+                min_retry_remaining_s=self.retry_min_remaining_s,
+            )
         except Exception as exc:
             raise LLMError(exc, calls) from exc
-        calls.append(
-            LLMCall(
-                model=comp.model,
-                purpose=purpose,
-                input_tokens=comp.input_tokens,
-                output_tokens=comp.output_tokens,
-                # 단가는 설정한 모델명으로 찾는다. API 가 돌려주는 이름(comp.model)은 날짜가 붙은
-                # 세부 버전일 수 있어(예: gpt-4o-2024-08-06) 단가표와 맞지 않는다.
-                cost_usd=cost_usd(self.pricing, self.model, comp.input_tokens, comp.output_tokens),
-                latency_ms=round((time.perf_counter() - started[n]) * 1000, 1),
-                attempt=n,
-                token_source="estimated" if isinstance(self.backend, FakeBackend) else "measured",
-            )
+        done = LLMCall(
+            model=comp.model,
+            purpose=purpose,
+            input_tokens=comp.input_tokens,
+            output_tokens=comp.output_tokens,
+            # 단가는 설정한 모델명으로 찾는다. API 가 돌려주는 이름(comp.model)은 날짜가 붙은
+            # 세부 버전일 수 있어(예: gpt-4o-2024-08-06) 단가표와 맞지 않는다.
+            cost_usd=cost_usd(self.pricing, self.model, comp.input_tokens, comp.output_tokens),
+            latency_ms=round((time.perf_counter() - started[n]) * 1000, 1),
+            attempt=n,
+            token_source="estimated" if isinstance(self.backend, FakeBackend) else "measured",
         )
+        calls.append(done)
+        tok = tokens.pop(n, None)
+        if tok is not None:
+            deadline.finish_call(tok, done)
+        else:
+            deadline.record_call(done)
         return comp.text, calls
 
 

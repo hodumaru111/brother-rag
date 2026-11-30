@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
@@ -30,7 +31,7 @@ from brag.reason.select import Selector, row_text_limit
 from brag.retrieve.base import Retriever
 from brag.retrieve.cross_rerank import ensure_models, expand_neighbors, next_subchunks
 from brag.retrieve.llm_rerank import LLMReranker, RerankError
-from brag.runtime import Deadline
+from brag.runtime import Deadline, DeadlineExceeded, bind_deadline, current_deadline
 from brag.schemas import (
     FINAL_STAGE_ORDER,
     Chunk,
@@ -169,6 +170,9 @@ class RagPipeline:
         self.model_filter = bool(rcfg.get("model_filter", True))
         self.top_k_final = int(cfg["top_k_final"])
         self.prompt_version = str(cfg["generation"]["prompt_version"])
+        # 질문 임베딩 호출 1회 상한(runtime.embed_call_timeout_s, 기본 15초 = vector.EMBED_CALL_TIMEOUT_S). 실측 근거 없는 값이라 설정으로 분리
+        ect = (cfg.get("runtime") or {}).get("embed_call_timeout_s")
+        self.embed_call_timeout_s: float | None = float(ect) if ect else None
 
         # 데이터·설정 오류는 서버를 켤 때 바로 드러나게 한다 (Runner 호출 중에 발견하지 않도록)
         load_template(self.prompt_version)  # 없는 프롬프트 버전이면 여기서 FileNotFoundError
@@ -411,6 +415,9 @@ class RagPipeline:
             return retrieval
         results = [retrieval]
         for q in queries[1:]:
+            dl = current_deadline()
+            if dl is not None and dl.expired():
+                break  # 한도를 넘겼으면 남은 하위 검색을 하지 않는다
             try:
                 results.append(self._search(q, models))
             except Exception:  # noqa: BLE001 - 하위 검색어 실패는 원 질문 결과로 대신한다
@@ -479,6 +486,10 @@ class RagPipeline:
 
         스키마(PipelineResult)를 바꾸지 않고 run.py 가 별도 파일(trace.jsonl)로 남긴다. 서버는 넘기지 않는다.
         """
+        # 요청 단위 호출 정책(runtime.*)을 Deadline 에 실어 임베딩 같은 하위 모듈이 같은 설정을 쓰게 한다
+        deadline.retry_min_remaining_s = self.llm.retry_min_remaining_s
+        deadline.max_retries = self.llm.max_retries
+        deadline.embed_call_timeout_s = self.embed_call_timeout_s
         mentions = extract_models(question)
         models = [m.code for m in mentions if m.code]
         if mentions and not models:
@@ -493,6 +504,7 @@ class RagPipeline:
         tr: dict[str, Any] = trace if trace is not None else {}
         # 생성 전 LLM 단계(분해·리랭킹) 호출. 모든 반환에 남긴다 (usage 합산)
         pre_calls: list[LLMCall] = []
+        deadline.begin("rewrite")  # 단계별 소요 기록(진단) — 한도 판단과 무관
         queries = [question]
         skip_rewrite = bool(self.rewrite) and llm_steps.can_skip_decomposition(
             question, self.rewrite.get("skip_simple") if self.rewrite else None
@@ -515,6 +527,7 @@ class RagPipeline:
             per, lo, hi = self.adaptive_k
             k_final = max(lo, min(hi, per * max(1, len(queries) - 1)))
             tr["k_final"] = k_final
+        deadline.begin("retrieval")
         try:
             retrieval = self._search_queries(
                 queries,
@@ -522,6 +535,15 @@ class RagPipeline:
                 tr
                 if getattr(self, "local_per_query", 0)
                 else None,  # 하위 검색어 근거 보장을 켰을 때만 기록
+            )
+        except DeadlineExceeded as e:  # 한도 초과는 검색 실패가 아니라 시간 초과로 기록
+            return PipelineResult(
+                status=Status.TIMEOUT,
+                llm_calls=pre_calls,
+                rewritten_query=rewritten,
+                detected_models=models,
+                error_stage="retrieve",
+                error_message=str(e)[:MAX_ERROR_CHARS],
             )
         except Exception as e:  # noqa: BLE001 - 검색 실패는 문항 단위 오류로 기록
             return PipelineResult(
@@ -566,6 +588,7 @@ class RagPipeline:
             limit = max(self.local_reranker.candidate_k, k_final)
         if self.unit_select and not self.llm_rerank:
             limit = self.unit_select[1]  # 줄 묶음 선택은 더 많은 후보 조각에서 고른다
+        deadline.begin("assemble")
         chunks: list[Chunk] = []
         rows_found: list[Chunk] = []
         seen: set[str] = set()
@@ -586,6 +609,7 @@ class RagPipeline:
                 or len(rows_found) >= self.extra_rows[0] * getattr(self, "rows_pool_factor", 1)
             ):
                 break
+        deadline.begin("rerank")
         if self.coverage_index is not None and not deadline.expired():
             try:
                 extra = self._coverage_hits(
@@ -659,6 +683,7 @@ class RagPipeline:
                 chunks = [c for c in chunks if c.chunk_id in chosen_ids] + [
                     c for c in chunks if c.chunk_id not in chosen_ids
                 ]
+        deadline.begin("select")
         pool = chunks
         if not self.unit_select:
             chunks = chunks[:k_final]
@@ -844,6 +869,7 @@ class RagPipeline:
                         sel_reqs, chunks, bool(rinfo.get("complete")), question, term_ids
                     )
                 tr["context"] = [c.chunk_id for c in chunks]
+        deadline.begin("reasoning")
         gen_question = question
         if self.reasoner is not None:
             prepared, tr["reason"] = self.reasoner.prepare(
@@ -890,6 +916,7 @@ class RagPipeline:
             chunks = order_first_last(chunks)
             tr["context"] = [c.chunk_id for c in chunks]
 
+        deadline.begin("generate")
         gen = generate_answer(
             gen_question,
             chunks,
@@ -929,24 +956,92 @@ class RagPipeline:
         )
 
 
+_ACTIVE = 0  # 지금 실행 중인 작업 스레드 수(시간 초과로 응답을 돌려준 뒤에도 안 끝난 것 포함)
+_ACTIVE_LOCK = threading.Lock()
+
+
+def active_workers() -> int:
+    """아직 끝나지 않은 파이프라인 작업 수. 시간 초과 뒤 남은 작업이 다음 요청에 부하를 주는지 보려고 센다."""
+    return _ACTIVE
+
+
+def _unfinished_call(purpose: str, elapsed_ms: float) -> LLMCall:
+    # 응답을 돌려줄 때 아직 끝나지 않은 호출: 제공사가 이미 처리했을 수 있어 사용량을 모른다(0 으로 확정하지 않는다)
+    return LLMCall(
+        model="unknown",
+        purpose=purpose if purpose in ("generate", "rewrite", "rerank", "judge") else "other",
+        latency_ms=elapsed_ms,
+        error="in_flight_at_timeout: usage unknown",
+    )
+
+
 def answer_with_timeout(
-    pipeline: Pipeline, question: str, timeout_s: float, trace: dict[str, Any] | None = None
+    pipeline: Pipeline,
+    question: str,
+    timeout_s: float,
+    trace: dict[str, Any] | None = None,
+    *,
+    diag: dict[str, Any] | None = None,
+    started_at: float | None = None,
+    partial_calls_on_timeout: bool = False,
+    max_active_workers: int = 0,
 ) -> tuple[PipelineResult, float]:
     """질문 1개를 시간 한도 안에서 실행. (결과, 지연 ms) 반환. 예외를 밖으로 던지지 않는다.
 
     평가 러너(run.py)와 API 서버(app/server.py)가 같은 규칙으로 실패·타임아웃을 기록한다.
-    한도를 넘긴 작업 스레드는 강제 종료할 수 없어 백그라운드에서 끝날 때까지 남는다.
+    한도를 넘긴 작업 스레드는 강제 종료할 수 없어 백그라운드에서 끝날 때까지 남는다 — 하위 단계가
+    Deadline.check·call_with_retry 로 협력적으로 멈추고, 남은 작업 수는 active_workers() 로 센다.
+
+    - started_at(요청 수신 시각의 perf_counter)을 주면 한도와 지연이 수신 시각부터 잰다(큐 대기 포함).
+    - diag 에 dict 를 주면 큐 대기·단계별 소요·호출 기록 요약·남은 작업 수를 채운다(질문·답변 원문 없음).
+    - max_active_workers > 0 이고 끝나지 않은 작업이 그 수 이상이면 새 작업을 시작하지 않고 바로 시간 초과 결과를 돌려준다
+      (과부하 차단, 기본 0 = 끔). 큐에서 기다리다 한도가 이미 지난 요청도 파이프라인을 시작하지 않는다.
+    - partial_calls_on_timeout 이면 시간 초과 결과에 그때까지 끝난 호출 기록과 진행 중 호출(사용량 미확정)을 담는다.
+      기본은 끔(기존 동작: 시간 초과 결과는 호출 기록 없음).
     """
-    t0 = time.perf_counter()
-    deadline = Deadline(timeout_s)
+    global _ACTIVE
+    t0 = time.perf_counter() if started_at is None else started_at
+    deadline = Deadline(timeout_s, start=t0)
+    with _ACTIVE_LOCK:
+        active_at_start = _ACTIVE
+    timing: dict[str, float] = {}
+    if max_active_workers > 0 and active_at_start >= max_active_workers:
+        if diag is not None:
+            diag.update(shed=True, active_at_start=active_at_start, timed_out=True)
+        return (
+            PipelineResult(
+                status=Status.TIMEOUT,
+                error_stage="overload",
+                error_message=f"active workers {active_at_start} >= {max_active_workers}",
+            ),
+            (time.perf_counter() - t0) * 1000,
+        )
+
+    def work() -> PipelineResult:
+        global _ACTIVE
+        with _ACTIVE_LOCK:
+            _ACTIVE += 1
+        timing["worker_start"] = time.perf_counter()
+        try:
+            deadline.check(
+                "start"
+            )  # 큐에서 기다리는 동안 한도가 지났으면 파이프라인을 시작하지 않는다
+            with bind_deadline(deadline):
+                if trace is not None and isinstance(pipeline, RagPipeline):
+                    return pipeline.answer(question, deadline, trace)
+                return pipeline.answer(question, deadline)
+        finally:
+            deadline.end()
+            with _ACTIVE_LOCK:
+                _ACTIVE -= 1
+
     ex = ThreadPoolExecutor(max_workers=1)
-    if trace is not None and isinstance(pipeline, RagPipeline):
-        fut = ex.submit(pipeline.answer, question, deadline, trace)
-    else:
-        fut = ex.submit(pipeline.answer, question, deadline)
+    fut = ex.submit(work)
+    timed_out = False
     try:
-        result = fut.result(timeout=timeout_s)
+        result = fut.result(timeout=max(deadline.remaining(), 0.0))
     except FutureTimeout:
+        timed_out = True
         result = PipelineResult(
             status=Status.TIMEOUT, error_stage="runner", error_message=f">{timeout_s}s"
         )
@@ -965,6 +1060,32 @@ def answer_with_timeout(
     latency_ms = (time.perf_counter() - t0) * 1000
     if latency_ms > timeout_s * 1000 and result.status != Status.TIMEOUT:
         result.status = Status.TIMEOUT
+    snap = deadline.snapshot()
+    if partial_calls_on_timeout and result.status == Status.TIMEOUT and not result.llm_calls:
+        result.llm_calls = list(snap["calls"]) + [
+            _unfinished_call(p, ms) for p, ms in snap["inflight"]
+        ]
+    if diag is not None:
+        calls = snap["calls"]
+        by_purpose: dict[str, int] = {}
+        for c in calls:
+            by_purpose[c.purpose] = by_purpose.get(c.purpose, 0) + 1
+        diag.update(
+            queue_ms=round((timing.get("worker_start", time.perf_counter()) - t0) * 1000, 1),
+            stages_ms=snap["stages_ms"],
+            stage_in_progress=snap["stage_in_progress"] if timed_out else None,
+            active_at_start=active_at_start,
+            active_after=active_workers(),
+            llm_calls_by_purpose=by_purpose,
+            llm_retries=sum(1 for c in calls if c.attempt > 0),
+            llm_failed_attempts=sum(1 for c in calls if c.error),
+            llm_inflight_at_return=len(snap["inflight"]),
+            embedding_calls=snap["embedding"]["calls"],
+            embedding_failed_attempts=snap["embedding"]["failed"],
+            embedding_retries=snap["embedding"]["retries"],
+            embedding_inflight_at_return=snap["embedding"]["inflight"],
+            timed_out=timed_out,
+        )
     return result, latency_ms
 
 

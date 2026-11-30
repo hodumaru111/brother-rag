@@ -10,6 +10,7 @@ from pathlib import Path
 from openai import OpenAI
 
 from brag.retrieve.build_index import load_chunks, sha256_file
+from brag.runtime import Deadline, call_with_retry, current_deadline
 from brag.schemas import Chunk, RetrievalHit
 from brag.settings import require
 
@@ -61,6 +62,54 @@ class VectorRetriever:
         ]
 
 
+EMBED_CALL_TIMEOUT_S = 15.0  # 질문 임베딩 호출 1회의 상한(요청 남은 시간이 더 짧으면 그 값)
+
+
+def make_query_embedder(client, model: str, dimension: int) -> Callable[[str], list[float]]:
+    """질문 임베딩 함수. 요청 Deadline(brag.runtime.bind_deadline)이 있으면 그 남은 시간 안에서만 호출하고,
+    없으면(색인 점검·튜닝 도구) EMBED_CALL_TIMEOUT_S 한도를 쓴다. 연결 오류만 1회 재시도하며 남은 시간이 모자라면 하지 않는다."""
+
+    def embed_query(query: str) -> list[float]:
+        deadline = current_deadline()
+        if deadline is not None:
+            deadline.check("embedding")
+        else:
+            deadline = Deadline(EMBED_CALL_TIMEOUT_S)
+
+        cap = deadline.embed_call_timeout_s or EMBED_CALL_TIMEOUT_S
+        idx = [0]  # 시도 번호(0=첫 시도): 진단 기록에서 재시도를 센다
+
+        def attempt(remaining_s: float):
+            n = idx[0]
+            idx[0] += 1
+            deadline.embed_begin()
+            try:
+                response = client.embeddings.create(
+                    model=model,
+                    input=query,
+                    encoding_format="float",
+                    timeout=max(min(remaining_s, cap), 0.001),
+                )
+            except BaseException:
+                deadline.embed_end(n, ok=False)
+                raise
+            deadline.embed_end(n, ok=True)
+            return response
+
+        response, _ = call_with_retry(
+            attempt,
+            deadline,
+            deadline.max_retries,
+            min_retry_remaining_s=deadline.retry_min_remaining_s,
+        )
+        vector = response.data[0].embedding
+        if len(vector) != dimension:
+            raise ValueError("질문 벡터와 색인 벡터의 차원이 다릅니다")
+        return vector
+
+    return embed_query
+
+
 def build_retriever(cfg: dict) -> VectorRetriever:
     """설정과 저장된 색인으로 검색기를 만든다. 검색할 때만 API를 호출한다."""
 
@@ -95,17 +144,6 @@ def build_retriever(cfg: dict) -> VectorRetriever:
     if any(len(vector) != meta["dimension"] for vector in vectors):
         raise ValueError("색인의 벡터 차원이 일치하지 않습니다")
 
-    client = OpenAI(api_key=require("OPENAI_API_KEY"))
-
-    def embed_query(query: str) -> list[float]:
-        response = client.embeddings.create(
-            model=model,
-            input=query,
-            encoding_format="float",
-        )
-        vector = response.data[0].embedding
-        if len(vector) != meta["dimension"]:
-            raise ValueError("질문 벡터와 색인 벡터의 차원이 다릅니다")
-        return vector
-
-    return VectorRetriever(chunks, vectors, embed_query)
+    # SDK 자체 재시도는 끈다(max_retries=0): 재시도는 call_with_retry 한 곳에서 요청 시간 한도 안에서만 한다
+    client = OpenAI(api_key=require("OPENAI_API_KEY"), max_retries=0)
+    return VectorRetriever(chunks, vectors, make_query_embedder(client, model, meta["dimension"]))
