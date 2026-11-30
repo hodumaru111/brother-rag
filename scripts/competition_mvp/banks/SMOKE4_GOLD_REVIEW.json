@@ -1,0 +1,20 @@
+{
+ "scope": "SELF_EVALUATION",
+ "bank_fingerprint": "9ad698489628c8cdf106e4ad5c471725ff27c0daea77b37a7f0019c44f48554c",
+ "materials_authorized": true,
+ "hidden_materials_excluded": true,
+ "reviews": [
+  {
+   "reviewer": "임서현",
+   "role": "B",
+   "approved_at": "2026-11-26T12:46:00+09:00",
+   "decision": "APPROVED"
+  },
+  {
+   "reviewer": "전예진",
+   "role": "A",
+   "approved_at": "2026-11-26T14:16:11+09:00",
+   "decision": "APPROVED"
+  }
+ ]
+}

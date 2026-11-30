@@ -1,0 +1,9 @@
+{
+ "schema": "mix100-v2-review-status-1",
+ "status": "REGISTERED_A_APPROVAL_DELIVERED",
+ "files_located": "Downloads (SHA256 일치: 문제지 a652801e..., 답안지 80f2aa99...)",
+ "registered": "MIX100_V2.bank.json (100문항)",
+ "approval": "A 가 전체 문항 승인 완료를 전달(사용자 메시지), 등록 시각 기록",
+ "independent_evidence": "B 의 PR#128 코멘트(2026-11-26T06:33:03Z)가 MIX-100 v2 답안지 원문 검수 완료·오류 0건을 보고. 문항 ID별 승인 기록은 아니므로 B 승인 이벤트로 등록하지 않음",
+ "fabricated_approvals": 0
+}

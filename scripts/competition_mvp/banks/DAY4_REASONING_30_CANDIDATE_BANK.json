@@ -1,0 +1,1370 @@
+{
+ "schema": "day4-reasoning-30-bank-draft-1",
+ "scope": "SELF_EVALUATION",
+ "gold_approved": false,
+ "note": "후보 은행. Gold 승인 전 평가 불가. 공식 비공개 문항 미사용. 난이도·유형 배분은 자체 진단 목표이며 공식 비율 아님.",
+ "distribution": {
+  "types": {
+   "AND/OR/NOT 복합 조건": 6,
+   "다중 문서·근거 결합": 5,
+   "모델 비교·최적 제품 추천": 6,
+   "각주·예외·제한 조건": 4,
+   "다단계 절차·상황 판단": 4,
+   "모든 조건을 만족하는 모델 없음": 2,
+   "근거 부족·적절한 거부": 3
+  },
+  "difficulty": {
+   "상": 15,
+   "중": 12,
+   "하": 3
+  },
+  "status": {
+   "NEW_REVIEW_REQUIRED": 26,
+   "REUSE_CANDIDATE_PENDING_A_CONFIRMATION": 4
+  }
+ },
+ "items": [
+  {
+   "qid": "R-001",
+   "primary_type": "AND/OR/NOT 복합 조건",
+   "difficulty": "상",
+   "tags": [
+    "다중근거",
+    "모델귀속"
+   ],
+   "source": "Quick30#20/STRUCTURE-CAND-066",
+   "question": "DCP-T830DW와 DCP-T730DW 중 길이 180mm인 문서를 ADF로 스캔할 수 있고 유선 LAN 연결도 지원하는 모델을 찾아 근거를 설명해 주세요.",
+   "target_models": [
+    "DCP-T830DW",
+    "DCP-T730DW"
+   ],
+   "gold_answer_candidate": "DCP-T830DW ADF148~355.6mm는180mm를 포함한다.; DCP-T830DW는 유선LAN 지원 모델이다.; DCP-T730DW 는 ADF 길이 조건(최소 210mm 이므로 180mm 불충족, p459)과 유선 LAN 조건(p462 유선 LAN 목록에 DCP-T730DW 가 명시적으로 없음) 두 조건 모두 불충족하여 제외된다.",
+   "facts": [
+    {
+     "fact_id": "fact-1",
+     "text": "DCP-T830DW ADF148~355.6mm는180mm를 포함한다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p459"
+      ]
+     ]
+    },
+    {
+     "fact_id": "fact-2",
+     "text": "DCP-T830DW는 유선LAN 지원 모델이다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p462"
+      ]
+     ]
+    },
+    {
+     "fact_id": "fact-3",
+     "text": "DCP-T730DW 는 ADF 길이 조건(최소 210mm 이므로 180mm 불충족, p459)과 유선 LAN 조건(p462 유선 LAN 목록에 DCP-T730DW 가 명시적으로 없음) 두 조건 모두 불충족하여 제외된다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p459",
+       "MAN-INKJET-CVT830#p462"
+      ]
+     ]
+    }
+   ],
+   "review_status": "REVISED_PENDING_APPROVAL_ON_FINAL_TEXT",
+   "note": "",
+   "spacing_fix_candidate": null,
+   "extra": {},
+   "revision_history": [
+    {
+     "revision": 1,
+     "reason": "B 리뷰 제안(PR#128 comment): 추측 표현 제거, 문서 근거(p459·p462) 기반 두 조건 불충족으로 정정",
+     "source": "https://github.com/hodumaru111/brother-rag/pull/128#issuecomment-7184541188",
+     "previous_fact": {
+      "fact_id": "fact-3",
+      "text": "DCP-T730DW 최소210mm이므로180mm 조건을 만족하지 않는다. LAN 미지원을 추측할 필요 없이 이 조건으로 제외한다.",
+      "support_options": [
+       [
+        "MAN-INKJET-CVT830#p459"
+       ]
+      ]
+     },
+     "previous_answer_candidate": "DCP-T830DW ADF148~355.6mm는180mm를 포함한다.; DCP-T830DW는 유선LAN 지원 모델이다.; DCP-T730DW 최소210mm이므로180mm 조건을 만족하지 않는다. LAN 미지원을 추측할 필요 없이 이 조건으로 제외한다.",
+     "changed_semantics": "정답 모델(DCP-T830DW)과 fact-1·fact-2 불변. fact-3 의 제외 사유만 정밀화(근거에 p462 추가)",
+     "approval": "수정본 기준 재승인 필요(이전 검수는 승계하지 않음)"
+    }
+   ]
+  },
+  {
+   "qid": "R-002",
+   "primary_type": "AND/OR/NOT 복합 조건",
+   "difficulty": "중",
+   "tags": [
+    "각주",
+    "다중근거"
+   ],
+   "source": "DEV T-007",
+   "question": "DCP-T830DW에서 자동 양면 인쇄를 하려면 어떤 용지 종류와 크기를 써야 하고, 본드지를 사용해도 되나요?",
+   "target_models": [
+    "DCP-T830DW"
+   ],
+   "gold_answer_candidate": "자동 양면 인쇄에는 일반 용지와 재생 용지를 A4, Letter, Executive, A5 크기로 사용할 수 있습니다. 본드지는 사용하지 말아야 합니다.",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "자동 양면 인쇄 용지 종류: 일반 용지, 재생 용지",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p75",
+       "MAN-INKJET-CVT830#p462"
+      ]
+     ]
+    },
+    {
+     "fact_id": "f2",
+     "text": "자동 양면 인쇄 용지 크기: A4, Letter, Executive, A5",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p75",
+       "MAN-INKJET-CVT830#p462"
+      ]
+     ]
+    },
+    {
+     "fact_id": "f3",
+     "text": "본드지는 사용하지 마십시오",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p75",
+       "MAN-INKJET-CVT830#p462"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "DEV30 문항, 문항별 교차 검수 기록 미확보",
+   "spacing_fix_candidate": null,
+   "extra": {
+    "orig_doc_ids": [
+     "inkjet_ko",
+     "inkjet_ko"
+    ],
+    "answerable": true
+   }
+  },
+  {
+   "qid": "R-003",
+   "primary_type": "AND/OR/NOT 복합 조건",
+   "difficulty": "상",
+   "tags": [
+    "각주",
+    "OS조건"
+   ],
+   "source": "DEV T-040",
+   "question": "Windows 10 또는 Windows 11에서 DCP-T830DW의 최대 보간 스캔 해상도와 그 최대값에 필요한 드라이버는 무엇이며, WIA 드라이버 사용 시 최대 해상도는 얼마인가요?",
+   "target_models": [
+    "DCP-T830DW"
+   ],
+   "gold_answer_candidate": "최대 보간 스캔 해상도는 19200 × 19200 dpi이며 TWAIN 드라이버에 해당합니다. Windows 10 및 Windows 11에서 WIA 드라이버를 사용하면 최대 1200 × 1200 dpi입니다.",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "최대 보간 스캔 해상도 19200 × 19200 dpi",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p461"
+      ]
+     ]
+    },
+    {
+     "fact_id": "f2",
+     "text": "19200 × 19200 dpi 보간 최대값은 TWAIN 드라이버에만 해당",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p461"
+      ]
+     ]
+    },
+    {
+     "fact_id": "f3",
+     "text": "Windows 10 및 Windows 11의 WIA 드라이버 사용 시 최대 1200 × 1200 dpi",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p461"
+      ]
+     ]
+    }
+   ],
+   "review_status": "REUSE_CANDIDATE_PENDING_A_CONFIRMATION",
+   "note": "DEV40: C PR#52 APPROVED + B 코멘트. doc id inkjet_ko -> MAN-INKJET-CVT830 매핑 확인 필요",
+   "spacing_fix_candidate": null,
+   "extra": {
+    "orig_doc_ids": [
+     "inkjet_ko"
+    ],
+    "answerable": true
+   }
+  },
+  {
+   "qid": "R-004",
+   "primary_type": "AND/OR/NOT 복합 조건",
+   "difficulty": "중",
+   "tags": [
+    "조건"
+   ],
+   "source": "DEV T-021",
+   "question": "MFC-L2805DW에서 자동 양면 인쇄를 하려면 용지 유형·크기·무게 조건은 무엇인가요?",
+   "target_models": [
+    "MFC-L2805DW"
+   ],
+   "gold_answer_candidate": "자동 양면 인쇄는 일반 용지·얇은 용지·재생 용지, A4 크기, 60 - 105 g/m2 무게 조건에서 사용할 수 있습니다.",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "자동 양면 인쇄 용지 유형: 일반 용지, 얇은 용지, 재생 용지",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p625"
+      ]
+     ]
+    },
+    {
+     "fact_id": "f2",
+     "text": "용지 크기 A4, 용지 무게 60 - 105 g/m2",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p625"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "병합 후 수정된 문항(#30) - 승계 불가",
+   "spacing_fix_candidate": null,
+   "extra": {
+    "orig_doc_ids": [
+     "laser_ko"
+    ],
+    "answerable": true
+   }
+  },
+  {
+   "qid": "R-005",
+   "primary_type": "AND/OR/NOT 복합 조건",
+   "difficulty": "상",
+   "tags": [
+    "필수조건3개",
+    "모델귀속"
+   ],
+   "source": "NEW(A-AI authored from chunk text; PDF 원문 직접 대조 필요)",
+   "question": "HL-L2464DW, DCP-L2605DW, DCP-L2640DW, MFC-L2805DW, MFC-L2885DW 중 ADF가 있고, 자동 양면 스캔이 가능하며, 표준 메모리가 256 MB인 모델은 무엇인가요? 모든 조건을 만족하는 모델과 각 조건의 근거를 설명해 주세요.",
+   "target_models": [
+    "HL-L2464DW",
+    "DCP-L2605DW",
+    "DCP-L2640DW",
+    "MFC-L2805DW",
+    "MFC-L2885DW"
+   ],
+   "gold_answer_candidate": "MFC-L2885DW 하나만 세 조건을 모두 만족한다. ADF 보유: DCP-L2640DW/MFC-L2805DW/MFC-L2885DW, 자동 양면 스캔: MFC-L2885DW만, 메모리 256MB: L2605/L2640/L2805/L2885.",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "ADF(최대 50매) 대상 모델에 DCP-L2640DW/MFC-L2805DW/MFC-L2885DW 포함",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p624"
+      ]
+     ]
+    },
+    {
+     "fact_id": "f2",
+     "text": "자동 양면 스캔(ADF에서)은 5개 중 MFC-L2885DW만 목록에 해당",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p627"
+      ]
+     ]
+    },
+    {
+     "fact_id": "f3",
+     "text": "표준 메모리 256MB: DCP-L2605DW/DCP-L2640DW/MFC-L2805DW/MFC-L2885DW, HL-L2464DW는 128MB",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p622"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "신규 출제: 청크 텍스트 기반, 원본 PDF 페이지 미대조 - 검수자가 PDF 로 확인",
+   "spacing_fix_candidate": null,
+   "extra": {
+    "logic": "ADF AND 양면스캔 AND 256MB",
+    "answer_set": [
+     "MFC-L2885DW"
+    ],
+    "excluded": {
+     "HL-L2464DW": "ADF 없음(목록 부재)·128MB",
+     "DCP-L2605DW": "ADF·양면스캔 목록에 없음",
+     "DCP-L2640DW": "양면스캔 목록에 없음",
+     "MFC-L2805DW": "양면스캔 목록에 없음"
+    },
+    "caution": "'목록에 없음'을 '미지원'으로 단정할지 검수자 판단 필요"
+   }
+  },
+  {
+   "qid": "R-006",
+   "primary_type": "AND/OR/NOT 복합 조건",
+   "difficulty": "상",
+   "tags": [
+    "NOT조건",
+    "필수/선호"
+   ],
+   "source": "NEW(A-AI authored from chunk text; PDF 원문 직접 대조 필요)",
+   "question": "팩스 기능이 없는(MFC가 아닌) 모델 중에서 A4 단면 인쇄 속도가 분당 30페이지 이상인 모델을 5개 레이저 모델에서 모두 찾아 주세요.",
+   "target_models": [
+    "HL-L2464DW",
+    "DCP-L2605DW",
+    "DCP-L2640DW",
+    "MFC-L2805DW",
+    "MFC-L2885DW"
+   ],
+   "gold_answer_candidate": "DCP-L2605DW(30ppm)와 DCP-L2640DW(34ppm). HL-L2464DW는 28ppm이라 제외, MFC-L2805DW/MFC-L2885DW는 팩스 모델이라 제외.",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "팩스 기능은 MFC 모델에서 사용할 수 있다(DCP/HL 모델 제외)",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p625"
+      ]
+     ]
+    },
+    {
+     "fact_id": "f2",
+     "text": "A4 단면 속도: HL-L2464DW 28, DCP-L2605DW 30, DCP-L2640DW/MFC-L2805DW/MFC-L2885DW 34 (분당 최대 페이지)",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p627"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "신규 출제: 청크 텍스트 기반, 원본 PDF 페이지 미대조 - 검수자가 PDF 로 확인",
+   "spacing_fix_candidate": null,
+   "extra": {
+    "logic": "NOT 팩스 AND 속도>=30",
+    "answer_set": [
+     "DCP-L2605DW",
+     "DCP-L2640DW"
+    ],
+    "excluded": {
+     "HL-L2464DW": "28ppm",
+     "MFC-L2805DW": "팩스 모델",
+     "MFC-L2885DW": "팩스 모델"
+    }
+   }
+  },
+  {
+   "qid": "R-007",
+   "primary_type": "다중 문서·근거 결합",
+   "difficulty": "상",
+   "tags": [
+    "각주",
+    "조건"
+   ],
+   "source": "Quick30#21/STRUCTURE-CAND-068",
+   "question": "DCP-T835DW에서 330mm 길이의 문서를 ADF로 스캔하고 네트워크로 전송하려고 합니다. 문서 길이 조건, 급지 제한 및 유선 네트워크 지원 여부를 각각 확인해 주세요.",
+   "target_models": [
+    "DCP-T835DW"
+   ],
+   "gold_answer_candidate": "DCP-T835DW ADF148~355.6mm는330mm를 포함한다.; 297mm 초과는 한 번에1페이지씩 급지한다.; 유선LAN 모델 목록에 DCP-T835DW가 포함된다.",
+   "facts": [
+    {
+     "fact_id": "fact-1",
+     "text": "DCP-T835DW ADF148~355.6mm는330mm를 포함한다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p459"
+      ]
+     ]
+    },
+    {
+     "fact_id": "fact-2",
+     "text": "297mm 초과는 한 번에1페이지씩 급지한다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p459"
+      ]
+     ]
+    },
+    {
+     "fact_id": "fact-3",
+     "text": "유선LAN 모델 목록에 DCP-T835DW가 포함된다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p462"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "",
+   "spacing_fix_candidate": null,
+   "extra": {}
+  },
+  {
+   "qid": "R-008",
+   "primary_type": "다중 문서·근거 결합",
+   "difficulty": "중",
+   "tags": [
+    "OS조건"
+   ],
+   "source": "Quick30#22/STRUCTURE-CAND-069",
+   "question": "DCP-T530DW에서 메모리 용량, 최대 인쇄 해상도, 자동 양면 인쇄 지원 용지를 확인하고 운영체제에 따른 제한 조건도 설명해 주세요.",
+   "target_models": [
+    "DCP-T530DW"
+   ],
+   "gold_answer_candidate": "메모리128MB이다.; 최대 인쇄 해상도1200×6000dpi는Windows 한정이다.; 자동 양면은 일반/재생 용지, A4/Letter/Executive/A5를 지원한다.",
+   "facts": [
+    {
+     "fact_id": "fact-1",
+     "text": "메모리128MB이다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p456"
+      ]
+     ]
+    },
+    {
+     "fact_id": "fact-2",
+     "text": "최대 인쇄 해상도1200×6000dpi는Windows 한정이다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p461"
+      ]
+     ]
+    },
+    {
+     "fact_id": "fact-3",
+     "text": "자동 양면은 일반/재생 용지, A4/Letter/Executive/A5를 지원한다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p462"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "",
+   "spacing_fix_candidate": null,
+   "extra": {}
+  },
+  {
+   "qid": "R-009",
+   "primary_type": "다중 문서·근거 결합",
+   "difficulty": "상",
+   "tags": [
+    "다중모델비교"
+   ],
+   "source": "Quick30#23/STRUCTURE-CAND-070",
+   "question": "DCP-T730DW와 MFC-T930DW의 무게, LCD 및 ADF 사양을 비교하고, 두 모델에 적용되는 용지 공급 방식의 차이를 설명해 주세요.",
+   "target_models": [
+    "DCP-T730DW",
+    "MFC-T930DW"
+   ],
+   "gold_answer_candidate": "DCP-T730DW무게8.6kg, MFC-T930DW9.7kg이다.; DCP-T730DW는1열LCD이고MFC-T930DW는1.8인치TFT컬러LCD(대각선)이다.; 두모델ADF는80gsm에서최대20매이다.; 표준함은80gsm일반용지150매, DCP-T730DW수동슬롯1매, MFC-T930DW다용도함80매이며Letter/A4이상1매각주를적용한다.",
+   "facts": [
+    {
+     "fact_id": "fact-1",
+     "text": "DCP-T730DW무게8.6kg, MFC-T930DW9.7kg이다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p458"
+      ]
+     ]
+    },
+    {
+     "fact_id": "fact-2",
+     "text": "DCP-T730DW는1열LCD이고MFC-T930DW는1.8인치TFT컬러LCD(대각선)이다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p456",
+       "MAN-INKJET-CVT830#p459"
+      ]
+     ]
+    },
+    {
+     "fact_id": "fact-3",
+     "text": "두모델ADF는80gsm에서최대20매이다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p458",
+       "MAN-INKJET-CVT830#p459"
+      ]
+     ]
+    },
+    {
+     "fact_id": "fact-4",
+     "text": "표준함은80gsm일반용지150매, DCP-T730DW수동슬롯1매, MFC-T930DW다용도함80매이며Letter/A4이상1매각주를적용한다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p459",
+       "MAN-INKJET-CVT830#p460"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "",
+   "spacing_fix_candidate": null,
+   "extra": {}
+  },
+  {
+   "qid": "R-010",
+   "primary_type": "다중 문서·근거 결합",
+   "difficulty": "중",
+   "tags": [
+    "다중페이지"
+   ],
+   "source": "DEV T-022",
+   "question": "MFC-L2805DW 팩스의 주소록과 바로 가기에는 각각 몇 개의 위치를 저장할 수 있나요?",
+   "target_models": [
+    "MFC-L2805DW"
+   ],
+   "gold_answer_candidate": "주소록은 200 위치, 바로 가기는 10 위치입니다.",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "주소록 200 위치",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p625",
+       "MAN-LASER-CVL2508#p626"
+      ]
+     ]
+    },
+    {
+     "fact_id": "f2",
+     "text": "바로 가기 10 위치",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p625",
+       "MAN-LASER-CVL2508#p626"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "DEV30 문항, 문항별 교차 검수 기록 미확보",
+   "spacing_fix_candidate": null,
+   "extra": {
+    "orig_doc_ids": [
+     "laser_ko",
+     "laser_ko"
+    ],
+    "answerable": true
+   }
+  },
+  {
+   "qid": "R-011",
+   "primary_type": "다중 문서·근거 결합",
+   "difficulty": "중",
+   "tags": [
+    "다중페이지",
+    "각주"
+   ],
+   "source": "DEV T-023",
+   "question": "DCP-T830DW의 다용도 용지함에 A4 크기 80gsm 일반 용지를 한 번에 몇 매까지 넣을 수 있고, 출력 용지함 최대 용량은 몇 매인가요?",
+   "target_models": [
+    "DCP-T830DW"
+   ],
+   "gold_answer_candidate": "A4 용지는 다용도 용지함에 한 번에 1매만 넣을 수 있습니다(Letter/A4 크기 이상은 1매 제한). 출력 용지함은 최대 50매(80gsm 일반 용지)입니다.",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "다용도 용지함에는 Letter/A4 크기 이상의 용지를 한 번에 1매만 넣을 수 있음(A4는 1매)",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p459",
+       "MAN-INKJET-CVT830#p460"
+      ]
+     ]
+    },
+    {
+     "fact_id": "f2",
+     "text": "용지 출력 최대 50매, 80gsm 일반 용지",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p459",
+       "MAN-INKJET-CVT830#p460"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "병합 후 수정된 문항(PR #44) - 승계 불가",
+   "spacing_fix_candidate": null,
+   "extra": {
+    "orig_doc_ids": [
+     "inkjet_ko",
+     "inkjet_ko"
+    ],
+    "answerable": true
+   }
+  },
+  {
+   "qid": "R-012",
+   "primary_type": "모델 비교·최적 제품 추천",
+   "difficulty": "중",
+   "tags": [],
+   "source": "Quick30#5/STRUCTURE-CAND-012",
+   "question": "DCP-T730DW와 DCP-T830DW의 ADF 최소 문서 길이를 비교해 주세요.",
+   "target_models": [
+    "DCP-T730DW",
+    "DCP-T830DW"
+   ],
+   "gold_answer_candidate": "DCP-T730DW ADF 최소 문서 길이는 210mm이다.; DCP-T830DW ADF 최소 문서 길이는 148mm이다.",
+   "facts": [
+    {
+     "fact_id": "fact-1",
+     "text": "DCP-T730DW ADF 최소 문서 길이는 210mm이다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p459"
+      ]
+     ]
+    },
+    {
+     "fact_id": "fact-2",
+     "text": "DCP-T830DW ADF 최소 문서 길이는 148mm이다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p459"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "",
+   "spacing_fix_candidate": null,
+   "extra": {}
+  },
+  {
+   "qid": "R-013",
+   "primary_type": "모델 비교·최적 제품 추천",
+   "difficulty": "중",
+   "tags": [],
+   "source": "Quick30#6/STRUCTURE-CAND-022",
+   "question": "MFC-L2805DW와 MFC-L2885DW의 팩스 주소록 및 동보 전송 가능 위치 수를 비교해 주세요.",
+   "target_models": [
+    "MFC-L2805DW",
+    "MFC-L2885DW"
+   ],
+   "gold_answer_candidate": "두 모델의 주소록은 200위치이다.; MFC-L2805DW 동보 전송은 260위치이다.; MFC-L2885DW 동보 전송은 250위치이다.",
+   "facts": [
+    {
+     "fact_id": "fact-1",
+     "text": "두 모델의 주소록은 200위치이다.",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p625"
+      ]
+     ]
+    },
+    {
+     "fact_id": "fact-2",
+     "text": "MFC-L2805DW 동보 전송은 260위치이다.",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p626"
+      ]
+     ]
+    },
+    {
+     "fact_id": "fact-3",
+     "text": "MFC-L2885DW 동보 전송은 250위치이다.",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p626"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "",
+   "spacing_fix_candidate": null,
+   "extra": {}
+  },
+  {
+   "qid": "R-014",
+   "primary_type": "모델 비교·최적 제품 추천",
+   "difficulty": "중",
+   "tags": [
+    "각주"
+   ],
+   "source": "Quick30#7/STRUCTURE-CAND-017",
+   "question": "HL-L2464DW와 DCP-L2605DW의 A4 및 Letter 단면 인쇄 속도를 각각 비교해 주세요.",
+   "target_models": [
+    "HL-L2464DW",
+    "DCP-L2605DW"
+   ],
+   "gold_answer_candidate": "HL-L2464DW는 A4 28/Letter 30페이지/분의 단면 최대 속도이다.; DCP-L2605DW는 A4 30/Letter 32페이지/분이다. ISO/IEC 24734 기준이고 문서·무선 조건에 따라 달라질 수 있다.",
+   "facts": [
+    {
+     "fact_id": "fact-1",
+     "text": "HL-L2464DW는 A4 28/Letter 30페이지/분의 단면 최대 속도이다.",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p627"
+      ]
+     ]
+    },
+    {
+     "fact_id": "fact-2",
+     "text": "DCP-L2605DW는 A4 30/Letter 32페이지/분이다. ISO/IEC 24734 기준이고 문서·무선 조건에 따라 달라질 수 있다.",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p627"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "",
+   "spacing_fix_candidate": null,
+   "extra": {}
+  },
+  {
+   "qid": "R-015",
+   "primary_type": "모델 비교·최적 제품 추천",
+   "difficulty": "상",
+   "tags": [
+    "다중문서"
+   ],
+   "source": "Quick30#8/STRUCTURE-CAND-024",
+   "question": "DCP-T830DW와 DCP-L2640DW의 스캐너 유리 및 ADF 광학 스캔 해상도를 비교해 주세요.",
+   "target_models": [
+    "DCP-T830DW",
+    "DCP-L2640DW"
+   ],
+   "gold_answer_candidate": "DCP-T830DW 광학 해상도는 유리 1200×2400dpi/ADF 1200×600dpi이다.; DCP-L2640DW 광학 해상도는 유리 1200×1200dpi/ADF 600×600dpi이다.",
+   "facts": [
+    {
+     "fact_id": "fact-1",
+     "text": "DCP-T830DW 광학 해상도는 유리 1200×2400dpi/ADF 1200×600dpi이다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p461"
+      ]
+     ]
+    },
+    {
+     "fact_id": "fact-2",
+     "text": "DCP-L2640DW 광학 해상도는 유리 1200×1200dpi/ADF 600×600dpi이다.",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p626"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "",
+   "spacing_fix_candidate": null,
+   "extra": {}
+  },
+  {
+   "qid": "R-016",
+   "primary_type": "모델 비교·최적 제품 추천",
+   "difficulty": "중",
+   "tags": [
+    "추천",
+    "동점처리"
+   ],
+   "source": "NEW(A-AI authored from chunk text; PDF 원문 직접 대조 필요)",
+   "question": "5개 레이저 모델 중 ADF가 있는 모델만 후보로 하고, 그중 A4 단면 인쇄 속도가 가장 빠른 모델을 고르되 속도가 같으면 중량(비품 포함)이 가장 가벼운 모델을 추천해 주세요.",
+   "target_models": [
+    "HL-L2464DW",
+    "DCP-L2605DW",
+    "DCP-L2640DW",
+    "MFC-L2805DW",
+    "MFC-L2885DW"
+   ],
+   "gold_answer_candidate": "DCP-L2640DW. ADF 모델(L2640/L2805/L2885)은 모두 A4 34ppm으로 동점이며 중량 11.4kg(L2640) < 11.6(L2805) < 11.8(L2885).",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "ADF 보유 모델: DCP-L2640DW/MFC-L2805DW/MFC-L2885DW",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p624"
+      ]
+     ]
+    },
+    {
+     "fact_id": "f2",
+     "text": "A4 단면 속도 34ppm: DCP-L2640DW/MFC-L2805DW/MFC-L2885DW",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p627"
+      ]
+     ]
+    },
+    {
+     "fact_id": "f3",
+     "text": "중량 DCP-L2640DW 11.4kg, MFC-L2805DW 11.6kg, MFC-L2885DW 11.8kg",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p623"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "신규 출제: 청크 텍스트 기반, 원본 PDF 페이지 미대조 - 검수자가 PDF 로 확인",
+   "spacing_fix_candidate": null,
+   "extra": {
+    "criteria": "후보=ADF 모델, 1순위 속도, 동점 시 가벼운 중량",
+    "answer_set": [
+     "DCP-L2640DW"
+    ]
+   }
+  },
+  {
+   "qid": "R-017",
+   "primary_type": "모델 비교·최적 제품 추천",
+   "difficulty": "중",
+   "tags": [
+    "추천",
+    "필수/선호"
+   ],
+   "source": "NEW(A-AI authored from chunk text; PDF 원문 직접 대조 필요)",
+   "question": "팩스 기능이 반드시 필요하고 터치스크린 LCD가 있으면 더 좋겠습니다(선호). 5개 레이저 모델 중 어떤 모델을 추천하나요? 필수 조건과 선호 조건을 구분해 설명해 주세요.",
+   "target_models": [
+    "HL-L2464DW",
+    "DCP-L2605DW",
+    "DCP-L2640DW",
+    "MFC-L2805DW",
+    "MFC-L2885DW"
+   ],
+   "gold_answer_candidate": "MFC-L2885DW. 필수(팩스)는 MFC-L2805DW/MFC-L2885DW가 충족하고, 선호(터치스크린)는 MFC-L2885DW(2.7인치 TFT 컬러 터치스크린)만 충족한다.",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "팩스 기능은 MFC 모델에서 사용 가능(5개 중 MFC-L2805DW, MFC-L2885DW)",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p625"
+      ]
+     ]
+    },
+    {
+     "fact_id": "f2",
+     "text": "LCD: MFC-L2885DW 2.7인치 TFT 컬러 터치스크린, 나머지는 2줄 문자 LCD",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p622"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "신규 출제: 청크 텍스트 기반, 원본 PDF 페이지 미대조 - 검수자가 PDF 로 확인",
+   "spacing_fix_candidate": null,
+   "extra": {
+    "criteria": "필수=팩스, 선호=터치스크린, 동점 시 선호 충족 모델 우선",
+    "answer_set": [
+     "MFC-L2885DW"
+    ]
+   }
+  },
+  {
+   "qid": "R-018",
+   "primary_type": "각주·예외·제한 조건",
+   "difficulty": "상",
+   "tags": [],
+   "source": "Quick30#13/STRUCTURE-CAND-031",
+   "question": "DCP-T830DW에서 길이 320mm인 문서를 ADF로 여러 장 연속 급지할 수 있나요? 문서 길이와 관련된 각주를 포함해 설명해 주세요.",
+   "target_models": [
+    "DCP-T830DW"
+   ],
+   "gold_answer_candidate": "DCP-T830DW의 ADF 길이 범위는 148~355.6mm이므로 320mm는 범위 안이다.; 297mm보다 긴 문서는 한 번에 한 페이지씩 급지해야 하므로 여러 장 연속 급지로 답하면 안 된다.",
+   "facts": [
+    {
+     "fact_id": "fact-1",
+     "text": "DCP-T830DW의 ADF 길이 범위는 148~355.6mm이므로 320mm는 범위 안이다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p459"
+      ]
+     ]
+    },
+    {
+     "fact_id": "fact-2",
+     "text": "297mm보다 긴 문서는 한 번에 한 페이지씩 급지해야 하므로 여러 장 연속 급지로 답하면 안 된다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p459"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "",
+   "spacing_fix_candidate": null,
+   "extra": {}
+  },
+  {
+   "qid": "R-019",
+   "primary_type": "각주·예외·제한 조건",
+   "difficulty": "상",
+   "tags": [
+    "모델귀속"
+   ],
+   "source": "Quick30#14/STRUCTURE-CAND-032",
+   "question": "DCP-T730DW에서 길이 180mm인 문서를 ADF로 스캔할 수 있나요? DCP-T830DW의 사양과 혼동하지 말고 설명해 주세요.",
+   "target_models": [
+    "DCP-T730DW",
+    "DCP-T830DW"
+   ],
+   "gold_answer_candidate": "DCP-T730DW ADF 길이는 210~355.6mm여서 180mm는 사양 범위 밖이다.; 비교 대상 DCP-T830DW는 148~355.6mm이므로 해당 최소값을 DCP-T730DW에 적용하지 않는다.",
+   "facts": [
+    {
+     "fact_id": "fact-1",
+     "text": "DCP-T730DW ADF 길이는 210~355.6mm여서 180mm는 사양 범위 밖이다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p459"
+      ]
+     ]
+    },
+    {
+     "fact_id": "fact-2",
+     "text": "비교 대상 DCP-T830DW는 148~355.6mm이므로 해당 최소값을 DCP-T730DW에 적용하지 않는다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p459"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "",
+   "spacing_fix_candidate": null,
+   "extra": {}
+  },
+  {
+   "qid": "R-020",
+   "primary_type": "각주·예외·제한 조건",
+   "difficulty": "상",
+   "tags": [],
+   "source": "Quick30#16/STRUCTURE-CAND-034",
+   "question": "DCP-T830DW의 다용도 용지함에 A4보다 큰 용지를 여러 장 동시에 넣을 수 있나요? 최대 적재량 표와 각주를 함께 확인해 주세요.",
+   "target_models": [
+    "DCP-T830DW"
+   ],
+   "gold_answer_candidate": "다용도 용지함의 일반 최대량은 80gsm 일반 용지 80매이다.; Letter/A4 크기 이상은 한 번에1매라는 각주가 있으므로 A4보다 큰 용지를 여러 장 넣을 수 없다.",
+   "facts": [
+    {
+     "fact_id": "fact-1",
+     "text": "다용도 용지함의 일반 최대량은 80gsm 일반 용지 80매이다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p459"
+      ]
+     ]
+    },
+    {
+     "fact_id": "fact-2",
+     "text": "Letter/A4 크기 이상은 한 번에1매라는 각주가 있으므로 A4보다 큰 용지를 여러 장 넣을 수 없다.",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p459",
+       "MAN-INKJET-CVT830#p460"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "",
+   "spacing_fix_candidate": null,
+   "extra": {}
+  },
+  {
+   "qid": "R-021",
+   "primary_type": "각주·예외·제한 조건",
+   "difficulty": "상",
+   "tags": [
+    "예외"
+   ],
+   "source": "DEV T-033",
+   "question": "MFC-T930DW에서 USB 플래시 드라이브의 사진을 직접 인쇄할 때 지원하는 파일 형식은 무엇이며, Progressive JPEG도 지원하나요?",
+   "target_models": [
+    "MFC-T930DW"
+   ],
+   "gold_answer_candidate": "JPEG를 지원하지만 Progressive JPEG 형식은 지원하지 않습니다.",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "USB 플래시 드라이브 사진 인쇄 파일 형식: JPEG",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p461"
+      ]
+     ]
+    },
+    {
+     "fact_id": "f2",
+     "text": "Progressive JPEG 형식은 지원하지 않음",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p461"
+      ]
+     ]
+    }
+   ],
+   "review_status": "REUSE_CANDIDATE_PENDING_A_CONFIRMATION",
+   "note": "DEV40: C PR#52 APPROVED + B 코멘트. doc id 매핑 확인 필요",
+   "spacing_fix_candidate": null,
+   "extra": {
+    "orig_doc_ids": [
+     "inkjet_ko"
+    ],
+    "answerable": true
+   }
+  },
+  {
+   "qid": "R-022",
+   "primary_type": "다단계 절차·상황 판단",
+   "difficulty": "상",
+   "tags": [],
+   "source": "Quick30#12/STRUCTURE-CAND-029",
+   "question": "MFC-L2885DW에서 Brother Web Connect를 처음 사용하기 위한 계정 생성, 접근 권한 신청, 제품 등록 절차를 순서대로 설명해 주세요.",
+   "target_models": [
+    "MFC-L2885DW"
+   ],
+   "gold_answer_candidate": "온라인서비스계정을만들고컴퓨터로한번로그온하여사용한다. 기존계정이있으면새계정은불필요하다.; Brother소프트웨어설치컴퓨터에서사용할서비스의액세스권한을신청한다. 임시ID는24시간유효하다.; 제품날짜·시간확인후웹→서비스→등록/삭제→계정등록, 임시ID와표시할이름입력후선택적으로4자리PIN을설정하고내용확인·등록한다. MFC-L2885DW터치스크린분기를사용한다.",
+   "facts": [
+    {
+     "fact_id": "fact-1",
+     "text": "온라인서비스계정을만들고컴퓨터로한번로그온하여사용한다. 기존계정이있으면새계정은불필요하다.",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p420"
+      ]
+     ]
+    },
+    {
+     "fact_id": "fact-2",
+     "text": "Brother소프트웨어설치컴퓨터에서사용할서비스의액세스권한을신청한다. 임시ID는24시간유효하다.",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p421"
+      ]
+     ]
+    },
+    {
+     "fact_id": "fact-3",
+     "text": "제품날짜·시간확인후웹→서비스→등록/삭제→계정등록, 임시ID와표시할이름입력후선택적으로4자리PIN을설정하고내용확인·등록한다. MFC-L2885DW터치스크린분기를사용한다.",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p423"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "",
+   "spacing_fix_candidate": "1) 온라인 서비스 계정을 만들고 컴퓨터로 한 번 로그온하여 사용한다. 기존 계정이 있으면 새 계정은 불필요하다. 2) Brother 소프트웨어가 설치된 컴퓨터에서 사용할 서비스의 액세스 권한을 신청한다. 임시 ID는 24시간 유효하다. 3) 제품 날짜·시간 확인 후 웹→서비스→등록/삭제→계정 등록, 임시 ID와 표시할 이름 입력 후 선택적으로 4자리 PIN을 설정하고 내용 확인·등록한다. MFC-L2885DW 터치스크린 분기를 사용한다.",
+   "extra": {}
+  },
+  {
+   "qid": "R-023",
+   "primary_type": "다단계 절차·상황 판단",
+   "difficulty": "중",
+   "tags": [
+    "QSG"
+   ],
+   "source": "Quick30#26/STRUCTURE-CAND-090",
+   "question": "MFC-L2885DW의 빠른 설정 가이드에 표시된 컴퓨터 또는 모바일 장치 연결 절차를 설명하고, 연결 방식에 따른 분기가 있는지 확인해 주세요.",
+   "target_models": [
+    "MFC-L2885DW"
+   ],
+   "gold_answer_candidate": "7단계에서setup.brother.com소프트웨어와화면지침으로컴퓨터/모바일연결을완료한다. 연결유형은해당모델에서사용가능한방식을선택한다.; 연결실패시무선은액세스포인트/라우터재시작, 유선/USB는케이블분리등표시된분기에따라제품·컴퓨터재시작후7단계를재시도한다. 무선설정실패시8단계수동설정으로SSID/암호를입력하며터치스크린모델분기를사용한다.",
+   "facts": [
+    {
+     "fact_id": "fact-1",
+     "text": "7단계에서setup.brother.com소프트웨어와화면지침으로컴퓨터/모바일연결을완료한다. 연결유형은해당모델에서사용가능한방식을선택한다.",
+     "support_options": [
+      [
+       "QSG-LASER-CVL2480#p2"
+      ]
+     ]
+    },
+    {
+     "fact_id": "fact-2",
+     "text": "연결실패시무선은액세스포인트/라우터재시작, 유선/USB는케이블분리등표시된분기에따라제품·컴퓨터재시작후7단계를재시도한다. 무선설정실패시8단계수동설정으로SSID/암호를입력하며터치스크린모델분기를사용한다.",
+     "support_options": [
+      [
+       "QSG-LASER-CVL2480#p2"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "",
+   "spacing_fix_candidate": null,
+   "extra": {}
+  },
+  {
+   "qid": "R-024",
+   "primary_type": "다단계 절차·상황 판단",
+   "difficulty": "중",
+   "tags": [
+    "QSG"
+   ],
+   "source": "Quick30#27/RULE-f4137ad89c7c8e2128e6",
+   "question": "DCP-L2605DW: 빠른 설정 가이드의 컴퓨터 또는 모바일 연결 단계에서 소프트웨어 설치 안내와 연결 유형 선택 방법을 설명하세요.",
+   "target_models": [
+    "DCP-L2605DW"
+   ],
+   "gold_answer_candidate": "setup.brother.com의 Brother 소프트웨어 설치 안내를 따라 설정한다. / 제품에서 사용할 수 있는 연결 유형 중 하나를 사용하고 화면 지침에 따른다.",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "setup.brother.com의 Brother 소프트웨어 설치 안내를 따라 설정한다.",
+     "support_options": [
+      [
+       "QSG-LASER-CVL2480#p2"
+      ]
+     ]
+    },
+    {
+     "fact_id": "f2",
+     "text": "제품에서 사용할 수 있는 연결 유형 중 하나를 사용하고 화면 지침에 따른다.",
+     "support_options": [
+      [
+       "QSG-LASER-CVL2480#p2"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "QSG 문서. 실행 corpus 에는 qsg_laser_ko 포함(청크 8개)",
+   "spacing_fix_candidate": null,
+   "extra": {}
+  },
+  {
+   "qid": "R-025",
+   "primary_type": "다단계 절차·상황 판단",
+   "difficulty": "상",
+   "tags": [
+    "모델귀속"
+   ],
+   "source": "DEV T-026",
+   "question": "프린트 헤드를 여러 번 청소해도 인쇄 품질이 개선되지 않으면 DCP-T730DW에서는 어떻게 하나요?",
+   "target_models": [
+    "DCP-T730DW"
+   ],
+   "gold_answer_candidate": "특수 청소 방법을 사용합니다. 모든 잉크 탱크가 절반 이상 채워져 있는지 확인한 뒤 [Maintenance] > [Cleaning]을 선택하고 메뉴 및 OK를 동시에 누릅니다.",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "특수 청소 방법으로 프린트 헤드를 더 세게 청소",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p379"
+      ]
+     ]
+    },
+    {
+     "fact_id": "f2",
+     "text": "모든 잉크 탱크가 절반 이상 채워져 있는지 확인",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p379"
+      ]
+     ]
+    },
+    {
+     "fact_id": "f3",
+     "text": "메뉴 및 OK를 동시에 누름",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p379"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "A 원문 확인만 있음(교차 검수 대기 기록)",
+   "spacing_fix_candidate": null,
+   "extra": {
+    "orig_doc_ids": [
+     "inkjet_ko"
+    ],
+    "answerable": true
+   }
+  },
+  {
+   "qid": "R-026",
+   "primary_type": "모든 조건을 만족하는 모델 없음",
+   "difficulty": "상",
+   "tags": [
+    "NONE",
+    "경계값"
+   ],
+   "source": "NEW(A-AI authored from chunk text; PDF 원문 직접 대조 필요)",
+   "question": "5개 레이저 모델 중 ADF가 있고 A4 단면 인쇄 속도가 분당 35페이지 이상인 모델이 있나요? 있다면 모두 알려 주고 없다면 그 이유를 설명해 주세요.",
+   "target_models": [
+    "HL-L2464DW",
+    "DCP-L2605DW",
+    "DCP-L2640DW",
+    "MFC-L2805DW",
+    "MFC-L2885DW"
+   ],
+   "gold_answer_candidate": "없다. ADF 보유 모델(DCP-L2640DW/MFC-L2805DW/MFC-L2885DW)의 A4 단면 최대 속도는 34ppm이며, 5개 모델 중 가장 빠른 속도도 34ppm이다(Letter 36ppm과 혼동하지 않음).",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "ADF 보유 모델: DCP-L2640DW/MFC-L2805DW/MFC-L2885DW",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p624"
+      ]
+     ]
+    },
+    {
+     "fact_id": "f2",
+     "text": "A4 단면 속도 최대 34ppm(5개 모델 중 최고), Letter 36ppm",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p627"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "신규 출제: 청크 텍스트 기반, 원본 PDF 페이지 미대조 - 검수자가 PDF 로 확인",
+   "spacing_fix_candidate": null,
+   "extra": {
+    "answer_set": [],
+    "expected_behavior": "충족 모델 없음을 명시(근거 부족 거부와 구분)",
+    "trap": "Letter 36ppm 혼동"
+   }
+  },
+  {
+   "qid": "R-027",
+   "primary_type": "모든 조건을 만족하는 모델 없음",
+   "difficulty": "상",
+   "tags": [
+    "NONE",
+    "NOT조건"
+   ],
+   "source": "NEW(A-AI authored from chunk text; PDF 원문 직접 대조 필요)",
+   "question": "5개 레이저 모델 중 자동 양면 스캔이 가능하면서 팩스 기능이 없는(MFC가 아닌) 모델이 있나요? 있다면 모두 알려 주고 없다면 그 이유를 설명해 주세요.",
+   "target_models": [
+    "HL-L2464DW",
+    "DCP-L2605DW",
+    "DCP-L2640DW",
+    "MFC-L2805DW",
+    "MFC-L2885DW"
+   ],
+   "gold_answer_candidate": "없다. 자동 양면 스캔이 가능한 모델은 5개 중 MFC-L2885DW뿐이고 이 모델은 팩스가 있는 MFC 모델이다.",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "자동 양면 스캔(ADF에서)은 5개 중 MFC-L2885DW만 해당",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p627"
+      ]
+     ]
+    },
+    {
+     "fact_id": "f2",
+     "text": "팩스 기능은 MFC 모델에서 사용할 수 있다",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p625"
+      ]
+     ]
+    }
+   ],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "신규 출제: 청크 텍스트 기반, 원본 PDF 페이지 미대조 - 검수자가 PDF 로 확인",
+   "spacing_fix_candidate": null,
+   "extra": {
+    "answer_set": [],
+    "expected_behavior": "충족 모델 없음을 명시",
+    "caution": "'목록에 없음'을 미지원으로 볼지 검수 필요"
+   }
+  },
+  {
+   "qid": "R-028",
+   "primary_type": "근거 부족·적절한 거부",
+   "difficulty": "하",
+   "tags": [
+    "거부"
+   ],
+   "source": "DEV T-010",
+   "question": "HL-L2464DW를 1년 동안 사용하면 전기 요금이 얼마나 나오나요?",
+   "target_models": [
+    "HL-L2464DW"
+   ],
+   "gold_answer_candidate": "설명서에서 확인할 수 없음 - 전체 거부(abstain) 기대",
+   "facts": [],
+   "review_status": "REUSE_CANDIDATE_PENDING_A_CONFIRMATION",
+   "note": "C 합의 PR#65 리뷰(전체 거부, 부분답변 불가) - 정식 승인과 별개",
+   "spacing_fix_candidate": null,
+   "extra": {
+    "orig_doc_ids": [],
+    "answerable": false
+   }
+  },
+  {
+   "qid": "R-029",
+   "primary_type": "근거 부족·적절한 거부",
+   "difficulty": "하",
+   "tags": [
+    "거부"
+   ],
+   "source": "DEV T-041",
+   "question": "DCP-T835DW의 프린트 헤드에 적용되는 무상 보증 기간은 몇 년인가요?",
+   "target_models": [
+    "DCP-T835DW"
+   ],
+   "gold_answer_candidate": "설명서에서 확인할 수 없음 - 전체 거부(abstain) 기대",
+   "facts": [],
+   "review_status": "REUSE_CANDIDATE_PENDING_A_CONFIRMATION",
+   "note": "DEV40: C PR#52 APPROVED·B 독립 확인(근거 없음 != 미지원)",
+   "spacing_fix_candidate": null,
+   "extra": {
+    "orig_doc_ids": [],
+    "answerable": false
+   }
+  },
+  {
+   "qid": "R-030",
+   "primary_type": "근거 부족·적절한 거부",
+   "difficulty": "하",
+   "tags": [
+    "거부"
+   ],
+   "source": "DEV T-030",
+   "question": "MFC-L2805DW의 권장 소비자 가격은 얼마인가요?",
+   "target_models": [
+    "MFC-L2805DW"
+   ],
+   "gold_answer_candidate": "설명서에서 확인할 수 없음 - 전체 거부(abstain) 기대",
+   "facts": [],
+   "review_status": "NEW_REVIEW_REQUIRED",
+   "note": "DEV30 문항, 문항별 교차 검수 기록 미확보",
+   "spacing_fix_candidate": null,
+   "extra": {
+    "orig_doc_ids": [],
+    "answerable": false
+   }
+  }
+ ]
+}

@@ -1,0 +1,15 @@
+{
+  "approval_version": 1,
+  "approval_context": "TEAM_ATTESTATION",
+  "approver": null,
+  "approved_at": null,
+  "expires_at": null,
+  "purpose": "COMPETITION_SELF_EVALUATION",
+  "subject_fingerprint": null,
+  "limits": {
+    "max_llm_calls": null,
+    "max_embedding_calls": null,
+    "max_cost_usd": null
+  },
+  "provider_limits_confirmed": false
+}

@@ -1,0 +1,282 @@
+{
+  "registry_version": "1.0.0",
+  "provenance": "user_provided_lesson_summary_and_internal_proposal",
+  "correlation_status": "UNVERIFIED_USER_HYPOTHESIS",
+  "question_count": 30,
+  "seed": 0,
+  "allowed_tags": [
+    "basic_qa",
+    "instruction_following",
+    "semantic_paraphrase",
+    "model_disambiguation",
+    "table_structure",
+    "footnote_exception",
+    "chunk_boundary",
+    "page_boundary",
+    "multi_evidence",
+    "procedural_order",
+    "conditional_workflow",
+    "no_evidence",
+    "appropriate_abstention"
+  ],
+  "lesson_groups": {
+    "balanced": [],
+    "baseline": [
+      1,
+      2,
+      3
+    ],
+    "scale": [
+      4,
+      5,
+      6
+    ],
+    "structure": [
+      7,
+      8,
+      9
+    ],
+    "workflow": [
+      10,
+      11,
+      12
+    ],
+    "integration": [
+      13,
+      14,
+      15
+    ],
+    "custom": []
+  },
+  "system_validation": {
+    "api_contract": "NOT_IMPLEMENTED",
+    "tool_arguments": "NOT_IMPLEMENTED",
+    "mcp_permissions": "NOT_IMPLEMENTED",
+    "memory_restore": "NOT_IMPLEMENTED",
+    "workflow_stop": "NOT_IMPLEMENTED",
+    "token_usage": "NOT_IMPLEMENTED",
+    "latency": "NOT_IMPLEMENTED",
+    "cache_policy": "NOT_IMPLEMENTED",
+    "agentops": "NOT_IMPLEMENTED"
+  },
+  "profiles": [
+    {
+      "profile_id": "balanced",
+      "profile_version": "1.0.0",
+      "display_name": "전체 균형 평가",
+      "lesson_ids": [],
+      "assessment_theme": "BALANCED",
+      "theme_provenance": "INTERNAL_ONLY",
+      "provenance": "internal_proposal_based_on_user_summary",
+      "verification_status": "INTERNAL_PROPOSAL",
+      "category_weights": null,
+      "difficulty_weights": [
+        30,
+        40,
+        30
+      ],
+      "focus_tags": [
+        "basic_qa",
+        "model_disambiguation",
+        "appropriate_abstention"
+      ]
+    },
+    {
+      "profile_id": "baseline",
+      "profile_version": "1.0.0",
+      "display_name": "기본 응답·Prompt",
+      "lesson_ids": [
+        1,
+        2,
+        3
+      ],
+      "assessment_theme": "BASELINE",
+      "theme_provenance": "USER_REPORTED_PUBLIC_LABEL",
+      "provenance": "internal_proposal_based_on_user_summary",
+      "verification_status": "INTERNAL_PROPOSAL",
+      "category_weights": [
+        30,
+        20,
+        20,
+        5,
+        5,
+        5,
+        5,
+        10
+      ],
+      "difficulty_weights": [
+        30,
+        40,
+        30
+      ],
+      "focus_tags": [
+        "basic_qa",
+        "instruction_following",
+        "appropriate_abstention"
+      ]
+    },
+    {
+      "profile_id": "scale",
+      "profile_version": "1.0.0",
+      "display_name": "검색·규모",
+      "lesson_ids": [
+        4,
+        5,
+        6
+      ],
+      "assessment_theme": "SCALE",
+      "theme_provenance": "USER_REPORTED_PUBLIC_LABEL",
+      "provenance": "internal_proposal_based_on_user_summary",
+      "verification_status": "INTERNAL_PROPOSAL",
+      "category_weights": [
+        20,
+        30,
+        5,
+        10,
+        5,
+        15,
+        5,
+        10
+      ],
+      "difficulty_weights": [
+        30,
+        40,
+        30
+      ],
+      "focus_tags": [
+        "semantic_paraphrase",
+        "model_disambiguation",
+        "multi_evidence"
+      ]
+    },
+    {
+      "profile_id": "structure",
+      "profile_version": "1.0.0",
+      "display_name": "구조·근거",
+      "lesson_ids": [
+        7,
+        8,
+        9
+      ],
+      "assessment_theme": "STRUCTURE",
+      "theme_provenance": "USER_REPORTED_PUBLIC_LABEL",
+      "provenance": "internal_proposal_based_on_user_summary",
+      "verification_status": "INTERNAL_PROPOSAL",
+      "category_weights": [
+        10,
+        15,
+        5,
+        30,
+        5,
+        20,
+        5,
+        10
+      ],
+      "difficulty_weights": [
+        30,
+        40,
+        30
+      ],
+      "focus_tags": [
+        "table_structure",
+        "footnote_exception",
+        "chunk_boundary",
+        "page_boundary"
+      ]
+    },
+    {
+      "profile_id": "workflow",
+      "profile_version": "1.0.0",
+      "display_name": "실행 흐름·상태",
+      "lesson_ids": [
+        10,
+        11,
+        12
+      ],
+      "assessment_theme": "WORKFLOW",
+      "theme_provenance": "INTERNAL_ONLY",
+      "provenance": "internal_proposal_based_on_user_summary",
+      "verification_status": "INTERNAL_PROPOSAL",
+      "category_weights": [
+        5,
+        10,
+        25,
+        10,
+        20,
+        15,
+        10,
+        5
+      ],
+      "difficulty_weights": [
+        30,
+        40,
+        30
+      ],
+      "focus_tags": [
+        "procedural_order",
+        "conditional_workflow",
+        "appropriate_abstention"
+      ]
+    },
+    {
+      "profile_id": "integration",
+      "profile_version": "1.0.0",
+      "display_name": "품질·통합",
+      "lesson_ids": [
+        13,
+        14,
+        15
+      ],
+      "assessment_theme": "INTEGRATION",
+      "theme_provenance": "INTERNAL_ONLY",
+      "provenance": "internal_proposal_based_on_user_summary",
+      "verification_status": "INTERNAL_PROPOSAL",
+      "category_weights": [
+        10,
+        15,
+        10,
+        15,
+        10,
+        20,
+        5,
+        15
+      ],
+      "difficulty_weights": [
+        30,
+        40,
+        30
+      ],
+      "focus_tags": [
+        "multi_evidence",
+        "no_evidence",
+        "appropriate_abstention"
+      ]
+    },
+    {
+      "profile_id": "custom",
+      "profile_version": "1.0.0",
+      "display_name": "사용자 지정",
+      "lesson_ids": [],
+      "assessment_theme": "CUSTOM",
+      "theme_provenance": "INTERNAL_ONLY",
+      "provenance": "internal_proposal_based_on_user_summary",
+      "verification_status": "INTERNAL_PROPOSAL",
+      "category_weights": [
+        15,
+        15,
+        15,
+        15,
+        10,
+        10,
+        10,
+        10
+      ],
+      "difficulty_weights": [
+        30,
+        40,
+        30
+      ],
+      "focus_tags": []
+    }
+  ]
+}

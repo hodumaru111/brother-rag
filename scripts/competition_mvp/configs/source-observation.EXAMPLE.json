@@ -1,0 +1,7 @@
+{
+ "available": true,
+ "reference": "src/brag/evaluate/lab/competition_grade.py",
+ "sha256": "bfb1a948ae80ddd9afe2afe7e0337a6630d925c52f62a1b68ce6da82b7e9c570",
+ "policy_id": "self-diagnostic-proxy",
+ "policy_version": "approved-1"
+}

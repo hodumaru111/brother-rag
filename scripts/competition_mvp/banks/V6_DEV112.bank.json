@@ -1,0 +1,4206 @@
+{
+ "schema": "competition-bank-1",
+ "scope": "SELF_EVALUATION",
+ "corpus": {
+  "version": "BROTHER10-PUBLIC-v2",
+  "manifest_sha256": "47c54f078e9ed93073333d13db496acde50310a05fb9c7c865bd7c5dad77a971",
+  "chunks_sha256": null,
+  "chunking_version": "SOURCE_ONLY_NOT_EXECUTION",
+  "index_version": "SOURCE_ONLY_NOT_EXECUTION"
+ },
+ "items": [
+  {
+   "item": {
+    "qid": "DEV-01",
+    "question": "DCP-T830DW는 어떤 방식의 프린터입니까?",
+    "category": "spec",
+    "target_models": [
+     "DCP-T830DW"
+    ],
+    "answerable": true,
+    "gold_answer": "잉크젯 프린터",
+    "key_facts": [
+     "잉크젯 프린터"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 456
+     }
+    ],
+    "source": "public",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "잉크젯 프린터",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p456"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:DEV-01",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "DEV-02",
+    "question": "MFC-L2885DW의 인쇄 방법은 무엇입니까?",
+    "category": "spec",
+    "target_models": [
+     "MFC-L2885DW"
+    ],
+    "answerable": true,
+    "gold_answer": "전자사진 레이저 프린터",
+    "key_facts": [
+     "전자사진 레이저 프린터"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 622
+     }
+    ],
+    "source": "public",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "전자사진 레이저 프린터",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p622"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:DEV-02",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "DEV-03",
+    "question": "MFC-L2805DW의 피크 소비 전력은 얼마입니까?",
+    "category": "spec",
+    "target_models": [
+     "MFC-L2805DW"
+    ],
+    "answerable": true,
+    "gold_answer": "약 920 W",
+    "key_facts": [
+     "약 920 W"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 622
+     }
+    ],
+    "source": "public",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "약 920 W",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p622"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:DEV-03",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "DEV-04",
+    "question": "MFC-L2885DW의 보관 시 허용 온도 범위는 얼마입니까?",
+    "category": "spec",
+    "target_models": [
+     "MFC-L2885DW"
+    ],
+    "answerable": true,
+    "gold_answer": "0°C ~ 40°C",
+    "key_facts": [
+     "0°C ~ 40°C"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 624
+     }
+    ],
+    "source": "public",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "0°C ~ 40°C",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p624"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:DEV-04",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "DEV-05",
+    "question": "MFC-L2805DW에서 저소음 모드로 인쇄할 때 소비 전력은 얼마입니까?",
+    "category": "spec",
+    "target_models": [
+     "MFC-L2805DW"
+    ],
+    "answerable": true,
+    "gold_answer": "25°C에서 약 270 W",
+    "key_facts": [
+     "25°C에서 약 270 W"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 622
+     }
+    ],
+    "source": "public",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "25°C에서 약 270 W",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p622"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:DEV-05",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "DEV-06",
+    "question": "HL-L2464DW와 MFC-L2805DW 중 유선 LAN(이더넷)을 지원하는 모델은 무엇입니까?",
+    "category": "disambiguation",
+    "target_models": [
+     "HL-L2464DW",
+     "MFC-L2805DW"
+    ],
+    "answerable": true,
+    "gold_answer": "MFC-L2805DW는 10Base-T/100Base-TX 유선 LAN 지원 / HL-L2464DW는 유선 LAN 미지원",
+    "key_facts": [
+     "MFC-L2805DW는 10Base-T/100Base-TX 유선 LAN 지원 / HL-L2464DW는 유선 LAN 미지원"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 627
+     }
+    ],
+    "source": "public",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "model_compare",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "MFC-L2805DW는 10Base-T/100Base-TX 유선 LAN 지원 / HL-L2464DW는 유선 LAN 미지원",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p627"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:DEV-06",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "DEV-07",
+    "question": "HL-L2464DW와 DCP-L2640DW의 본체 중량은 각각 얼마입니까?",
+    "category": "disambiguation",
+    "target_models": [
+     "HL-L2464DW",
+     "DCP-L2640DW"
+    ],
+    "answerable": true,
+    "gold_answer": "HL-L2464DW 10.1 kg / DCP-L2640DW 11.4 kg",
+    "key_facts": [
+     "HL-L2464DW 10.1 kg / DCP-L2640DW 11.4 kg"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 623
+     }
+    ],
+    "source": "public",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "model_compare",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "HL-L2464DW 10.1 kg / DCP-L2640DW 11.4 kg",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p623"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:DEV-07",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "DEV-08",
+    "question": "MFC-L2885DW의 팩스 스캔 너비와 인쇄 너비는 각각 얼마입니까?",
+    "category": "compound",
+    "target_models": [
+     "MFC-L2885DW"
+    ],
+    "answerable": true,
+    "gold_answer": "스캔 너비 최대 208 mm / 인쇄 너비 최대 207.4 mm",
+    "key_facts": [
+     "스캔 너비 최대 208 mm / 인쇄 너비 최대 207.4 mm"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 625
+     }
+    ],
+    "source": "public",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "스캔 너비 최대 208 mm / 인쇄 너비 최대 207.4 mm",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p625"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:DEV-08",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "DEV-09",
+    "question": "DCP-T830DW의 공식 A/S 센터 운영 시간은 몇 시부터 몇 시까지입니까?",
+    "category": "no_evidence",
+    "target_models": [
+     "DCP-T830DW"
+    ],
+    "answerable": false,
+    "gold_answer": null,
+    "key_facts": [],
+    "gold_evidence": [],
+    "source": "public",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "no_evidence",
+   "facts": [],
+   "source_id": "v6:dev112:DEV-09",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "DEV-10",
+    "question": "MFC-L2805DW의 누적 국내 판매량은 몇 대입니까?",
+    "category": "no_evidence",
+    "target_models": [
+     "MFC-L2805DW"
+    ],
+    "answerable": false,
+    "gold_answer": null,
+    "key_facts": [],
+    "gold_evidence": [],
+    "source": "public",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "no_evidence",
+   "facts": [],
+   "source_id": "v6:dev112:DEV-10",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-spec-001",
+    "question": "MFC-T930DW 팩스 주소록에는 번호를 몇 개까지 저장할 수 있고, 그룹은 몇 개까지 만들 수 있나요?",
+    "category": "spec",
+    "target_models": [
+     "MFC-T930DW"
+    ],
+    "answerable": true,
+    "gold_answer": "주소록: 40개 번호 / 그룹: 최대 6개 / 동보 전송: 90곳(주소록 40 + 수동 50)",
+    "key_facts": [
+     "주소록: 40개 번호 / 그룹: 최대 6개 / 동보 전송: 90곳(주소록 40 + 수동 50)"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 460
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "주소록: 40개 번호 / 그룹: 최대 6개 / 동보 전송: 90곳(주소록 40 + 수동 50)",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p460"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-spec-001",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-spec-002",
+    "question": "DCP-T830DW에 쓰는 교체용 잉크병 모델명과 색상별 대략적인 출력 매수가 궁금합니다.",
+    "category": "spec",
+    "target_models": [
+     "DCP-T830DW"
+    ],
+    "answerable": true,
+    "gold_answer": "검정 BTD100BK, 노랑 BTD100Y, 청색 BTD100C, 적색 BTD100M / 검정 약 7500페이지, 컬러(노랑·청색·적색) 각 약 5000페이지 / ISO/IEC 24712 패턴 기반 Brother 자체 방법으로 추정(ISO/IEC 24711 아님)",
+    "key_facts": [
+     "검정 BTD100BK, 노랑 BTD100Y, 청색 BTD100C, 적색 BTD100M / 검정 약 7500페이지, 컬러(노랑·청색·적색) 각 약 5000페이지 / ISO/IEC 24712 패턴 기반 Brother 자체 방법으로 추정(ISO/IEC 24711 아님)"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 464
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "검정 BTD100BK, 노랑 BTD100Y, 청색 BTD100C, 적색 BTD100M / 검정 약 7500페이지, 컬러(노랑·청색·적색) 각 약 5000페이지 / ISO/IEC 24712 패턴 기반 Brother 자체 방법으로 추정(ISO/IEC 24711 아님)",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p464"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-spec-002",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-spec-003",
+    "question": "MFC-L2805DW의 자동 문서 공급장치(ADF)에는 한 번에 몇 장까지 넣을 수 있나요?",
+    "category": "spec",
+    "target_models": [
+     "MFC-L2805DW"
+    ],
+    "answerable": true,
+    "gold_answer": "최대 50매 / 80 g/m2 용지 기준",
+    "key_facts": [
+     "최대 50매 / 80 g/m2 용지 기준"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 52
+     },
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 624
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "최대 50매 / 80 g/m2 용지 기준",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p52",
+       "MAN-LASER-CVL2508#p624"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-spec-003",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-spec-004",
+    "question": "DCP-L2605DW 기본 용지함에는 일반 용지를 몇 장까지 넣을 수 있고, 사용 가능한 용지 무게 범위는 어떻게 되나요?",
+    "category": "spec",
+    "target_models": [
+     "DCP-L2605DW"
+    ],
+    "answerable": true,
+    "gold_answer": "일반 용지(80 g/m2) 최대 250매 / 용지 무게 60 - 163 g/m2",
+    "key_facts": [
+     "일반 용지(80 g/m2) 최대 250매 / 용지 무게 60 - 163 g/m2"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 624
+     },
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 625
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "일반 용지(80 g/m2) 최대 250매 / 용지 무게 60 - 163 g/m2",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p624",
+       "MAN-LASER-CVL2508#p625"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-spec-004",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-spec-005",
+    "question": "HL-L2464DW 드럼 유니트의 대략적인 수명(출력 매수)은 얼마인가요?",
+    "category": "spec",
+    "target_models": [
+     "HL-L2464DW"
+    ],
+    "answerable": true,
+    "gold_answer": "약 15,000페이지 / 작업당 1페이지, A4/Letter 단면 기준 / 용지 유형·크기 등에 따라 달라질 수 있음 / 제품 코드: DR2560(기타 국가), DR2530(호주·뉴질랜드), DR2570(인도)",
+    "key_facts": [
+     "약 15,000페이지 / 작업당 1페이지, A4/Letter 단면 기준 / 용지 유형·크기 등에 따라 달라질 수 있음 / 제품 코드: DR2560(기타 국가), DR2530(호주·뉴질랜드), DR2570(인도)"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 631
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "약 15,000페이지 / 작업당 1페이지, A4/Letter 단면 기준 / 용지 유형·크기 등에 따라 달라질 수 있음 / 제품 코드: DR2560(기타 국가), DR2530(호주·뉴질랜드), DR2570(인도)",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p631"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-spec-005",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-howto-001",
+    "question": "DCP-T730DW 화면에 [B&W Print Only (흑백 인쇄만)] 메시지가 떴어요. 무슨 뜻이고 어떻게 해야 하나요?",
+    "category": "howto",
+    "target_models": [
+     "DCP-T730DW"
+    ],
+    "answerable": true,
+    "gold_answer": "검정 외 잉크 탱크 하나 이상의 잔량 부족(도트 카운터 오류일 수도 있음) / 이 상태에서는 일반 용지+회색조(Windows) 인쇄, 일반 용지 흑백 복사만 가능 / 해결: 잉크 탱크를 다시 채움 / 리필 확인 메시지에서 채운 색은 Yes, 안 채운 색은 No로 도트 카운터 재설정",
+    "key_facts": [
+     "검정 외 잉크 탱크 하나 이상의 잔량 부족(도트 카운터 오류일 수도 있음) / 이 상태에서는 일반 용지+회색조(Windows) 인쇄, 일반 용지 흑백 복사만 가능 / 해결: 잉크 탱크를 다시 채움 / 리필 확인 메시지에서 채운 색은 Yes, 안 채운 색은 No로 도트 카운터 재설정"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 297
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "usage_setup",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "검정 외 잉크 탱크 하나 이상의 잔량 부족(도트 카운터 오류일 수도 있음) / 이 상태에서는 일반 용지+회색조(Windows) 인쇄, 일반 용지 흑백 복사만 가능 / 해결: 잉크 탱크를 다시 채움 / 리필 확인 메시지에서 채운 색은 Yes, 안 채운 색은 No로 도트 카운터 재설정",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p297"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-howto-001",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-howto-002",
+    "question": "DCP-L2640DW 드럼 유니트를 새것으로 바꿨는데도 [드럼 교체] 메시지가 계속 나옵니다. 어떻게 해야 하나요?",
+    "category": "howto",
+    "target_models": [
+     "DCP-L2640DW"
+    ],
+    "answerable": true,
+    "gold_answer": "드럼 카운터가 재설정되지 않아서 생기는 현상 / 제품 켜기 → 커버 닫힘 확인 → OK와 ▲(a)를 동시에 누름 / OK로 [드럼] 선택 → ▲(a)로 드럼 카운터 재설정 / 드럼을 교체하지 않았으면 카운터를 재설정하지 말 것",
+    "key_facts": [
+     "드럼 카운터가 재설정되지 않아서 생기는 현상 / 제품 켜기 → 커버 닫힘 확인 → OK와 ▲(a)를 동시에 누름 / OK로 [드럼] 선택 → ▲(a)로 드럼 카운터 재설정 / 드럼을 교체하지 않았으면 카운터를 재설정하지 말 것"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 443
+     },
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 515
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "usage_setup",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "드럼 카운터가 재설정되지 않아서 생기는 현상 / 제품 켜기 → 커버 닫힘 확인 → OK와 ▲(a)를 동시에 누름 / OK로 [드럼] 선택 → ▲(a)로 드럼 카운터 재설정 / 드럼을 교체하지 않았으면 카운터를 재설정하지 말 것",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p443",
+       "MAN-LASER-CVL2508#p515"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-howto-002",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-howto-003",
+    "question": "DCP-T830DW 인쇄물에 가로줄이 생겨서 제품 버튼으로 프린트 헤드를 청소하고 싶어요. 방법을 알려 주세요.",
+    "category": "howto",
+    "target_models": [
+     "DCP-T830DW"
+    ],
+    "answerable": true,
+    "gold_answer": "메뉴 → [Maintenance (유지 관리)] → [Cleaning (청소 중)] / [Black]/[Colour]/[All] 중 색 선택 / [Normal]/[Strong]/[Strongest] 중 강도 선택 / 흑백 시작 또는 컬러 시작을 누르면 청소 시작 / 청소 시 잉크가 소모되며, 여러 번 해도 안 되면 특수 청소(메뉴+OK 동시) 사용 / 특수 청소 전 모든 잉크 탱크가 절반 이상인지 확인",
+    "key_facts": [
+     "메뉴 → [Maintenance (유지 관리)] → [Cleaning (청소 중)] / [Black]/[Colour]/[All] 중 색 선택 / [Normal]/[Strong]/[Strongest] 중 강도 선택 / 흑백 시작 또는 컬러 시작을 누르면 청소 시작 / 청소 시 잉크가 소모되며, 여러 번 해도 안 되면 특수 청소(메뉴+OK 동시) 사용 / 특수 청소 전 모든 잉크 탱크가 절반 이상인지 확인"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 379
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "troubleshooting",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "메뉴 → [Maintenance (유지 관리)] → [Cleaning (청소 중)] / [Black]/[Colour]/[All] 중 색 선택 / [Normal]/[Strong]/[Strongest] 중 강도 선택 / 흑백 시작 또는 컬러 시작을 누르면 청소 시작 / 청소 시 잉크가 소모되며, 여러 번 해도 안 되면 특수 청소(메뉴+OK 동시) 사용 / 특수 청소 전 모든 잉크 탱크가 절반 이상인지 확인",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p379"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-howto-003",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-howto-004",
+    "question": "MFC-L2805DW로 신분증 앞뒤를 한 장에 복사하려면 어떻게 하나요?",
+    "category": "howto",
+    "target_models": [
+     "MFC-L2805DW"
+    ],
+    "answerable": true,
+    "gold_answer": "(복사) 버튼을 누름 / ID 카드를 스캐너 유리 왼쪽 위 모서리에 아래로 향하게 놓음(위·왼쪽 4.0mm 이상 여백) / 신분증(ID)복사 버튼 → 다이얼 패드로 매수 입력 → 시작 / 한 면 스캔 후 카드를 뒤집고 다시 시작 / 관련 법률이 허용하는 범위에서만 복사 가능",
+    "key_facts": [
+     "(복사) 버튼을 누름 / ID 카드를 스캐너 유리 왼쪽 위 모서리에 아래로 향하게 놓음(위·왼쪽 4.0mm 이상 여백) / 신분증(ID)복사 버튼 → 다이얼 패드로 매수 입력 → 시작 / 한 면 스캔 후 카드를 뒤집고 다시 시작 / 관련 법률이 허용하는 범위에서만 복사 가능"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 143
+     },
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 144
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "usage_setup",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "(복사) 버튼을 누름 / ID 카드를 스캐너 유리 왼쪽 위 모서리에 아래로 향하게 놓음(위·왼쪽 4.0mm 이상 여백) / 신분증(ID)복사 버튼 → 다이얼 패드로 매수 입력 → 시작 / 한 면 스캔 후 카드를 뒤집고 다시 시작 / 관련 법률이 허용하는 범위에서만 복사 가능",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p143",
+       "MAN-LASER-CVL2508#p144"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-howto-004",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-howto-005",
+    "question": "HL-L2464DW에서 [양면 비활성화]라는 메시지가 나오며 양면 인쇄가 안 됩니다. 원인과 조치 방법은?",
+    "category": "howto",
+    "target_models": [
+     "HL-L2464DW"
+    ],
+    "answerable": true,
+    "gold_answer": "원인1: 뒷면 커버가 제대로 닫히지 않음 → 딸깍 고정될 때까지 닫기 / 원인2: 양면 용지함이 완전히 장착되지 않음 → 단단히 장착",
+    "key_facts": [
+     "원인1: 뒷면 커버가 제대로 닫히지 않음 → 딸깍 고정될 때까지 닫기 / 원인2: 양면 용지함이 완전히 장착되지 않음 → 단단히 장착"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 444
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "usage_setup",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "원인1: 뒷면 커버가 제대로 닫히지 않음 → 딸깍 고정될 때까지 닫기 / 원인2: 양면 용지함이 완전히 장착되지 않음 → 단단히 장착",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p444"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-howto-005",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-model_diff-001",
+    "question": "DCP-T530DW에서 자동 문서 공급장치(ADF)로 여러 장을 한 번에 스캔하거나 복사할 수 있나요?",
+    "category": "disambiguation",
+    "target_models": [
+     "DCP-T530DW"
+    ],
+    "answerable": true,
+    "gold_answer": "불가: DCP-T530DW에는 ADF가 없음 / 대상 모델 중 ADF 모델: DCP-T730DW/T830DW/T835DW, MFC-T930DW",
+    "key_facts": [
+     "불가: DCP-T530DW에는 ADF가 없음 / 대상 모델 중 ADF 모델: DCP-T730DW/T830DW/T835DW, MFC-T930DW"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 64
+     },
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 458
+     },
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 459
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "model_compare",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "불가: DCP-T530DW에는 ADF가 없음 / 대상 모델 중 ADF 모델: DCP-T730DW/T830DW/T835DW, MFC-T930DW",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p64",
+       "MAN-INKJET-CVT830#p458",
+       "MAN-INKJET-CVT830#p459"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-model_diff-001",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-model_diff-002",
+    "question": "DCP-T830DW에 다용도 용지함이 있나요? 사진 용지나 봉투는 어디에 넣나요?",
+    "category": "disambiguation",
+    "target_models": [
+     "DCP-T830DW"
+    ],
+    "answerable": true,
+    "gold_answer": "예: DCP-T830DW는 다용도 용지함 적용 모델 / 사진 용지·봉투 등 특수 용지는 다용도 용지함 사용 / 한 번에 한 가지 크기·종류만 적재",
+    "key_facts": [
+     "예: DCP-T830DW는 다용도 용지함 적용 모델 / 사진 용지·봉투 등 특수 용지는 다용도 용지함 사용 / 한 번에 한 가지 크기·종류만 적재"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 47
+     },
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 61
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "model_compare",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "예: DCP-T830DW는 다용도 용지함 적용 모델 / 사진 용지·봉투 등 특수 용지는 다용도 용지함 사용 / 한 번에 한 가지 크기·종류만 적재",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p47",
+       "MAN-INKJET-CVT830#p61"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-model_diff-002",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-model_diff-003",
+    "question": "DCP-T835DW에 USB 메모리를 꽂아서 사진을 바로 인쇄할 수 있나요?",
+    "category": "disambiguation",
+    "target_models": [
+     "DCP-T835DW"
+    ],
+    "answerable": true,
+    "gold_answer": "불가: USB 플래시 드라이브 직접 사진 인쇄는 MFC-T930DW(대상 모델 중)만 해당 / DCP-T835DW는 해당 절 관련 모델에 없음",
+    "key_facts": [
+     "불가: USB 플래시 드라이브 직접 사진 인쇄는 MFC-T930DW(대상 모델 중)만 해당 / DCP-T835DW는 해당 절 관련 모델에 없음"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 97
+     },
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 461
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "model_compare",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "불가: USB 플래시 드라이브 직접 사진 인쇄는 MFC-T930DW(대상 모델 중)만 해당 / DCP-T835DW는 해당 절 관련 모델에 없음",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p97",
+       "MAN-INKJET-CVT830#p461"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-model_diff-003",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-model_diff-004",
+    "question": "HL-L2464DW를 랜선(유선 LAN)으로 공유기에 연결할 수 있나요?",
+    "category": "disambiguation",
+    "target_models": [
+     "HL-L2464DW"
+    ],
+    "answerable": true,
+    "gold_answer": "불가(사양 기준): 인터페이스 사양의 LAN 대상 모델 목록에 HL-L2464DW 없음 / 연결 방법: USB 2.0, 무선 LAN(IEEE 802.11a/b/g/n), Wi-Fi Direct",
+    "key_facts": [
+     "불가(사양 기준): 인터페이스 사양의 LAN 대상 모델 목록에 HL-L2464DW 없음 / 연결 방법: USB 2.0, 무선 LAN(IEEE 802.11a/b/g/n), Wi-Fi Direct"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 627
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "model_compare",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "불가(사양 기준): 인터페이스 사양의 LAN 대상 모델 목록에 HL-L2464DW 없음 / 연결 방법: USB 2.0, 무선 LAN(IEEE 802.11a/b/g/n), Wi-Fi Direct",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p627"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-model_diff-004",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-model_diff-005",
+    "question": "DCP-L2640DW에서 스캔한 문서를 FTP 서버로 바로 보낼 수 있나요?",
+    "category": "disambiguation",
+    "target_models": [
+     "DCP-L2640DW"
+    ],
+    "answerable": true,
+    "gold_answer": "가능: DCP-L2640DW는 'FTP로 스캔' 관련 모델 / FTP로 스캔 프로파일을 먼저 설정한 뒤 업로드",
+    "key_facts": [
+     "가능: DCP-L2640DW는 'FTP로 스캔' 관련 모델 / FTP로 스캔 프로파일을 먼저 설정한 뒤 업로드"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 99
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "model_compare",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "가능: DCP-L2640DW는 'FTP로 스캔' 관련 모델 / FTP로 스캔 프로파일을 먼저 설정한 뒤 업로드",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p99"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-model_diff-005",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-complex-001",
+    "question": "HL-L2464DW와 MFC-L2885DW의 A4 단면 인쇄 속도를 비교해 주세요. 무선 LAN으로 연결하면 속도가 달라지나요?",
+    "category": "compound",
+    "target_models": [
+     "HL-L2464DW",
+     "MFC-L2885DW"
+    ],
+    "answerable": true,
+    "gold_answer": "HL-L2464DW: 분당 최대 28페이지(A4) / MFC-L2885DW: 분당 최대 34페이지(A4) / 무선 LAN 연결 시 인쇄 속도가 느려질 수 있음(각주) / 문서 종류에 따라 다르며 ISO/IEC 24734 단면 기준(각주)",
+    "key_facts": [
+     "HL-L2464DW: 분당 최대 28페이지(A4) / MFC-L2885DW: 분당 최대 34페이지(A4) / 무선 LAN 연결 시 인쇄 속도가 느려질 수 있음(각주) / 문서 종류에 따라 다르며 ISO/IEC 24734 단면 기준(각주)"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 627
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "HL-L2464DW: 분당 최대 28페이지(A4) / MFC-L2885DW: 분당 최대 34페이지(A4) / 무선 LAN 연결 시 인쇄 속도가 느려질 수 있음(각주) / 문서 종류에 따라 다르며 ISO/IEC 24734 단면 기준(각주)",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p627"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-complex-001",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-complex-002",
+    "question": "한국에서 산 MFC-L2805DW에 기본으로 들어 있는 토너는 몇 장 정도 인쇄되나요? 교체용 표준·대용량 토너 모델명과 출력량도 알려 주세요.",
+    "category": "compound",
+    "target_models": [
+     "MFC-L2805DW"
+    ],
+    "answerable": true,
+    "gold_answer": "인박스(기본 제공) 토너: 약 3,000페이지(한국의 경우 MFC-L2805DW) / 교체용 표준 토너 TN2560 약 1,200페이지(기타 국가 기준) / 교체용 대용량 토너 TN2560XL 약 3,000페이지(기타 국가 기준) / ISO/IEC 19752 기준, A4/Letter 단면(각주)",
+    "key_facts": [
+     "인박스(기본 제공) 토너: 약 3,000페이지(한국의 경우 MFC-L2805DW) / 교체용 표준 토너 TN2560 약 1,200페이지(기타 국가 기준) / 교체용 대용량 토너 TN2560XL 약 3,000페이지(기타 국가 기준) / ISO/IEC 19752 기준, A4/Letter 단면(각주)"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 630
+     },
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 631
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "인박스(기본 제공) 토너: 약 3,000페이지(한국의 경우 MFC-L2805DW) / 교체용 표준 토너 TN2560 약 1,200페이지(기타 국가 기준) / 교체용 대용량 토너 TN2560XL 약 3,000페이지(기타 국가 기준) / ISO/IEC 19752 기준, A4/Letter 단면(각주)",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p630",
+       "MAN-LASER-CVL2508#p631"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-complex-002",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-complex-003",
+    "question": "DCP-T730DW의 ADF에 넣을 수 있는 문서 길이 범위는? Legal처럼 긴 문서를 넣을 때 주의할 점이 있나요?",
+    "category": "compound",
+    "target_models": [
+     "DCP-T730DW"
+    ],
+    "answerable": true,
+    "gold_answer": "DCP-T730DW ADF 문서 길이: 210 - 355.6mm (T830DW 계열은 148mm부터) / 너비 139.7 - 215.9mm, 무게 64 - 90gsm / 297mm보다 긴 문서는 한 번에 한 장씩만 급지(각주)",
+    "key_facts": [
+     "DCP-T730DW ADF 문서 길이: 210 - 355.6mm (T830DW 계열은 148mm부터) / 너비 139.7 - 215.9mm, 무게 64 - 90gsm / 297mm보다 긴 문서는 한 번에 한 장씩만 급지(각주)"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 64
+     },
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 459
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "DCP-T730DW ADF 문서 길이: 210 - 355.6mm (T830DW 계열은 148mm부터) / 너비 139.7 - 215.9mm, 무게 64 - 90gsm / 297mm보다 긴 문서는 한 번에 한 장씩만 급지(각주)",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p64",
+       "MAN-INKJET-CVT830#p459"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-complex-003",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-complex-004",
+    "question": "MFC-T930DW 다용도 용지함에 일반 A4 용지는 몇 장까지 넣을 수 있나요? Legal 크기 용지도 여러 장 넣어도 되나요?",
+    "category": "compound",
+    "target_models": [
+     "MFC-T930DW"
+    ],
+    "answerable": true,
+    "gold_answer": "A4/Letter 이하 일반 용지(80gsm)는 다용도 용지함에 최대 80매 / A4/Letter보다 큰 용지(Legal/Mexico Legal/India Legal/Folio)는 한 번에 1매씩만 / 광택지는 다용도 용지함 사용 권장",
+    "key_facts": [
+     "A4/Letter 이하 일반 용지(80gsm)는 다용도 용지함에 최대 80매 / A4/Letter보다 큰 용지(Legal/Mexico Legal/India Legal/Folio)는 한 번에 1매씩만 / 광택지는 다용도 용지함 사용 권장"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 61
+     },
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 48
+     },
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 459
+     },
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 460
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "A4/Letter 이하 일반 용지(80gsm)는 다용도 용지함에 최대 80매 / A4/Letter보다 큰 용지(Legal/Mexico Legal/India Legal/Folio)는 한 번에 1매씩만 / 광택지는 다용도 용지함 사용 권장",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p61",
+       "MAN-INKJET-CVT830#p48",
+       "MAN-INKJET-CVT830#p459",
+       "MAN-INKJET-CVT830#p460"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-complex-004",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-no_evidence-001",
+    "question": "DCP-T830DW의 무상 보증 기간은 몇 년인가요?",
+    "category": "no_evidence",
+    "target_models": [
+     "DCP-T830DW"
+    ],
+    "answerable": false,
+    "gold_answer": null,
+    "key_facts": [],
+    "gold_evidence": [],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "no_evidence",
+   "facts": [],
+   "source_id": "v6:dev112:ext-no_evidence-001",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-no_evidence-002",
+    "question": "MFC-L2885DW의 월 최대 출력량(듀티 사이클)은 얼마인가요?",
+    "category": "no_evidence",
+    "target_models": [
+     "MFC-L2885DW"
+    ],
+    "answerable": false,
+    "gold_answer": null,
+    "key_facts": [],
+    "gold_evidence": [],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "no_evidence",
+   "facts": [],
+   "source_id": "v6:dev112:ext-no_evidence-002",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-no_evidence-003",
+    "question": "DCP-T530DW 정품 잉크병(BTD100BK) 한 병 가격은 얼마인가요?",
+    "category": "no_evidence",
+    "target_models": [
+     "DCP-T530DW"
+    ],
+    "answerable": false,
+    "gold_answer": null,
+    "key_facts": [],
+    "gold_evidence": [],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "no_evidence",
+   "facts": [],
+   "source_id": "v6:dev112:ext-no_evidence-003",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-mswap-001",
+    "question": "DCP-L2605DW에서 스캔한 문서를 FTP 서버로 바로 보낼 수 있나요?",
+    "category": "disambiguation",
+    "target_models": [
+     "DCP-L2605DW"
+    ],
+    "answerable": true,
+    "gold_answer": "불가: DCP-L2605DW는 'FTP로 스캔' 관련 모델 목록에 없음 / 대상 모델 중 지원: DCP-L2640DW, MFC-L2805DW, MFC-L2885DW",
+    "key_facts": [
+     "불가: DCP-L2605DW는 'FTP로 스캔' 관련 모델 목록에 없음 / 대상 모델 중 지원: DCP-L2640DW, MFC-L2805DW, MFC-L2885DW"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 99
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "model_compare",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "불가: DCP-L2605DW는 'FTP로 스캔' 관련 모델 목록에 없음 / 대상 모델 중 지원: DCP-L2640DW, MFC-L2805DW, MFC-L2885DW",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p99"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-mswap-001",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-mswap-002",
+    "question": "DCP-T730DW에 다용도 용지함이 있나요? 사진 용지나 봉투는 어디에 넣나요?",
+    "category": "disambiguation",
+    "target_models": [
+     "DCP-T730DW"
+    ],
+    "answerable": true,
+    "gold_answer": "없음: DCP-T730DW는 다용도 용지함 관련 모델이 아님 / 특수 용지는 수동 공급(급지) 슬롯에 한 번에 한 장씩 넣음 / 수동 급지 슬롯에 넣으면 수동 급지 모드로 자동 전환",
+    "key_facts": [
+     "없음: DCP-T730DW는 다용도 용지함 관련 모델이 아님 / 특수 용지는 수동 공급(급지) 슬롯에 한 번에 한 장씩 넣음 / 수동 급지 슬롯에 넣으면 수동 급지 모드로 자동 전환"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 47
+     },
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 44
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "model_compare",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "없음: DCP-T730DW는 다용도 용지함 관련 모델이 아님 / 특수 용지는 수동 공급(급지) 슬롯에 한 번에 한 장씩 넣음 / 수동 급지 슬롯에 넣으면 수동 급지 모드로 자동 전환",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p47",
+       "MAN-INKJET-CVT830#p44"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-mswap-002",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-mswap-003",
+    "question": "MFC-L2885DW 드럼 유니트를 새것으로 바꿨는데도 [드럼 교체] 메시지가 계속 나옵니다. 어떻게 해야 하나요?",
+    "category": "howto",
+    "target_models": [
+     "MFC-L2885DW"
+    ],
+    "answerable": true,
+    "gold_answer": "드럼 카운터가 재설정되지 않아서 생기는 현상 / 제품 켜기 → 전면 커버 닫기 → 오류 지우기 아이콘을 눌러 오류를 지움 (아이콘은 그림이라 텍스트로 추출되지 않음) / 터치스크린 메시지가 바뀔 때까지 (토너) 아이콘 누름 → [드럼] → [예] / 드럼을 교체하지 않았으면 카운터를 재설정하지 말 것",
+    "key_facts": [
+     "드럼 카운터가 재설정되지 않아서 생기는 현상 / 제품 켜기 → 전면 커버 닫기 → 오류 지우기 아이콘을 눌러 오류를 지움 (아이콘은 그림이라 텍스트로 추출되지 않음) / 터치스크린 메시지가 바뀔 때까지 (토너) 아이콘 누름 → [드럼] → [예] / 드럼을 교체하지 않았으면 카운터를 재설정하지 말 것"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 446
+     },
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 515
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "usage_setup",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "드럼 카운터가 재설정되지 않아서 생기는 현상 / 제품 켜기 → 전면 커버 닫기 → 오류 지우기 아이콘을 눌러 오류를 지움 (아이콘은 그림이라 텍스트로 추출되지 않음) / 터치스크린 메시지가 바뀔 때까지 (토너) 아이콘 누름 → [드럼] → [예] / 드럼을 교체하지 않았으면 카운터를 재설정하지 말 것",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p446",
+       "MAN-LASER-CVL2508#p515"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-mswap-003",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-spec-006",
+    "question": "HL-L2464DW의 기본 메모리 용량은 얼마인가요?",
+    "category": "spec",
+    "target_models": [
+     "HL-L2464DW"
+    ],
+    "answerable": true,
+    "gold_answer": "표준 메모리 128 MB",
+    "key_facts": [
+     "표준 메모리 128 MB"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 622
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "표준 메모리 128 MB",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p622"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-spec-006",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-spec-007",
+    "question": "MFC-L2885DW의 LCD 화면은 어떤 종류이고 크기가 얼마나 되나요?",
+    "category": "spec",
+    "target_models": [
+     "MFC-L2885DW"
+    ],
+    "answerable": true,
+    "gold_answer": "2.7인치(67.5 mm) TFT 컬러 터치스크린 LCD",
+    "key_facts": [
+     "2.7인치(67.5 mm) TFT 컬러 터치스크린 LCD"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 622
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "2.7인치(67.5 mm) TFT 컬러 터치스크린 LCD",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p622"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-spec-007",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-spec-008",
+    "question": "DCP-T530DW 본체 무게는 몇 kg인가요?",
+    "category": "spec",
+    "target_models": [
+     "DCP-T530DW"
+    ],
+    "answerable": true,
+    "gold_answer": "약 7.2kg",
+    "key_facts": [
+     "약 7.2kg"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 458
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "약 7.2kg",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p458"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-spec-008",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-spec-009",
+    "question": "DCP-T830DW 자동 문서 공급장치(ADF)에는 원고를 몇 장까지 올릴 수 있나요?",
+    "category": "spec",
+    "target_models": [
+     "DCP-T830DW"
+    ],
+    "answerable": true,
+    "gold_answer": "ADF 최대 20매",
+    "key_facts": [
+     "ADF 최대 20매"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 458
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "ADF 최대 20매",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p458"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-spec-009",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-spec-010",
+    "question": "MFC-L2805DW는 팩스 메모리 전송을 최대 몇 페이지까지 할 수 있나요?",
+    "category": "spec",
+    "target_models": [
+     "MFC-L2805DW"
+    ],
+    "answerable": true,
+    "gold_answer": "최대 400페이지 / '페이지'는 ITU-T 테스트 차트 문서 No.1 기준(각주)",
+    "key_facts": [
+     "최대 400페이지 / '페이지'는 ITU-T 테스트 차트 문서 No.1 기준(각주)"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 626
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "최대 400페이지 / '페이지'는 ITU-T 테스트 차트 문서 No.1 기준(각주)",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p626"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-spec-010",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-spec-011",
+    "question": "DCP-L2640DW의 무게(비품 포함)는 얼마인가요?",
+    "category": "spec",
+    "target_models": [
+     "DCP-L2640DW"
+    ],
+    "answerable": true,
+    "gold_answer": "11.4 kg (비품 포함)",
+    "key_facts": [
+     "11.4 kg (비품 포함)"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 623
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "11.4 kg (비품 포함)",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p623"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-spec-011",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-spec-012",
+    "question": "DCP-T730DW로 인쇄할 때 소음은 어느 정도인가요?",
+    "category": "spec",
+    "target_models": [
+     "DCP-T730DW"
+    ],
+    "answerable": true,
+    "gold_answer": "인쇄 약 55.0dB(A) / 복사(스캐너 유리 사용) 약 53.0dB(A)",
+    "key_facts": [
+     "인쇄 약 55.0dB(A) / 복사(스캐너 유리 사용) 약 53.0dB(A)"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 458
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "인쇄 약 55.0dB(A) / 복사(스캐너 유리 사용) 약 53.0dB(A)",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p458"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-spec-012",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-spec-013",
+    "question": "MFC-L2805DW에서 첫 복사본이 나오기까지 얼마나 걸리나요?",
+    "category": "spec",
+    "target_models": [
+     "MFC-L2805DW"
+    ],
+    "answerable": true,
+    "gold_answer": "23 °C에서 10초 미만 / 대기 모드 및 표준 용지함 기준(각주)",
+    "key_facts": [
+     "23 °C에서 10초 미만 / 대기 모드 및 표준 용지함 기준(각주)"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 626
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "23 °C에서 10초 미만 / 대기 모드 및 표준 용지함 기준(각주)",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p626"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-spec-013",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-howto-006",
+    "question": "MFC-L2805DW와 같은 전화선에 외부 자동응답기를 연결해서 음성 메시지도 받고 싶어요. 수신 모드를 무엇으로 설정해야 하나요?",
+    "category": "howto",
+    "target_models": [
+     "MFC-L2805DW"
+    ],
+    "answerable": true,
+    "gold_answer": "외부 TAD(자동 응답기) 모드 / 제품은 팩스를 자동 수신하고 음성 호출자는 자동 응답기에 메시지를 남김",
+    "key_facts": [
+     "외부 TAD(자동 응답기) 모드 / 제품은 팩스를 자동 수신하고 음성 호출자는 자동 응답기에 메시지를 남김"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 173
+     },
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 172
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "usage_setup",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "외부 TAD(자동 응답기) 모드 / 제품은 팩스를 자동 수신하고 음성 호출자는 자동 응답기에 메시지를 남김",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p173",
+       "MAN-LASER-CVL2508#p172"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-howto-006",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-howto-007",
+    "question": "DCP-T835DW를 Wi-Fi Direct로 연결하는데 [Connection Fail (연결 실패)] 메시지가 나옵니다. 어떻게 해야 하나요?",
+    "category": "howto",
+    "target_models": [
+     "DCP-T835DW"
+    ],
+    "answerable": true,
+    "gold_answer": "모바일 장치를 제품 가까이로 이동 / 제품과 모바일 장치를 장애물이 없는 곳으로 이동 / WPS PIN 방식이면 올바른 PIN 입력 확인",
+    "key_facts": [
+     "모바일 장치를 제품 가까이로 이동 / 제품과 모바일 장치를 장애물이 없는 곳으로 이동 / WPS PIN 방식이면 올바른 PIN 입력 확인"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 298
+     },
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 297
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "usage_setup",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "모바일 장치를 제품 가까이로 이동 / 제품과 모바일 장치를 장애물이 없는 곳으로 이동 / WPS PIN 방식이면 올바른 PIN 입력 확인",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p298",
+       "MAN-INKJET-CVT830#p297"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-howto-007",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-howto-008",
+    "question": "DCP-L2605DW에 [토너 부족] 메시지가 떴어요. 지금 바로 토너를 갈아야 하나요?",
+    "category": "howto",
+    "target_models": [
+     "DCP-L2605DW"
+    ],
+    "answerable": true,
+    "gold_answer": "인쇄는 계속할 수 있음 / 토너 카트리지 수명이 거의 다 됨 / [토너 교체]가 표시될 때를 대비해 지금 새 토너 카트리지를 주문",
+    "key_facts": [
+     "인쇄는 계속할 수 있음 / 토너 카트리지 수명이 거의 다 됨 / [토너 교체]가 표시될 때를 대비해 지금 새 토너 카트리지를 주문"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 445
+     },
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 442
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "usage_setup",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "인쇄는 계속할 수 있음 / 토너 카트리지 수명이 거의 다 됨 / [토너 교체]가 표시될 때를 대비해 지금 새 토너 카트리지를 주문",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p445",
+       "MAN-LASER-CVL2508#p442"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-howto-008",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-howto-009",
+    "question": "MFC-L2805DW에서 [토너 교체] 메시지가 떠도 인쇄를 계속하게 하려면 어떻게 설정하나요?",
+    "category": "howto",
+    "target_models": [
+     "MFC-L2805DW"
+    ],
+    "answerable": true,
+    "gold_answer": "메뉴 → [일반 설정] → [토너 교체] → [계속] 선택 후 OK / 중지/나가기로 마침",
+    "key_facts": [
+     "메뉴 → [일반 설정] → [토너 교체] → [계속] 선택 후 OK / 중지/나가기로 마침"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 553
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "usage_setup",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "메뉴 → [일반 설정] → [토너 교체] → [계속] 선택 후 OK / 중지/나가기로 마침",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p553"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-howto-009",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-howto-010",
+    "question": "DCP-T530DW 출력물이 흐리고 줄이 생깁니다. 노즐이 막혔는지 제품에서 확인하는 방법은?",
+    "category": "howto",
+    "target_models": [
+     "DCP-T530DW"
+    ],
+    "answerable": true,
+    "gold_answer": "메뉴 → [Maintenance (유지 관리)] → [ImproveQuality (품질 향상)] → [Check Quality (품질 확인)] / 컬러 시작을 누르면 인쇄 품질 점검 시트 인쇄 / 네 가지 색상 블록을 확인하고 누락된 선이 있으면 [No]를 선택",
+    "key_facts": [
+     "메뉴 → [Maintenance (유지 관리)] → [ImproveQuality (품질 향상)] → [Check Quality (품질 확인)] / 컬러 시작을 누르면 인쇄 품질 점검 시트 인쇄 / 네 가지 색상 블록을 확인하고 누락된 선이 있으면 [No]를 선택"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 397
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "troubleshooting",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "메뉴 → [Maintenance (유지 관리)] → [ImproveQuality (품질 향상)] → [Check Quality (품질 확인)] / 컬러 시작을 누르면 인쇄 품질 점검 시트 인쇄 / 네 가지 색상 블록을 확인하고 누락된 선이 있으면 [No]를 선택",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p397"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-howto-010",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-howto-011",
+    "question": "DCP-L2605DW에 [드럼! 드럼 유닛의 녹색 탭을 미세요.] 메시지가 나옵니다. 무엇을 해야 하나요?",
+    "category": "howto",
+    "target_models": [
+     "DCP-L2605DW"
+    ],
+    "answerable": true,
+    "gold_answer": "드럼 유니트의 코로나 와이어를 청소해야 함 / 드럼 유니트에서 코로나 와이어를 청소",
+    "key_facts": [
+     "드럼 유니트의 코로나 와이어를 청소해야 함 / 드럼 유니트에서 코로나 와이어를 청소"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 443
+     },
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 442
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "usage_setup",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "드럼 유니트의 코로나 와이어를 청소해야 함 / 드럼 유니트에서 코로나 와이어를 청소",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p443",
+       "MAN-LASER-CVL2508#p442"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-howto-011",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-model_diff-006",
+    "question": "MFC-L2805DW에 NFC(카드 인증) 기능이 있나요?",
+    "category": "disambiguation",
+    "target_models": [
+     "MFC-L2805DW"
+    ],
+    "answerable": true,
+    "gold_answer": "없음: NFC는 대상 모델 중 MFC-L2885DW만 해당 / 인터페이스 사양의 NFC 행 모델 목록에 MFC-L2805DW 없음",
+    "key_facts": [
+     "없음: NFC는 대상 모델 중 MFC-L2885DW만 해당 / 인터페이스 사양의 NFC 행 모델 목록에 MFC-L2805DW 없음"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 628
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "model_compare",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "없음: NFC는 대상 모델 중 MFC-L2885DW만 해당 / 인터페이스 사양의 NFC 행 모델 목록에 MFC-L2805DW 없음",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p628"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-model_diff-006",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-model_diff-007",
+    "question": "DCP-L2640DW로 양면 원고를 ADF에 넣고 자동 양면 복사를 할 수 있나요?",
+    "category": "disambiguation",
+    "target_models": [
+     "DCP-L2640DW"
+    ],
+    "answerable": true,
+    "gold_answer": "불가: 자동 양면 복사(ADF)는 대상 모델 중 MFC-L2885DW만 해당",
+    "key_facts": [
+     "불가: 자동 양면 복사(ADF)는 대상 모델 중 MFC-L2885DW만 해당"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 626
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "model_compare",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "불가: 자동 양면 복사(ADF)는 대상 모델 중 MFC-L2885DW만 해당",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p626"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-model_diff-007",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-model_diff-008",
+    "question": "DCP-T530DW를 랜선(유선 LAN)으로 공유기에 연결할 수 있나요?",
+    "category": "disambiguation",
+    "target_models": [
+     "DCP-T530DW"
+    ],
+    "answerable": true,
+    "gold_answer": "불가: 유선 LAN은 대상 모델 중 DCP-T830DW/DCP-T835DW/MFC-T930DW만 해당 / 무선 LAN(IEEE 802.11a/b/g/n)·Wi-Fi Direct·USB로 연결",
+    "key_facts": [
+     "불가: 유선 LAN은 대상 모델 중 DCP-T830DW/DCP-T835DW/MFC-T930DW만 해당 / 무선 LAN(IEEE 802.11a/b/g/n)·Wi-Fi Direct·USB로 연결"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 462
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "model_compare",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "불가: 유선 LAN은 대상 모델 중 DCP-T830DW/DCP-T835DW/MFC-T930DW만 해당 / 무선 LAN(IEEE 802.11a/b/g/n)·Wi-Fi Direct·USB로 연결",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p462"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-model_diff-008",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-complex-005",
+    "question": "MFC-L2805DW와 MFC-L2885DW의 팩스 메모리 전송 한도와 동보 전송 가능 위치 수를 비교해 주세요.",
+    "category": "compound",
+    "target_models": [
+     "MFC-L2805DW",
+     "MFC-L2885DW"
+    ],
+    "answerable": true,
+    "gold_answer": "메모리 전송: MFC-L2805DW 최대 400페이지, MFC-L2885DW 최대 500페이지 / 동보 전송: MFC-L2805DW 260 위치, MFC-L2885DW 250 위치 / '페이지'는 ITU-T 테스트 차트 문서 No.1 기준(각주)",
+    "key_facts": [
+     "메모리 전송: MFC-L2805DW 최대 400페이지, MFC-L2885DW 최대 500페이지 / 동보 전송: MFC-L2805DW 260 위치, MFC-L2885DW 250 위치 / '페이지'는 ITU-T 테스트 차트 문서 No.1 기준(각주)"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 626
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "메모리 전송: MFC-L2805DW 최대 400페이지, MFC-L2885DW 최대 500페이지 / 동보 전송: MFC-L2805DW 260 위치, MFC-L2885DW 250 위치 / '페이지'는 ITU-T 테스트 차트 문서 No.1 기준(각주)",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p626"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-complex-005",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-complex-006",
+    "question": "DCP-T530DW와 DCP-T730DW는 복사 해상도가 다른가요? 각각 얼마인가요?",
+    "category": "compound",
+    "target_models": [
+     "DCP-T530DW",
+     "DCP-T730DW"
+    ],
+    "answerable": true,
+    "gold_answer": "다름 / DCP-T530DW: 최대 1200 × 1800dpi 인쇄 / DCP-T730DW: 최대 1200 × 2400dpi 인쇄",
+    "key_facts": [
+     "다름 / DCP-T530DW: 최대 1200 × 1800dpi 인쇄 / DCP-T730DW: 최대 1200 × 2400dpi 인쇄"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 460
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "다름 / DCP-T530DW: 최대 1200 × 1800dpi 인쇄 / DCP-T730DW: 최대 1200 × 2400dpi 인쇄",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p460"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-complex-006",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-complex-007",
+    "question": "HL-L2464DW와 MFC-L2805DW의 자동 양면 인쇄 속도는 각각 얼마인가요? 무선으로 연결하면 달라지나요?",
+    "category": "compound",
+    "target_models": [
+     "HL-L2464DW",
+     "MFC-L2805DW"
+    ],
+    "answerable": true,
+    "gold_answer": "HL-L2464DW: 최대 15면/분(최대 7.5매/분, A4·Letter) / MFC-L2805DW: 최대 16페이지/분(최대 8매/분, A4) / 무선 LAN으로 연결하면 인쇄 속도가 느려질 수 있음(각주)",
+    "key_facts": [
+     "HL-L2464DW: 최대 15면/분(최대 7.5매/분, A4·Letter) / MFC-L2805DW: 최대 16페이지/분(최대 8매/분, A4) / 무선 LAN으로 연결하면 인쇄 속도가 느려질 수 있음(각주)"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 627
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "HL-L2464DW: 최대 15면/분(최대 7.5매/분, A4·Letter) / MFC-L2805DW: 최대 16페이지/분(최대 8매/분, A4) / 무선 LAN으로 연결하면 인쇄 속도가 느려질 수 있음(각주)",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p627"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-complex-007",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-complex-008",
+    "question": "DCP-L2605DW와 MFC-L2885DW의 최대 절전 모드 소비 전력을 비교해 주세요.",
+    "category": "compound",
+    "target_models": [
+     "DCP-L2605DW",
+     "MFC-L2885DW"
+    ],
+    "answerable": true,
+    "gold_answer": "DCP-L2605DW: 약 0.6 W / MFC-L2885DW: 약 0.7 W",
+    "key_facts": [
+     "DCP-L2605DW: 약 0.6 W / MFC-L2885DW: 약 0.7 W"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 623
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "DCP-L2605DW: 약 0.6 W / MFC-L2885DW: 약 0.7 W",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p623"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-complex-008",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-complex-009",
+    "question": "DCP-T830DW 다용도 용지함에 봉투와 광택지는 각각 몇 장까지 넣을 수 있나요?",
+    "category": "compound",
+    "target_models": [
+     "DCP-T830DW"
+    ],
+    "answerable": true,
+    "gold_answer": "봉투용지 10매 / 광택지·Photo 20매 / 광택지는 다용도 용지함 사용 권장(각주)",
+    "key_facts": [
+     "봉투용지 10매 / 광택지·Photo 20매 / 광택지는 다용도 용지함 사용 권장(각주)"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 61
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "봉투용지 10매 / 광택지·Photo 20매 / 광택지는 다용도 용지함 사용 권장(각주)",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p61"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-complex-009",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-complex-010",
+    "question": "한국에서 산 MFC-L2805DW의 LCD는 몇 줄에 몇 글자까지 표시되나요?",
+    "category": "compound",
+    "target_models": [
+     "MFC-L2805DW"
+    ],
+    "answerable": true,
+    "gold_answer": "(한국의 경우) 10자(2바이트) x 2줄 / 20자(1바이트) x 2줄 / 한국 외 지역은 16자 x 2줄",
+    "key_facts": [
+     "(한국의 경우) 10자(2바이트) x 2줄 / 20자(1바이트) x 2줄 / 한국 외 지역은 16자 x 2줄"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 622
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "(한국의 경우) 10자(2바이트) x 2줄 / 20자(1바이트) x 2줄 / 한국 외 지역은 16자 x 2줄",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p622"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:ext-complex-010",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-no_evidence-004",
+    "question": "HL-L2464DW는 언제 출시된 제품인가요?",
+    "category": "no_evidence",
+    "target_models": [
+     "HL-L2464DW"
+    ],
+    "answerable": false,
+    "gold_answer": null,
+    "key_facts": [],
+    "gold_evidence": [],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "no_evidence",
+   "facts": [],
+   "source_id": "v6:dev112:ext-no_evidence-004",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "ext-no_evidence-005",
+    "question": "MFC-L2805DW 고장 접수 고객센터 전화번호를 알려 주세요.",
+    "category": "no_evidence",
+    "target_models": [
+     "MFC-L2805DW"
+    ],
+    "answerable": false,
+    "gold_answer": null,
+    "key_facts": [],
+    "gold_evidence": [],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "no_evidence",
+   "facts": [],
+   "source_id": "v6:dev112:ext-no_evidence-005",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-01",
+    "question": "DCP-T530DW의 프린터 유형은 무엇인가요?",
+    "category": "spec",
+    "target_models": [
+     "DCP-T530DW"
+    ],
+    "answerable": true,
+    "gold_answer": "잉크젯",
+    "key_facts": [
+     "잉크젯"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 456
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "잉크젯",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p456"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-01",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-02",
+    "question": "HL-L2464DW의 본체 중량은 몇 kg입니까?",
+    "category": "spec",
+    "target_models": [
+     "HL-L2464DW"
+    ],
+    "answerable": true,
+    "gold_answer": "10.1 kg, 비품 포함",
+    "key_facts": [
+     "10.1 kg, 비품 포함"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 623
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "10.1 kg, 비품 포함",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p623"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-02",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-03",
+    "question": "MFC-L2805DW의 사양표에서 전원 끔 상태의 평균 소비 전력은 약 몇 W인가요?",
+    "category": "spec",
+    "target_models": [
+     "MFC-L2805DW"
+    ],
+    "answerable": true,
+    "gold_answer": "약 0.08 W",
+    "key_facts": [
+     "약 0.08 W"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 623
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "약 0.08 W",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p623"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-03",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-04",
+    "question": "MFC-L2885DW를 보관할 때 상대습도 범위와 결로 조건은 무엇인가요?",
+    "category": "spec",
+    "target_models": [
+     "MFC-L2885DW"
+    ],
+    "answerable": true,
+    "gold_answer": "35~85% / 결로 현상 없음",
+    "key_facts": [
+     "35~85% / 결로 현상 없음"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 624
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "35~85% / 결로 현상 없음",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p624"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-04",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-05",
+    "question": "DCP-L2640DW 수동 급지 슬롯으로 넣는 용지의 지원 너비와 길이 범위를 각각 알려주세요.",
+    "category": "spec",
+    "target_models": [
+     "DCP-L2640DW"
+    ],
+    "answerable": true,
+    "gold_answer": "너비 76.2~215.9 mm / 길이 127~355.6 mm",
+    "key_facts": [
+     "너비 76.2~215.9 mm / 길이 127~355.6 mm"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 625
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "너비 76.2~215.9 mm / 길이 127~355.6 mm",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p625"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-05",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-06",
+    "question": "DCP-T830DW에서 다용도 용지함을 제외한 기본 용지함에 80 g/m² 일반 용지를 몇 장까지 넣나요?",
+    "category": "spec",
+    "target_models": [
+     "DCP-T830DW"
+    ],
+    "answerable": true,
+    "gold_answer": "최대 150매",
+    "key_facts": [
+     "최대 150매"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 459
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "최대 150매",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p459"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-06",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-07",
+    "question": "MFC-T930DW에서 A4 단면 팩스를 보낼 때 스캔 너비는 ADF와 스캐너 유리에서 각각 몇 mm인가요?",
+    "category": "spec",
+    "target_models": [
+     "MFC-T930DW"
+    ],
+    "answerable": true,
+    "gold_answer": "ADF 208 mm / 스캐너 유리 204 mm",
+    "key_facts": [
+     "ADF 208 mm / 스캐너 유리 204 mm"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 460
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "ADF 208 mm / 스캐너 유리 204 mm",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p460"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-07",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-08",
+    "question": "DCP-T835DW를 PC에 USB로 연결할 때 매뉴얼이 지정한 케이블 길이 상한과 커넥터 유형은 무엇인가요?",
+    "category": "spec",
+    "target_models": [
+     "DCP-T835DW"
+    ],
+    "answerable": true,
+    "gold_answer": "2m 이하 / USB 2.0 A/B형",
+    "key_facts": [
+     "2m 이하 / USB 2.0 A/B형"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 462
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "2m 이하 / USB 2.0 A/B형",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p462"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-08",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-09",
+    "question": "MFC-T930DW에서 USB 플래시 드라이브의 사진을 직접 출력할 때 사양에 나온 최대 해상도는 얼마인가요?",
+    "category": "spec",
+    "target_models": [
+     "MFC-T930DW"
+    ],
+    "answerable": true,
+    "gold_answer": "1200 × 6000 dpi",
+    "key_facts": [
+     "1200 × 6000 dpi"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 461
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "1200 × 6000 dpi",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p461"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-09",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-10",
+    "question": "인도에서 사용하는 DCP-L2605DW의 교체용 대용량 토너 모델명과 예상 출력 매수를 알려주세요.",
+    "category": "spec",
+    "target_models": [
+     "DCP-L2605DW"
+    ],
+    "answerable": true,
+    "gold_answer": "TN2570XL / 약 3,000페이지",
+    "key_facts": [
+     "TN2570XL / 약 3,000페이지"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 630
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "TN2570XL / 약 3,000페이지",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p630"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-10",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-11",
+    "question": "DCP-L2640DW와 MFC-L2885DW 중 NFC를 지원하는 모델이 어느 쪽인가요?",
+    "category": "disambiguation",
+    "target_models": [
+     "DCP-L2640DW",
+     "MFC-L2885DW"
+    ],
+    "answerable": true,
+    "gold_answer": "MFC-L2885DW NFC 지원 / DCP-L2640DW NFC 미지원",
+    "key_facts": [
+     "MFC-L2885DW NFC 지원 / DCP-L2640DW NFC 미지원"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 628
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "model_compare",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "MFC-L2885DW NFC 지원 / DCP-L2640DW NFC 미지원",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p628"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-11",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-12",
+    "question": "DCP-T730DW와 MFC-T930DW 중 PC 없이 USB 플래시 드라이브의 사진을 직접 인쇄할 수 있는 기종은 무엇인가요?",
+    "category": "disambiguation",
+    "target_models": [
+     "DCP-T730DW",
+     "MFC-T930DW"
+    ],
+    "answerable": true,
+    "gold_answer": "MFC-T930DW 가능 / DCP-T730DW 미지원",
+    "key_facts": [
+     "MFC-T930DW 가능 / DCP-T730DW 미지원"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 461
+     },
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 97
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "model_compare",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "MFC-T930DW 가능 / DCP-T730DW 미지원",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p461",
+       "MAN-INKJET-CVT830#p97"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-12",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-13",
+    "question": "HL-L2464DW와 MFC-L2885DW의 표준 메모리 용량을 각각 비교해 주세요.",
+    "category": "compound",
+    "target_models": [
+     "HL-L2464DW",
+     "MFC-L2885DW"
+    ],
+    "answerable": true,
+    "gold_answer": "HL-L2464DW 128 MB / MFC-L2885DW 256 MB",
+    "key_facts": [
+     "HL-L2464DW 128 MB / MFC-L2885DW 256 MB"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 622
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "HL-L2464DW 128 MB / MFC-L2885DW 256 MB",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p622"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-13",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-14",
+    "question": "한국 사양에서 DCP-L2640DW와 MFC-L2885DW의 LCD 형식을 비교해 주세요.",
+    "category": "disambiguation",
+    "target_models": [
+     "DCP-L2640DW",
+     "MFC-L2885DW"
+    ],
+    "answerable": true,
+    "gold_answer": "DCP-L2640DW 2줄, 10자(2바이트) 또는 20자(1바이트) / MFC-L2885DW 2.7인치 TFT 컬러 터치스크린",
+    "key_facts": [
+     "DCP-L2640DW 2줄, 10자(2바이트) 또는 20자(1바이트) / MFC-L2885DW 2.7인치 TFT 컬러 터치스크린"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 622
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "model_compare",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "DCP-L2640DW 2줄, 10자(2바이트) 또는 20자(1바이트) / MFC-L2885DW 2.7인치 TFT 컬러 터치스크린",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p622"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-14",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-15",
+    "question": "DCP-T730DW와 DCP-T835DW에서 [용지 확인]을 끄려고 합니다. 두 모델의 메뉴 경로에서 [용지함 설정]을 거치는 차이가 있나요?",
+    "category": "compound",
+    "target_models": [
+     "DCP-T730DW",
+     "DCP-T835DW"
+    ],
+    "answerable": true,
+    "gold_answer": "두 모델에서 메뉴 > 일반 설정 > 용지 확인 > 해제 / DCP-T835DW만 일반 설정 다음 용지함 설정을 거침",
+    "key_facts": [
+     "두 모델에서 메뉴 > 일반 설정 > 용지 확인 > 해제 / DCP-T835DW만 일반 설정 다음 용지함 설정을 거침"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 55
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "두 모델에서 메뉴 > 일반 설정 > 용지 확인 > 해제 / DCP-T835DW만 일반 설정 다음 용지함 설정을 거침",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p55"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-15",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-16",
+    "question": "MFC-T930DW의 [용지 확인] 기본값은 무엇이며, 기본값으로 용지함을 꺼내면 LCD에서 무엇을 묻나요?",
+    "category": "howto",
+    "target_models": [
+     "MFC-T930DW"
+    ],
+    "answerable": true,
+    "gold_answer": "기본 설정은 설정 / 용지 크기와 종류 설정을 바꿀지 질문",
+    "key_facts": [
+     "기본 설정은 설정 / 용지 크기와 종류 설정을 바꿀지 질문"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 55
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "usage_setup",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "기본 설정은 설정 / 용지 크기와 종류 설정을 바꿀지 질문",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p55"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-16",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-17",
+    "question": "MFC-L2885DW 터치스크린에서 적재한 용지 종류를 변경하려면 어느 메뉴 순서로 들어가나요?",
+    "category": "howto",
+    "target_models": [
+     "MFC-L2885DW"
+    ],
+    "answerable": true,
+    "gold_answer": "설정 > 모든 설정 > 일반 설정 > 용지함 설정 > 용지 종류",
+    "key_facts": [
+     "설정 > 모든 설정 > 일반 설정 > 용지함 설정 > 용지 종류"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 49
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "usage_setup",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "설정 > 모든 설정 > 일반 설정 > 용지함 설정 > 용지 종류",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p49"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-17",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-18",
+    "question": "DCP-L2605DW의 무선 LAN 보고서에 TS-02가 나왔습니다. 코드 의미와 공유기 전원·프린터 위치에 관한 조치를 알려주세요.",
+    "category": "howto",
+    "target_models": [
+     "DCP-L2605DW"
+    ],
+    "answerable": true,
+    "gold_answer": "무선 라우터 또는 액세스 포인트를 감지 못함 / 라우터 전원 확인, 프린터를 가까이 놓아 다시 설정",
+    "key_facts": [
+     "무선 라우터 또는 액세스 포인트를 감지 못함 / 라우터 전원 확인, 프린터를 가까이 놓아 다시 설정"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 300
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "usage_setup",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "무선 라우터 또는 액세스 포인트를 감지 못함 / 라우터 전원 확인, 프린터를 가까이 놓아 다시 설정",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p300"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-18",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-19",
+    "question": "MFC-T930DW에서 팩스 저널 리포트를 다른 팩스 기기로 보내기 전에 어떤 ID가 필요하고, 전송 메뉴와 시작 버튼은 무엇인가요?",
+    "category": "howto",
+    "target_models": [
+     "MFC-T930DW"
+    ],
+    "answerable": true,
+    "gold_answer": "기지국 ID / 설정 > 서비스 > 데이터 전송 > 보고서 전송 / 대상 번호와 흑백 시작",
+    "key_facts": [
+     "기지국 ID / 설정 > 서비스 > 데이터 전송 > 보고서 전송 / 대상 번호와 흑백 시작"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 310
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "usage_setup",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "기지국 ID / 설정 > 서비스 > 데이터 전송 > 보고서 전송 / 대상 번호와 흑백 시작",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p310"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-19",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-20",
+    "question": "HL-L2464DW에서 뒷면 페이스업 배지용지함으로 출력하면 한 번에 몇 매까지 받을 수 있나요?",
+    "category": "spec",
+    "target_models": [
+     "HL-L2464DW"
+    ],
+    "answerable": true,
+    "gold_answer": "1매",
+    "key_facts": [
+     "1매"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 625
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "1매",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p625"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-20",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-21",
+    "question": "DCP-T530DW 스캐너 유리에 물리적으로 올려놓을 수 있는 문서의 최대 폭과 길이는 각각 얼마인가요?",
+    "category": "spec",
+    "target_models": [
+     "DCP-T530DW"
+    ],
+    "answerable": true,
+    "gold_answer": "폭 215.9 mm / 길이 297 mm",
+    "key_facts": [
+     "폭 215.9 mm / 길이 297 mm"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 459
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "폭 215.9 mm / 길이 297 mm",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p459"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-21",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-22",
+    "question": "MFC-T930DW 네트워크 구성 보고서에서 기본 노드 이름의 첫 세 글자는 유선 연결과 무선 연결일 때 각각 무엇인가요?",
+    "category": "spec",
+    "target_models": [
+     "MFC-T930DW"
+    ],
+    "answerable": true,
+    "gold_answer": "유선 BRN / 무선 BRW",
+    "key_facts": [
+     "유선 BRN / 무선 BRW"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 264
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "유선 BRN / 무선 BRW",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p264"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-22",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-23",
+    "question": "MFC-T930DW가 종이에 팩스를 인쇄해 수신하는 동안 PC에서 요청한 인쇄 작업은 어떻게 되나요?",
+    "category": "howto",
+    "target_models": [
+     "MFC-T930DW"
+    ],
+    "answerable": true,
+    "gold_answer": "PC 인쇄 작업 일시 중지 / 팩스 수신 완료 뒤 인쇄 재개",
+    "key_facts": [
+     "PC 인쇄 작업 일시 중지 / 팩스 수신 완료 뒤 인쇄 재개"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 14
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "usage_setup",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "PC 인쇄 작업 일시 중지 / 팩스 수신 완료 뒤 인쇄 재개",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p14"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-23",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-24",
+    "question": "MFC-T930DW에서 USB 플래시 드라이브 사진 직접 인쇄에 사용할 수 있는 용지 종류를 모두 알려주세요.",
+    "category": "spec",
+    "target_models": [
+     "MFC-T930DW"
+    ],
+    "answerable": true,
+    "gold_answer": "일반 용지 / 잉크젯 코팅지 / 광택지",
+    "key_facts": [
+     "일반 용지 / 잉크젯 코팅지 / 광택지"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 461
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "single_spec",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "일반 용지 / 잉크젯 코팅지 / 광택지",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p461"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:novel-1124-24",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-25",
+    "question": "우리 사무실 MFC-L2805DW에서 오늘 오전의 양면 인쇄 주문이 총 몇 건이었나요?",
+    "category": "no_evidence",
+    "target_models": [
+     "MFC-L2805DW"
+    ],
+    "answerable": false,
+    "gold_answer": null,
+    "key_facts": [],
+    "gold_evidence": [],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "no_evidence",
+   "facts": [],
+   "source_id": "v6:dev112:novel-1124-25",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-26",
+    "question": "지금 내 DCP-L2640DW에 꽂힌 토너 카트리지의 실제 제조 일련번호를 그대로 알려주세요.",
+    "category": "no_evidence",
+    "target_models": [
+     "DCP-L2640DW"
+    ],
+    "answerable": false,
+    "gold_answer": null,
+    "key_facts": [],
+    "gold_evidence": [],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "no_evidence",
+   "facts": [],
+   "source_id": "v6:dev112:novel-1124-26",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-27",
+    "question": "공유기가 지금 내 DCP-T730DW에 실제로 할당한 IPv4 주소 값은 무엇인가요?",
+    "category": "no_evidence",
+    "target_models": [
+     "DCP-T730DW"
+    ],
+    "answerable": false,
+    "gold_answer": null,
+    "key_facts": [],
+    "gold_evidence": [],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "no_evidence",
+   "facts": [],
+   "source_id": "v6:dev112:novel-1124-27",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-28",
+    "question": "지금 쓰는 DCP-T830DW의 구매 영수증에 적힌 구매자 이메일 주소는 무엇인가요?",
+    "category": "no_evidence",
+    "target_models": [
+     "DCP-T830DW"
+    ],
+    "answerable": false,
+    "gold_answer": null,
+    "key_facts": [],
+    "gold_evidence": [],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "no_evidence",
+   "facts": [],
+   "source_id": "v6:dev112:novel-1124-28",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-29",
+    "question": "지난 화요일에 제 DCP-T835DW로 인쇄한 사진 파일에 실제 적용한 ICC 프로파일 이름은 무엇이었나요?",
+    "category": "no_evidence",
+    "target_models": [
+     "DCP-T835DW"
+    ],
+    "answerable": false,
+    "gold_answer": null,
+    "key_facts": [],
+    "gold_evidence": [],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "no_evidence",
+   "facts": [],
+   "source_id": "v6:dev112:novel-1124-29",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-30",
+    "question": "우리 회사의 MFC-L2885DW에 현재 설정된 사내 DNS 도메인 값은 정확히 무엇인가요?",
+    "category": "no_evidence",
+    "target_models": [
+     "MFC-L2885DW"
+    ],
+    "answerable": false,
+    "gold_answer": null,
+    "key_facts": [],
+    "gold_evidence": [],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "no_evidence",
+   "facts": [],
+   "source_id": "v6:dev112:novel-1124-30",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-31",
+    "question": "지금 제 DCP-L2605DW에 연결된 전력 측정기가 보여주는 순간 전력 값은 몇 W인가요?",
+    "category": "no_evidence",
+    "target_models": [
+     "DCP-L2605DW"
+    ],
+    "answerable": false,
+    "gold_answer": null,
+    "key_facts": [],
+    "gold_evidence": [],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "no_evidence",
+   "facts": [],
+   "source_id": "v6:dev112:novel-1124-31",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "novel-1124-32",
+    "question": "오늘 저희 MFC-T930DW에 펌웨어를 적용한 담당자 이름을 확인해 주세요.",
+    "category": "no_evidence",
+    "target_models": [
+     "MFC-T930DW"
+    ],
+    "answerable": false,
+    "gold_answer": null,
+    "key_facts": [],
+    "gold_evidence": [],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "no_evidence",
+   "facts": [],
+   "source_id": "v6:dev112:novel-1124-32",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "hd-multi-001",
+    "question": "MFC-T930DW와 MFC-L2805DW에서 PC-FAX 수신을 켠 뒤 컴퓨터를 꺼 두면 팩스가 사라지나요? 컬러 수신 가능 여부와 컴퓨터를 다시 켰을 때 동작까지 비교해 주세요.",
+    "category": "compound",
+    "target_models": [
+     "MFC-T930DW",
+     "MFC-L2805DW"
+    ],
+    "answerable": true,
+    "gold_answer": "두 모델 모두 컴퓨터가 꺼져 있어도 수신 팩스를 제품 메모리에 저장 / 컴퓨터를 켜고 PC-FAX 수신 소프트웨어를 실행하면 저장된 팩스를 컴퓨터로 자동 전송 / PC-FAX 수신은 두 모델 모두 흑백 팩스만 지원 / 필요하면 백업 인쇄를 설정할 수 있음",
+    "key_facts": [
+     "두 모델 모두 컴퓨터가 꺼져 있어도 수신 팩스를 제품 메모리에 저장 / 컴퓨터를 켜고 PC-FAX 수신 소프트웨어를 실행하면 저장된 팩스를 컴퓨터로 자동 전송 / PC-FAX 수신은 두 모델 모두 흑백 팩스만 지원 / 필요하면 백업 인쇄를 설정할 수 있음"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 185
+     },
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 192
+     },
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 262
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "두 모델 모두 컴퓨터가 꺼져 있어도 수신 팩스를 제품 메모리에 저장 / 컴퓨터를 켜고 PC-FAX 수신 소프트웨어를 실행하면 저장된 팩스를 컴퓨터로 자동 전송 / PC-FAX 수신은 두 모델 모두 흑백 팩스만 지원 / 필요하면 백업 인쇄를 설정할 수 있음",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p185",
+       "MAN-LASER-CVL2508#p192",
+       "MAN-LASER-CVL2508#p262"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:hd-multi-001",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "hd-multi-002",
+    "question": "MFC-L2805DW와 MFC-L2885DW는 ADF 원고를 자동 양면 스캔하고 자동 양면 복사할 수 있나요? 두 기능을 모델별로 구분해 주세요.",
+    "category": "disambiguation",
+    "target_models": [
+     "MFC-L2805DW",
+     "MFC-L2885DW"
+    ],
+    "answerable": true,
+    "gold_answer": "MFC-L2885DW는 ADF에서 자동 양면 스캔 가능 / MFC-L2885DW는 ADF에서 자동 양면 복사 가능 / MFC-L2805DW는 두 자동 양면 원고 기능의 적용 모델 목록에 없어 둘 다 지원하지 않음",
+    "key_facts": [
+     "MFC-L2885DW는 ADF에서 자동 양면 스캔 가능 / MFC-L2885DW는 ADF에서 자동 양면 복사 가능 / MFC-L2805DW는 두 자동 양면 원고 기능의 적용 모델 목록에 없어 둘 다 지원하지 않음"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 626
+     },
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 627
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "model_compare",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "MFC-L2885DW는 ADF에서 자동 양면 스캔 가능 / MFC-L2885DW는 ADF에서 자동 양면 복사 가능 / MFC-L2805DW는 두 자동 양면 원고 기능의 적용 모델 목록에 없어 둘 다 지원하지 않음",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p626",
+       "MAN-LASER-CVL2508#p627"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:hd-multi-002",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "hd-multi-003",
+    "question": "용지가 떨어졌을 때 MFC-T930DW, MFC-L2805DW, MFC-L2885DW가 메모리에 받을 수 있는 팩스 페이지 수를 비교하고, 그 페이지 수의 시험 조건 차이도 알려 주세요.",
+    "category": "compound",
+    "target_models": [
+     "MFC-T930DW",
+     "MFC-L2805DW",
+     "MFC-L2885DW"
+    ],
+    "answerable": true,
+    "gold_answer": "MFC-T930DW 최대 170페이지 / MFC-L2805DW 최대 400페이지 / MFC-L2885DW 최대 500페이지 / 잉크젯은 ITU-T 테스트 차트 #1·표준 해상도·MMR 코드 기준, 레이저는 ITU-T 테스트 차트 문서 No.1·표준 해상도·JBIG 코드 기준",
+    "key_facts": [
+     "MFC-T930DW 최대 170페이지 / MFC-L2805DW 최대 400페이지 / MFC-L2885DW 최대 500페이지 / 잉크젯은 ITU-T 테스트 차트 #1·표준 해상도·MMR 코드 기준, 레이저는 ITU-T 테스트 차트 문서 No.1·표준 해상도·JBIG 코드 기준"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 460
+     },
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 626
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "MFC-T930DW 최대 170페이지 / MFC-L2805DW 최대 400페이지 / MFC-L2885DW 최대 500페이지 / 잉크젯은 ITU-T 테스트 차트 #1·표준 해상도·MMR 코드 기준, 레이저는 ITU-T 테스트 차트 문서 No.1·표준 해상도·JBIG 코드 기준",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p460",
+       "MAN-LASER-CVL2508#p626"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:hd-multi-003",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "hd-multi-004",
+    "question": "컬러 문서를 MFC-T930DW와 MFC-L2885DW의 Windows PC-FAX로 보내고 상대 팩스기도 컬러를 지원하면 어느 모델이 컬러로 전송하나요? 실제 전송 시작 절차도 요약해 주세요.",
+    "category": "compound",
+    "target_models": [
+     "MFC-T930DW",
+     "MFC-L2885DW"
+    ],
+    "answerable": true,
+    "gold_answer": "두 모델 모두 PC-FAX는 흑백 팩스만 지원하므로 컬러로 전송하지 않음 / 응용 프로그램에서 인쇄 명령 후 Brother PC-FAX를 프린터로 선택 / 번호를 직접 입력하거나 주소록에서 선택한 뒤 시작",
+    "key_facts": [
+     "두 모델 모두 PC-FAX는 흑백 팩스만 지원하므로 컬러로 전송하지 않음 / 응용 프로그램에서 인쇄 명령 후 Brother PC-FAX를 프린터로 선택 / 번호를 직접 입력하거나 주소록에서 선택한 뒤 시작"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 224
+     },
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 260
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "두 모델 모두 PC-FAX는 흑백 팩스만 지원하므로 컬러로 전송하지 않음 / 응용 프로그램에서 인쇄 명령 후 Brother PC-FAX를 프린터로 선택 / 번호를 직접 입력하거나 주소록에서 선택한 뒤 시작",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p224",
+       "MAN-LASER-CVL2508#p260"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:hd-multi-004",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "hd-condition-001",
+    "question": "DCP-T835DW에서 본드지에 여백 없이 자동 양면 인쇄를 동시에 하려 합니다. 그대로 가능한가요? 가능한 조건으로 바꾸려면 무엇을 바꿔야 하나요?",
+    "category": "compound",
+    "target_models": [
+     "DCP-T835DW"
+    ],
+    "answerable": true,
+    "gold_answer": "그대로는 불가 / 자동 양면 인쇄에는 일반 용지를 사용하고 본드지를 사용하지 않아야 함 / 자동 양면 인쇄 사용 시 여백 없이 인쇄 기능은 사용할 수 없음 / 용지 걸림 해제 커버를 닫고 말린 용지를 펴야 함",
+    "key_facts": [
+     "그대로는 불가 / 자동 양면 인쇄에는 일반 용지를 사용하고 본드지를 사용하지 않아야 함 / 자동 양면 인쇄 사용 시 여백 없이 인쇄 기능은 사용할 수 없음 / 용지 걸림 해제 커버를 닫고 말린 용지를 펴야 함"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 75
+     },
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 76
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "그대로는 불가 / 자동 양면 인쇄에는 일반 용지를 사용하고 본드지를 사용하지 않아야 함 / 자동 양면 인쇄 사용 시 여백 없이 인쇄 기능은 사용할 수 없음 / 용지 걸림 해제 커버를 닫고 말린 용지를 펴야 함",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p75",
+       "MAN-INKJET-CVT830#p76"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:hd-condition-001",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "hd-condition-002",
+    "question": "MFC-L2805DW에서 Legal 크기 120 g/m² 용지를 자동 양면으로 인쇄할 수 있나요? 안 된다면 자동 양면 인쇄에 맞는 크기와 무게 조건은 무엇인가요?",
+    "category": "compound",
+    "target_models": [
+     "MFC-L2805DW"
+    ],
+    "answerable": true,
+    "gold_answer": "Legal 120 g/m² 조건으로는 자동 양면 인쇄 불가 / 자동 양면 인쇄에는 A4를 선택 / 지원 용지 무게는 60~105 g/m²",
+    "key_facts": [
+     "Legal 120 g/m² 조건으로는 자동 양면 인쇄 불가 / 자동 양면 인쇄에는 A4를 선택 / 지원 용지 무게는 60~105 g/m²"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 61
+     },
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 473
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "Legal 120 g/m² 조건으로는 자동 양면 인쇄 불가 / 자동 양면 인쇄에는 A4를 선택 / 지원 용지 무게는 60~105 g/m²",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p61",
+       "MAN-LASER-CVL2508#p473"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:hd-condition-002",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "hd-condition-003",
+    "question": "MFC-T930DW에 exFAT USB 메모리를 꽂고 Progressive JPEG 사진을 직접 인쇄하려 합니다. 저장장치와 사진 파일이 각각 지원되는지 구분해 주세요.",
+    "category": "compound",
+    "target_models": [
+     "MFC-T930DW"
+    ],
+    "answerable": true,
+    "gold_answer": "exFAT로 포맷된 USB 대용량 저장소 표준 장치는 지원 / 사진 직접 인쇄는 JPEG를 지원하지만 Progressive JPEG는 지원하지 않음 / 따라서 저장장치는 호환되더라도 해당 Progressive JPEG 파일은 직접 인쇄할 수 없음",
+    "key_facts": [
+     "exFAT로 포맷된 USB 대용량 저장소 표준 장치는 지원 / 사진 직접 인쇄는 JPEG를 지원하지만 Progressive JPEG는 지원하지 않음 / 따라서 저장장치는 호환되더라도 해당 Progressive JPEG 파일은 직접 인쇄할 수 없음"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 461
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "exFAT로 포맷된 USB 대용량 저장소 표준 장치는 지원 / 사진 직접 인쇄는 JPEG를 지원하지만 Progressive JPEG는 지원하지 않음 / 따라서 저장장치는 호환되더라도 해당 Progressive JPEG 파일은 직접 인쇄할 수 없음",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p461"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:hd-condition-003",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "hd-condition-004",
+    "question": "DCP-T830DW의 제어판에서 스캔한 문서를 Gmail 웹메일에 바로 첨부하려고 합니다. [전자 메일] 스캔만 누르면 되나요? 필요한 대안과 사전 조건을 알려 주세요.",
+    "category": "howto",
+    "target_models": [
+     "DCP-T830DW"
+    ],
+    "answerable": true,
+    "gold_answer": "제품의 이메일 첨부 스캔 대상 응용 프로그램은 Windows의 Microsoft Outlook 또는 Mac의 Apple Mail / Gmail 같은 웹 메일은 이미지로 스캔 또는 파일로 스캔한 뒤 사용자가 이메일에 첨부 / 제품에서 스캔하려면 Brother iPrint&Scan에서 제품과 응용 프로그램을 선택하고 컴퓨터가 연결되어 있어야 함",
+    "key_facts": [
+     "제품의 이메일 첨부 스캔 대상 응용 프로그램은 Windows의 Microsoft Outlook 또는 Mac의 Apple Mail / Gmail 같은 웹 메일은 이미지로 스캔 또는 파일로 스캔한 뒤 사용자가 이메일에 첨부 / 제품에서 스캔하려면 Brother iPrint&Scan에서 제품과 응용 프로그램을 선택하고 컴퓨터가 연결되어 있어야 함"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 124
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "usage_setup",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "제품의 이메일 첨부 스캔 대상 응용 프로그램은 Windows의 Microsoft Outlook 또는 Mac의 Apple Mail / Gmail 같은 웹 메일은 이미지로 스캔 또는 파일로 스캔한 뒤 사용자가 이메일에 첨부 / 제품에서 스캔하려면 Brother iPrint&Scan에서 제품과 응용 프로그램을 선택하고 컴퓨터가 연결되어 있어야 함",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p124"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:hd-condition-004",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "hd-false-001",
+    "question": "DCP-L2640DW로 받은 팩스를 FTP나 클라우드로 자동 전달하려면 어떤 메모리 수신 옵션을 켜야 하나요?",
+    "category": "disambiguation",
+    "target_models": [
+     "DCP-L2640DW"
+    ],
+    "answerable": true,
+    "gold_answer": "질문의 전제가 잘못됨: DCP-L2640DW는 팩스 수신·메모리 수신 대상 모델이 아님 / 클라우드·네트워크 전달을 포함한 메모리 수신 옵션은 대상 모델 중 MFC-L2805DW와 MFC-L2885DW에 적용 / DCP-L2640DW용 설정 절차를 제시하지 말아야 함",
+    "key_facts": [
+     "질문의 전제가 잘못됨: DCP-L2640DW는 팩스 수신·메모리 수신 대상 모델이 아님 / 클라우드·네트워크 전달을 포함한 메모리 수신 옵션은 대상 모델 중 MFC-L2805DW와 MFC-L2885DW에 적용 / DCP-L2640DW용 설정 절차를 제시하지 말아야 함"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 191
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "model_compare",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "질문의 전제가 잘못됨: DCP-L2640DW는 팩스 수신·메모리 수신 대상 모델이 아님 / 클라우드·네트워크 전달을 포함한 메모리 수신 옵션은 대상 모델 중 MFC-L2805DW와 MFC-L2885DW에 적용 / DCP-L2640DW용 설정 절차를 제시하지 말아야 함",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p191"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:hd-false-001",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "hd-false-002",
+    "question": "MFC-L2805DW에서 Secure Function Lock 3.0으로 사용자별 인쇄·스캔 권한과 페이지 한도를 설정하는 방법을 알려 주세요.",
+    "category": "disambiguation",
+    "target_models": [
+     "MFC-L2805DW"
+    ],
+    "answerable": true,
+    "gold_answer": "질문의 전제가 잘못됨: 이 설명서에서 Secure Function Lock 3.0 적용 대상은 MFC-L2885DW이며 MFC-L2805DW가 아님 / MFC-L2805DW용 Secure Function Lock 3.0 설정 절차를 제시하지 말아야 함",
+    "key_facts": [
+     "질문의 전제가 잘못됨: 이 설명서에서 Secure Function Lock 3.0 적용 대상은 MFC-L2885DW이며 MFC-L2805DW가 아님 / MFC-L2805DW용 Secure Function Lock 3.0 설정 절차를 제시하지 말아야 함"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 385
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "model_compare",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "질문의 전제가 잘못됨: 이 설명서에서 Secure Function Lock 3.0 적용 대상은 MFC-L2885DW이며 MFC-L2805DW가 아님 / MFC-L2805DW용 Secure Function Lock 3.0 설정 절차를 제시하지 말아야 함",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p385"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:hd-false-002",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "hd-false-003",
+    "question": "MFC-T930DW의 ADF에 양면 원고를 넣고 자동 양면 스캔하여 USB 메모리에 한 번에 저장하려면 어떤 메뉴를 쓰나요?",
+    "category": "disambiguation",
+    "target_models": [
+     "MFC-T930DW"
+    ],
+    "answerable": true,
+    "gold_answer": "질문의 자동 양면 스캔 전제가 잘못됨 / MFC-T930DW는 USB로 직접 스캔 저장할 수 있지만 설명서의 ADF 스캔 사양은 단면 문서 기준이며 자동 양면 스캔 기능이 명시되지 않음 / 자동 양면 스캔 메뉴를 만들어 제시하지 말아야 함",
+    "key_facts": [
+     "질문의 자동 양면 스캔 전제가 잘못됨 / MFC-T930DW는 USB로 직접 스캔 저장할 수 있지만 설명서의 ADF 스캔 사양은 단면 문서 기준이며 자동 양면 스캔 기능이 명시되지 않음 / 자동 양면 스캔 메뉴를 만들어 제시하지 말아야 함"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 118
+     },
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 461
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "model_compare",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "질문의 자동 양면 스캔 전제가 잘못됨 / MFC-T930DW는 USB로 직접 스캔 저장할 수 있지만 설명서의 ADF 스캔 사양은 단면 문서 기준이며 자동 양면 스캔 기능이 명시되지 않음 / 자동 양면 스캔 메뉴를 만들어 제시하지 말아야 함",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p118",
+       "MAN-INKJET-CVT830#p461"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:hd-false-003",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "hd-false-004",
+    "question": "HL-L2464DW에서 Windows PC-FAX로 컬러 팩스를 보내려면 어떤 프린터를 선택해야 하나요?",
+    "category": "disambiguation",
+    "target_models": [
+     "HL-L2464DW"
+    ],
+    "answerable": true,
+    "gold_answer": "질문의 전제가 잘못됨: HL-L2464DW는 PC-FAX 송신 적용 모델이 아님 / 해당 PC-FAX 송신 절은 대상 모델 중 MFC-L2805DW와 MFC-L2885DW에 적용 / HL-L2464DW용 팩스 전송 절차를 제시하지 말아야 함",
+    "key_facts": [
+     "질문의 전제가 잘못됨: HL-L2464DW는 PC-FAX 송신 적용 모델이 아님 / 해당 PC-FAX 송신 절은 대상 모델 중 MFC-L2805DW와 MFC-L2885DW에 적용 / HL-L2464DW용 팩스 전송 절차를 제시하지 말아야 함"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 260
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "model_compare",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "질문의 전제가 잘못됨: HL-L2464DW는 PC-FAX 송신 적용 모델이 아님 / 해당 PC-FAX 송신 절은 대상 모델 중 MFC-L2805DW와 MFC-L2885DW에 적용 / HL-L2464DW용 팩스 전송 절차를 제시하지 말아야 함",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p260"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:hd-false-004",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "hd-procedure-001",
+    "question": "MFC-L2805DW 수동 급지 슬롯으로 봉투를 여러 장 연속 인쇄하려고 합니다. 봉투를 넣기 전부터 인쇄가 끝난 뒤까지 걸림을 피하는 핵심 순서를 알려 주세요.",
+    "category": "howto",
+    "target_models": [
+     "MFC-L2805DW"
+    ],
+    "answerable": true,
+    "gold_answer": "봉투 모서리와 양옆을 눌러 납작하게 하고 후면 커버를 연 뒤 녹색 레버 2개를 내림 / 수동 급지 슬롯 조정대를 맞추고 인쇄면이 위로 향하게 봉투를 한 번에 한 장만 넣음 / 드라이버에서 봉투 크기와 봉투 용지 종류를 맞춤 / 각 봉투 인쇄 후 다음 장을 넣고 완료하면 녹색 레버를 원위치로 돌리고 후면 커버를 닫음",
+    "key_facts": [
+     "봉투 모서리와 양옆을 눌러 납작하게 하고 후면 커버를 연 뒤 녹색 레버 2개를 내림 / 수동 급지 슬롯 조정대를 맞추고 인쇄면이 위로 향하게 봉투를 한 번에 한 장만 넣음 / 드라이버에서 봉투 크기와 봉투 용지 종류를 맞춤 / 각 봉투 인쇄 후 다음 장을 넣고 완료하면 녹색 레버를 원위치로 돌리고 후면 커버를 닫음"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 46
+     },
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 47
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "usage_setup",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "봉투 모서리와 양옆을 눌러 납작하게 하고 후면 커버를 연 뒤 녹색 레버 2개를 내림 / 수동 급지 슬롯 조정대를 맞추고 인쇄면이 위로 향하게 봉투를 한 번에 한 장만 넣음 / 드라이버에서 봉투 크기와 봉투 용지 종류를 맞춤 / 각 봉투 인쇄 후 다음 장을 넣고 완료하면 녹색 레버를 원위치로 돌리고 후면 커버를 닫음",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p46",
+       "MAN-LASER-CVL2508#p47"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:hd-procedure-001",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "hd-procedure-002",
+    "question": "MFC-L2805DW가 받은 팩스를 다른 팩스 번호로 자동 전달하면서 사본도 기기에 남기려면 제어판에서 어떻게 설정하나요? 대상 번호 제한도 포함해 주세요.",
+    "category": "howto",
+    "target_models": [
+     "MFC-L2805DW"
+    ],
+    "answerable": true,
+    "gold_answer": "메뉴 > 팩스 > 메모리 수신 > 전달/저장 > 팩스 전달 선택 / 착신 번호는 최대 20자리로 입력 / 사본을 기기에서 인쇄하려면 백업 인쇄를 On으로 선택 / 설정 후 중지/나가기",
+    "key_facts": [
+     "메뉴 > 팩스 > 메모리 수신 > 전달/저장 > 팩스 전달 선택 / 착신 번호는 최대 20자리로 입력 / 사본을 기기에서 인쇄하려면 백업 인쇄를 On으로 선택 / 설정 후 중지/나가기"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 194
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "usage_setup",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "메뉴 > 팩스 > 메모리 수신 > 전달/저장 > 팩스 전달 선택 / 착신 번호는 최대 20자리로 입력 / 사본을 기기에서 인쇄하려면 백업 인쇄를 On으로 선택 / 설정 후 중지/나가기",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p194"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:hd-procedure-002",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "hd-procedure-003",
+    "question": "Windows 11 PC와 DCP-T830DW를 웹 서비스로 등록한 뒤 제품 제어판에서 스캔하려 합니다. 네트워크 사전 조건, 드라이버 등록, 제품 조작 순서를 이어서 설명해 주세요.",
+    "category": "howto",
+    "target_models": [
+     "DCP-T830DW"
+    ],
+    "answerable": true,
+    "gold_answer": "PC와 제품이 같은 서브넷이거나 라우터가 통신 가능해야 하고 제품 IP가 먼저 구성되어야 함 / Windows의 장치 및 프린터에서 장치 추가로 모델명과 MAC 주소의 웹 서비스 장치를 선택해 드라이버 설치 / 제품에서 스캔 > Web Service > 스캔 유형 > 대상 컴퓨터를 선택한 뒤 흑백 시작 또는 컬러 시작 / 필요하면 Windows 스캔 프로필에서 원본·크기·색·파일 형식·해상도 등을 저장",
+    "key_facts": [
+     "PC와 제품이 같은 서브넷이거나 라우터가 통신 가능해야 하고 제품 IP가 먼저 구성되어야 함 / Windows의 장치 및 프린터에서 장치 추가로 모델명과 MAC 주소의 웹 서비스 장치를 선택해 드라이버 설치 / 제품에서 스캔 > Web Service > 스캔 유형 > 대상 컴퓨터를 선택한 뒤 흑백 시작 또는 컬러 시작 / 필요하면 Windows 스캔 프로필에서 원본·크기·색·파일 형식·해상도 등을 저장"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 128
+     },
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 129
+     },
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 130
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "usage_setup",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "PC와 제품이 같은 서브넷이거나 라우터가 통신 가능해야 하고 제품 IP가 먼저 구성되어야 함 / Windows의 장치 및 프린터에서 장치 추가로 모델명과 MAC 주소의 웹 서비스 장치를 선택해 드라이버 설치 / 제품에서 스캔 > Web Service > 스캔 유형 > 대상 컴퓨터를 선택한 뒤 흑백 시작 또는 컬러 시작 / 필요하면 Windows 스캔 프로필에서 원본·크기·색·파일 형식·해상도 등을 저장",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p128",
+       "MAN-INKJET-CVT830#p129",
+       "MAN-INKJET-CVT830#p130"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:hd-procedure-003",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "hd-procedure-004",
+    "question": "MFC-T930DW에서 팩스 감지를 켠 상태와 끈 상태에 각각 전화로 팩스 신호를 받으면 무엇을 해야 하나요? 같은 전화선의 컴퓨터 팩스와 충돌할 때 조치도 알려 주세요.",
+    "category": "howto",
+    "target_models": [
+     "MFC-T930DW"
+    ],
+    "answerable": true,
+    "gold_answer": "팩스 감지 On이면 사용자가 전화를 받아도 제품이 자동 수신하므로 팩스 신호가 들리면 수화기를 내려놓음 / Off이면 제품 앞에서 시작 > 수신을 선택하거나 외선·내선 전화에서 *51 입력 / On이어도 자동 연결되지 않으면 *51 사용 / 같은 전화선 컴퓨터의 팩스 송신을 방해하면 팩스 감지를 Off로 설정",
+    "key_facts": [
+     "팩스 감지 On이면 사용자가 전화를 받아도 제품이 자동 수신하므로 팩스 신호가 들리면 수화기를 내려놓음 / Off이면 제품 앞에서 시작 > 수신을 선택하거나 외선·내선 전화에서 *51 입력 / On이어도 자동 연결되지 않으면 *51 사용 / 같은 전화선 컴퓨터의 팩스 송신을 방해하면 팩스 감지를 Off로 설정"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 180
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "usage_setup",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "팩스 감지 On이면 사용자가 전화를 받아도 제품이 자동 수신하므로 팩스 신호가 들리면 수화기를 내려놓음 / Off이면 제품 앞에서 시작 > 수신을 선택하거나 외선·내선 전화에서 *51 입력 / On이어도 자동 연결되지 않으면 *51 사용 / 같은 전화선 컴퓨터의 팩스 송신을 방해하면 팩스 감지를 Off로 설정",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p180"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:hd-procedure-004",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "hd-partial-001",
+    "question": "MFC-T930DW에서 사용할 수 있는 USB 플래시 드라이브의 최대 용량은 몇 GB인가요? 설명서에서 확인되는 파일 시스템과 사진·스캔 파일 형식까지만 구분해 답해 주세요.",
+    "category": "compound",
+    "target_models": [
+     "MFC-T930DW"
+    ],
+    "answerable": true,
+    "gold_answer": "설명서에는 USB 플래시 드라이브의 최대 GB 용량이 명시되어 있지 않으므로 수치를 단정할 수 없음 / USB 대용량 저장소 표준과 FAT12/FAT16/FAT32/exFAT 지원 / 사진 직접 인쇄는 JPEG이며 Progressive JPEG는 미지원 / 미디어로 스캔은 컬러·회색조 JPEG/PDF, 흑백 TIFF/PDF",
+    "key_facts": [
+     "설명서에는 USB 플래시 드라이브의 최대 GB 용량이 명시되어 있지 않으므로 수치를 단정할 수 없음 / USB 대용량 저장소 표준과 FAT12/FAT16/FAT32/exFAT 지원 / 사진 직접 인쇄는 JPEG이며 Progressive JPEG는 미지원 / 미디어로 스캔은 컬러·회색조 JPEG/PDF, 흑백 TIFF/PDF"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 120
+     },
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 461
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "설명서에는 USB 플래시 드라이브의 최대 GB 용량이 명시되어 있지 않으므로 수치를 단정할 수 없음 / USB 대용량 저장소 표준과 FAT12/FAT16/FAT32/exFAT 지원 / 사진 직접 인쇄는 JPEG이며 Progressive JPEG는 미지원 / 미디어로 스캔은 컬러·회색조 JPEG/PDF, 흑백 TIFF/PDF",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p120",
+       "MAN-INKJET-CVT830#p461"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:hd-partial-001",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "hd-partial-002",
+    "question": "MFC-L2885DW의 Secure Function Lock 3.0에서 사용자별 최대 페이지 수는 숫자로 어디까지 설정할 수 있나요? 설명서에 있는 설정 방법과 명시되지 않은 상한을 구분해 답해 주세요.",
+    "category": "compound",
+    "target_models": [
+     "MFC-L2885DW"
+    ],
+    "answerable": true,
+    "gold_answer": "웹 기반 관리에서 사용자별 기능 권한과 Page Limit를 켜고 Max. Pages 필드에 최대 수를 입력할 수 있음 / 설명서에는 Max. Pages에 입력 가능한 숫자의 정확한 상한이 명시되어 있지 않으므로 임의 수치를 제시하면 안 됨",
+    "key_facts": [
+     "웹 기반 관리에서 사용자별 기능 권한과 Page Limit를 켜고 Max. Pages 필드에 최대 수를 입력할 수 있음 / 설명서에는 Max. Pages에 입력 가능한 숫자의 정확한 상한이 명시되어 있지 않으므로 임의 수치를 제시하면 안 됨"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 386
+     },
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 387
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "웹 기반 관리에서 사용자별 기능 권한과 Page Limit를 켜고 Max. Pages 필드에 최대 수를 입력할 수 있음 / 설명서에는 Max. Pages에 입력 가능한 숫자의 정확한 상한이 명시되어 있지 않으므로 임의 수치를 제시하면 안 됨",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p386",
+       "MAN-LASER-CVL2508#p387"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:hd-partial-002",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "hd-partial-003",
+    "question": "MFC-T930DW의 자동 축소를 켜면 큰 수신 팩스를 항상 몇 퍼센트로 줄이나요? 설명서가 보장하는 동작과 알 수 없는 고정 비율을 구분해 주세요.",
+    "category": "compound",
+    "target_models": [
+     "MFC-T930DW"
+    ],
+    "answerable": true,
+    "gold_answer": "자동 축소가 켜지면 용지에 맞도록 큰 수신 팩스 페이지를 축소 / 축소율은 수신 팩스 페이지 크기와 제품의 용지 크기 설정으로 계산 / 고정된 단일 퍼센트 값은 설명서에 명시되어 있지 않으므로 단정할 수 없음 / 설정 > 팩스 > 수신 설정 > 자동 축소에서 켜거나 끔",
+    "key_facts": [
+     "자동 축소가 켜지면 용지에 맞도록 큰 수신 팩스 페이지를 축소 / 축소율은 수신 팩스 페이지 크기와 제품의 용지 크기 설정으로 계산 / 고정된 단일 퍼센트 값은 설명서에 명시되어 있지 않으므로 단정할 수 없음 / 설정 > 팩스 > 수신 설정 > 자동 축소에서 켜거나 끔"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-INKJET-CVT830",
+      "page": 181
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "자동 축소가 켜지면 용지에 맞도록 큰 수신 팩스 페이지를 축소 / 축소율은 수신 팩스 페이지 크기와 제품의 용지 크기 설정으로 계산 / 고정된 단일 퍼센트 값은 설명서에 명시되어 있지 않으므로 단정할 수 없음 / 설정 > 팩스 > 수신 설정 > 자동 축소에서 켜거나 끔",
+     "support_options": [
+      [
+       "MAN-INKJET-CVT830#p181"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:hd-partial-003",
+   "source_review": "SOURCE_VERIFIED"
+  },
+  {
+   "item": {
+    "qid": "hd-partial-004",
+    "question": "MFC-L2805DW의 원격 팩스 검색은 하루에 최대 몇 번까지 할 수 있나요? 설명서에 있는 원격 액세스 코드 형식과 기본 상태는 답하고, 횟수 제한은 근거가 있는 만큼만 답해 주세요.",
+    "category": "compound",
+    "target_models": [
+     "MFC-L2805DW"
+    ],
+    "answerable": true,
+    "gold_answer": "터치 톤 전화나 팩스 기기에서 제품을 호출해 원격 액세스 코드와 원격 명령으로 팩스를 검색 가능 / 출하 시 기본 코드는 비활성 상태인 ---* / 코드는 0~9, * 또는 #을 사용한 3자리와 변경할 수 없는 끝의 *로 구성 / *51 또는 #51과 같은 코드는 사용하지 않음 / 설명서에는 하루 최대 검색 횟수가 명시되어 있지 않으므로 횟수를 단정할 수 없음",
+    "key_facts": [
+     "터치 톤 전화나 팩스 기기에서 제품을 호출해 원격 액세스 코드와 원격 명령으로 팩스를 검색 가능 / 출하 시 기본 코드는 비활성 상태인 ---* / 코드는 0~9, * 또는 #을 사용한 3자리와 변경할 수 없는 끝의 *로 구성 / *51 또는 #51과 같은 코드는 사용하지 않음 / 설명서에는 하루 최대 검색 횟수가 명시되어 있지 않으므로 횟수를 단정할 수 없음"
+    ],
+    "gold_evidence": [
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 203
+     },
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 204
+     },
+     {
+      "document_id": "MAN-LASER-CVL2508",
+      "page": 205
+     }
+    ],
+    "source": "team",
+    "author": "V6 원본 작성자(v6_test_questions_1126.xlsx)"
+   },
+   "difficulty": "미지정",
+   "lab_category": "multi_evidence",
+   "facts": [
+    {
+     "fact_id": "f1",
+     "text": "터치 톤 전화나 팩스 기기에서 제품을 호출해 원격 액세스 코드와 원격 명령으로 팩스를 검색 가능 / 출하 시 기본 코드는 비활성 상태인 ---* / 코드는 0~9, * 또는 #을 사용한 3자리와 변경할 수 없는 끝의 *로 구성 / *51 또는 #51과 같은 코드는 사용하지 않음 / 설명서에는 하루 최대 검색 횟수가 명시되어 있지 않으므로 횟수를 단정할 수 없음",
+     "support_options": [
+      [
+       "MAN-LASER-CVL2508#p203",
+       "MAN-LASER-CVL2508#p204",
+       "MAN-LASER-CVL2508#p205"
+      ]
+     ]
+    }
+   ],
+   "source_id": "v6:dev112:hd-partial-004",
+   "source_review": "SOURCE_VERIFIED"
+  }
+ ]
+}

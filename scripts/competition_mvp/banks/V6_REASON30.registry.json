@@ -1,0 +1,1248 @@
+{
+ "schema": "bank-registry-1",
+ "bank_id": "V6_REASON30",
+ "source_files": [
+  "v6_test_questions_1126.xlsx"
+ ],
+ "source_sha256": {
+  "v6_test_questions_1126.xlsx": "e317edec8c717f7991fbe72c5ec8bc660464f5843031da49856132d5965f2df4"
+ },
+ "excluded_by_engine": [],
+ "items": [
+  {
+   "qid": "R26-01",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "complex",
+   "target_models_raw": "DCP-T835DW",
+   "question": "DCP-T835DW로 Photo L(9 x 13cm) 사진 용지에 인쇄하려고 합니다. 이 용지를 넣을 때 인쇄면은 위와 아래 중 어느 쪽을 향하게 해야 합니까?",
+   "gold_points_raw": "인쇄면이 위를 향하게 넣음 / DCP-T835DW의 기본 용지함은 Photo L(9 x 13cm)을 지원하지 않아 다용도 용지함에 넣어야 함",
+   "evidence_raw": "inkjet_ko p459 (부록 > 사양 > 인쇄 용지 사양 (용지함·다용도 용지함 용지 크기)); inkjet_ko p61 (용지 적재 > 허용되는 인쇄 용지 > 올바른 인쇄 용지 선택 > 용지함 용량); inkjet_ko p47 (용지 적재 > 다용도 용지함에 용지 적재 (관련 모델)); inkjet_ko p48 (용지 적재 > 다용도 용지함에 용지 적재 5단계)",
+   "pages_pdf_1based": [
+    [
+     "MAN-INKJET-CVT830",
+     459
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     61
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     47
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     48
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "DCP-T835DW는 DCP-T830DW/T835DW/MFC-T930DW/T935DW 묶음 -> 인쇄 용지 사양과 용지함 용량 표에서 이 묶음의 용지함 크기 목록에는 Photo L이 없고 다용도 용지함 목록에만 있음(수동 급지 슬롯은 T530/T730 계열 전용) -> 다용도 용지함 사용(관련 모델에 DCP-T835DW 포함) -> 다용도 용지함 적재 5단계대로 인쇄면을 위로. 기본 용지함에 사진 용지를 넣을 때(인쇄면 아래)와 반대라 혼동하면 오답.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "multi_evidence",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-02",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "complex",
+   "target_models_raw": "DCP-T830DW",
+   "question": "DCP-T830DW의 설정 관리용 암호(관리자 암호)를 잊어버렸습니다. 제어판에서 어떤 재설정 옵션을 선택해야 하며, 그 옵션을 선택하기 전에 무엇을 해야 합니까?",
+   "gold_points_raw": "메뉴 > [Initial Setup (초기 설정)] > [Reset (초기화)]에서 [All Settings (모든 설정)] 선택(출하 시 기본 설정으로 재설정되어 암호도 기본 암호로 돌아감) / [Machine Reset (기기 재설정)]은 관리자 암호를 유지하고 [Network Reset (네트워크초기화)]은 관리자 암호를 제외하므로 해결되지 않음 / 옵션을 선택하기 전에 인터페이스 케이블을 분리",
+   "evidence_raw": "inkjet_ko p411 (제품 설정 > 제품 암호 확인 > 기본 암호 찾기 / 암호 재설정); inkjet_ko p368 (문제 해결 > 제품 재설정 > 재설정 기능 개요); inkjet_ko p269 (네트워크 > 네트워크 기능 > 네트워크 설정을 출하 시 기본 설정으로 재설정); inkjet_ko p370 (문제 해결 > 제품 재설정 > 제품 재설정 (DCP 절차)); inkjet_ko p436 (설정 및 기능 표 > 설정 테이블(1줄 LCD) > 메뉴 > [Initial Setup] > [Reset])",
+   "pages_pdf_1based": [
+    [
+     "MAN-INKJET-CVT830",
+     411
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     368
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     269
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     370
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     436
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "암호를 잊으면 출하 시 기본 설정으로 재설정해야 암호도 기본 암호(제품 뒷면 Pwd)로 돌아감(p411) -> 재설정 옵션 중 [기기 재설정]은 관리자 암호 유지, [네트워크]는 관리자 암호 제외, 관리자 암호는 [모든 설정]으로 재설정(p368, p269) -> 같은 페이지 참고: DCP-T830DW 등은 [네트워크]/[모든 설정] 선택 전 인터페이스 케이블 분리 -> DCP 절차(메뉴 > [Initial Setup] > [Reset] > 옵션, [Reset] 확인 후 [Yes]로 재부팅, p370), DCP 메뉴 이름은 [All Settings](p436).",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "multi_evidence",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-03",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "multi_constraint",
+   "target_models_raw": "DCP-T730DW",
+   "question": "DCP-T730DW에 넣은 Executive 크기 일반 용지로 컴퓨터에서 자동 양면 인쇄를 할 수 있습니까? 또 같은 용지로 양면 복사도 할 수 있습니까?",
+   "gold_points_raw": "자동 양면 인쇄는 가능(일반/재생 용지, A4·Letter·Executive·A5) / 양면 복사는 불가(A4·A5·Letter 크기 일반 용지만 사용) / Executive는 용도별 용지 표에서 복사 불가('-'), 프린터 용도만 '예'",
+   "evidence_raw": "inkjet_ko p462 (부록 > 사양 > 프린터 사양 > 자동 양면 인쇄); inkjet_ko p152 (복사 > 용지의 양면에 복사(양면 복사)); inkjet_ko p60 (올바른 인쇄 용지 선택 > 각 작업에 맞는 용지 종류 및 용지 크기 (Executive 행))",
+   "pages_pdf_1based": [
+    [
+     "MAN-INKJET-CVT830",
+     462
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     152
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     60
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "프린터 사양의 자동 양면 인쇄 용지 크기에 Executive 포함(모델 제한 없음) -> PC 자동 양면 인쇄 가능. 양면 복사 안내는 A4·A5·Letter 일반 용지만 허용 -> Executive 양면 복사 불가. 용도별 용지 표에서도 Executive는 복사 '-', 프린터 '예'.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "multi_evidence",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-04",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "model_diff",
+   "target_models_raw": "DCP-T835DW / MFC-T930DW",
+   "question": "DCP-T835DW와 MFC-T930DW 중 제품의 복사 기능으로 원본 한 장을 2x2 포스터로 복사할 수 있는 모델은 어느 것이며, 이때 원본은 어디에 놓습니까?",
+   "gold_points_raw": "MFC-T930DW만 가능(복사 [페이지 레이아웃]에 [포스터(2x2)] 있음) / DCP-T835DW의 복사 레이아웃 포스터 옵션은 [Poster(3x3)]뿐이라 2x2 불가 / 포스터 복사는 원본을 스캐너 유리에 놓음",
+   "evidence_raw": "inkjet_ko p149 (복사 > 페이지 레이아웃 복사본 만들기(N in 1 또는 포스터)); inkjet_ko p150 (복사 > 페이지 레이아웃 복사본 만들기 (DCP 옵션표, MFC 절차 시작)); inkjet_ko p151 (복사 > 페이지 레이아웃 복사본 만들기 (MFC 옵션표))",
+   "pages_pdf_1based": [
+    [
+     "MAN-INKJET-CVT830",
+     149
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     150
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     151
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "레이아웃 복사 절은 DCP 계열과 MFC 계열 절차가 나뉨 -> DCP(T530~T835) 옵션표의 포스터는 [Poster(3x3)]만 -> MFC-T930DW 옵션표에는 [포스터(2x1)]/[포스터(2x2)]/[포스터(3x3)] -> 2x2는 MFC-T930DW만. 포스터는 모두 스캐너 유리 사용.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "model_compare",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-05",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "complex",
+   "target_models_raw": "DCP-T530DW / DCP-T730DW",
+   "question": "DCP-T530DW와 DCP-T730DW의 프린트 헤드 노즐 수를 흑백과 컬러를 합쳐 각각 계산하면 몇 개이며, 어느 모델이 몇 개 더 많습니까?",
+   "gold_points_raw": "DCP-T530DW: 흑백 210 x 1 + 컬러 70 x 3 = 420개 / DCP-T730DW: 흑백 210 x 1 + 컬러 210 x 3 = 840개 / DCP-T730DW가 420개 더 많음(2배)",
+   "evidence_raw": "inkjet_ko p456 (부록 > 사양 > 일반 사양 > 프린트 헤드)",
+   "pages_pdf_1based": [
+    [
+     "MAN-INKJET-CVT830",
+     456
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "흑백 헤드는 모델 구분 없이 210 노즐 x 1 -> 컬러는 DCP-T530DW 계열 70 노즐 x 3, DCP-T730DW 이상 210 노즐 x 3 -> 합계 210+210=420, 210+630=840 -> 차이 420.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "multi_evidence",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-06",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "model_diff",
+   "target_models_raw": "DCP-T530DW",
+   "question": "DCP-T530DW에서 LCD 백라이트가 켜져 있는 시간(조명타이머)을 1분으로 바꾸려면 어떻게 합니까?",
+   "gold_points_raw": "DCP-T530DW에서는 백라이트 On 유지 시간(조명타이머)을 설정할 수 없음 / LCD 백라이트 On 유지 시간 변경([조명타이머], 10초~5분)은 MFC-T930DW/MFC-T935DW 전용 / DCP 모델의 백라이트 관련 설정은 [General Setup] > [LCD Contrast (LCD 명암)]의 [Light]/[Dark] 밝기 조정",
+   "evidence_raw": "inkjet_ko p422 (제품 설정 > 일반 설정 > LCD 백라이트 On 유지 시간 변경); inkjet_ko p421 (제품 설정 > 일반 설정 > LCD 백라이트 밝기 조정); inkjet_ko p431 (설정 및 기능 표 > 설정 테이블(1줄 LCD) (관련 모델, 메뉴 > [General Setup])); inkjet_ko p432 (설정 및 기능 표 > 설정 테이블(1줄 LCD) > 메뉴 > [General Setup] (계속))",
+   "pages_pdf_1based": [
+    [
+     "MAN-INKJET-CVT830",
+     422
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     421
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     431
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     432
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "백라이트 On 유지 시간 절의 관련 모델이 MFC-T930DW/MFC-T935DW뿐 -> DCP-T530DW는 대상 아님 -> DCP용 1줄 LCD 설정표 [General Setup]에도 타이머 항목이 없고 [LCD Contrast]만 있음 -> 설정 불가, 백라이트 관련으로는 명암(Light/Dark)만 조정.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "model_compare",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-07",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "howto",
+   "target_models_raw": "MFC-T930DW",
+   "question": "MFC-T930DW에서 인쇄 정렬(맞춤)을 조정하려고 합니다. 정렬 검사 시트를 인쇄하기 전에 먼저 완료해야 하는 작업은 무엇이며, 그 뒤에는 어떤 순서로 진행합니까?",
+   "gold_points_raw": "먼저 인쇄 품질 검사를 완료((잉크) > [인쇄 품질 향상] > [인쇄 품질 향상]) / (잉크) > [인쇄 품질 향상] > [맞춤] 선택 후, 품질 검사를 마치고 LCD 확인 메시지가 나오면 진행 / 조정할 용지 크기 -> 용지 종류 선택 -> LCD 지침대로 용지함에 용지를 넣으면 검사 시트 인쇄 / LCD 지침에 따라 조정을 마치고 중지/나가기",
+   "evidence_raw": "inkjet_ko p401 (일반 유지보수 > Brother 제품 점검 > Brother 제품에서 인쇄 정렬 확인 (MFC-T930DW/MFC-T935DW)); inkjet_ko p402 (Brother 제품에서 인쇄 정렬 확인 7~8단계)",
+   "pages_pdf_1based": [
+    [
+     "MAN-INKJET-CVT830",
+     401
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     402
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "인쇄 정렬 절은 DCP/MFC 절차가 나뉨 -> MFC-T930DW 절차 앞 안내: 정렬 전에 (잉크) > [인쇄 품질 향상] > [인쇄 품질 향상]으로 인쇄 품질 검사를 먼저 완료 -> 1~3단계 (잉크) > [인쇄 품질 향상] > [맞춤], 검사 완료 후 확인 메시지에서 진행 -> 4~6단계 용지 크기·종류 선택, 용지 넣기 -> 검사 시트 인쇄 -> 7~8단계 조정 완료, 중지/나가기. DCP 절차에는 이 선행 안내가 없음.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "usage_setup",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-08",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "no_evidence",
+   "target_models_raw": "DCP-T830DW",
+   "question": "DCP-T830DW를 설치해 사용할 수 있는 최대 해발 고도는 몇 m입니까?",
+   "gold_points_raw": "문서에 근거 없음",
+   "evidence_raw": null,
+   "pages_pdf_1based": [],
+   "trap": null,
+   "solve_memo": "일반 사양의 환경 항목에는 작동 온도(10-35°C)·최상 품질 온도(20-33°C)와 습도(20-80%)만 있고, 고도·해발 값이나 고도 제한을 말하는 문장은 네 문서 어디에도 없음.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": true,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "no_evidence",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-09",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "complex",
+   "target_models_raw": "DCP-L2605DW",
+   "question": "DCP-L2605DW로 단면 원고 여러 장을 용지 양면에 복사하려고 합니다. 원고는 어디에 놓아야 하며, 첫 장이 스캔된 뒤 나머지 원고를 스캔하고 마치려면 어떻게 합니까?",
+   "gold_points_raw": "DCP-L2605DW는 ADF가 없는 모델(ADF 관련 모델 목록에 없음)이므로 원고를 스캐너 유리에 놓음 / 첫 장 스캔 후 다음 원고를 스캐너 유리에 놓고 ▲(a)를 눌러 다음 페이지를 스캔 / 모든 페이지를 스캔하면 ▼(b)를 눌러 [아니요]를 선택해 마침",
+   "evidence_raw": "laser_ko p624 (부록 > 사양 > 일반 사양 > 자동 문서 공급장치(ADF)); laser_ko p52 (페이지 프린트 방식 > 문서 공급 > 자동 문서 공급장치(ADF)에 문서를 넣습니다 (관련 모델)); laser_ko p135 (복사 > 용지의 양면에 복사(양면)); laser_ko p136 (복사 > 용지의 양면에 복사(양면) > HL-L2464DW/DCP-L2605DW/DCP-L2640DW/MFC-L2800DW/MFC-L2805DW 절차 7~9단계)",
+   "pages_pdf_1based": [
+    [
+     "MAN-LASER-CVL2508",
+     624
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     52
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     135
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     136
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "p.624 ADF 행과 p.52 'ADF에 문서를 넣습니다'의 관련 모델에 DCP-L2605DW가 없음 → ADF가 없으므로 원고는 스캐너 유리에 놓음 → p.135~136 양면 복사의 2줄 LCD 모델 절차(DCP-L2605DW 포함)에서 7단계 '스캐너 유리를 사용하는 경우 다음 단계로' 분기를 따름 → 8단계 다음 원고를 놓고 ▲, 9단계 모두 스캔한 뒤 ▼로 [아니요].",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "multi_evidence",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-10",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "multi_constraint",
+   "target_models_raw": "DCP-L2640DW",
+   "question": "DCP-L2640DW의 용지함에 로고가 미리 인쇄된 양식지를 넣고 자동 양면 인쇄(세로 바인딩)를 하려고 합니다. 단면 인쇄할 때와 비교해 용지를 넣는 방향은 어떻게 달라지며, 제어판에서는 어떤 설정을 바꿔야 합니까?",
+   "gold_points_raw": "단면 인쇄: 인쇄면을 아래로, 위쪽 가장자리를 용지함 앞쪽(전면)으로 / 자동 양면 인쇄(세로 바인딩): 인쇄면을 위로, 아래쪽 가장자리를 용지함 앞쪽(전면)으로 / 제어판: 메뉴 > [프린터] > [양면] > [단일 이미지] > [양면 피드] 선택(각각 OK) 후 중지/나가기",
+   "evidence_raw": "laser_ko p41 (페이지 프린트 방식 > 용지 적재 > 용지함에 용지 적재 > 용지함을 사용하여 미리 인쇄된 용지에 인쇄하도록 제품 설정 변경)",
+   "pages_pdf_1based": [
+    [
+     "MAN-LASER-CVL2508",
+     41
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "p.41 인쇄방향 표는 조건에 따라 값이 바뀜: 단면=인쇄면 아래·위쪽 가장자리 앞쪽, 자동 양면(세로 바인딩)=인쇄면 위·아래쪽 가장자리 앞쪽 → DCP-L2640DW는 2줄 LCD 그룹 절차에 따라 메뉴 > [프린터] > [양면] > [단일 이미지] > [양면 피드]로 설정.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "multi_evidence",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-11",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "model_diff",
+   "target_models_raw": "HL-L2464DW / MFC-L2885DW",
+   "question": "HL-L2464DW와 MFC-L2885DW에서 남은 토너 수명과 드럼 수명을 제어판으로 확인하는 방법은 각각 어떻게 다릅니까?",
+   "gold_points_raw": "HL-L2464DW: 메뉴 > [기기 정보] > [부품 수명]에서 [토너] 또는 [드럼]을 골라 OK → 남은 수명이 대략 표시 / MFC-L2885DW: [설정] > [모든 설정] > [기기 정보] > [부품 수명]에서는 남은 드럼 수명만 표시 / MFC-L2885DW의 남은 토너 수명은 LCD의 토너 아이콘([토너] 메뉴)을 누른 뒤 [토너 수명]에서 확인",
+   "evidence_raw": "laser_ko p528 (일반 유지보수 > 남은 부품 수명 확인); laser_ko p583 (설정 및 기능 표 > 설정 테이블 (2줄 LCD DCP 모델) > [기기 정보] > [부품 수명]); laser_ko p594 (설정 및 기능 표 > 설정표 (2.7\" 터치패널 MFC 모델 및 3.5\" 터치패널 MFC 모델) > [기기 정보] > [부품 수명]); laser_ko p585 (설정 및 기능 표 > 설정표 (2.7\" 터치패널 MFC 모델 및 3.5\" 터치패널 MFC 모델) > [설정] > [토너] > [토너 수명]); laser_ko p28 (제품 소개 > 설정 화면 개요 > 1. 토너)",
+   "pages_pdf_1based": [
+    [
+     "MAN-LASER-CVL2508",
+     528
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     583
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     594
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     585
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     28
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "p.528에서 HL-L2464DW는 2줄 LCD 그룹, MFC-L2885DW는 터치스크린 그룹 → 2줄 LCD는 [부품 수명] 아래에서 [토너]/[드럼]을 골라 둘 다 확인, 터치스크린은 [부품 수명]에 드럼 수명만 나오고 토너는 토너 아이콘을 눌러 [토너 수명]에서 따로 확인 → 설정표 p.583([토너]/[드럼])과 p.594([드럼]만), p.585([토너] > [토너 수명])로 교차 확인.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "model_compare",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-12",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "model_diff",
+   "target_models_raw": "MFC-L2805DW / MFC-L2885DW",
+   "question": "MFC-L2805DW와 MFC-L2885DW에서 등록된 번호의 팩스만 받는 허용 목록과 특정 번호의 팩스를 막는 차단 목록을 각각 사용할 수 있습니까? 두 기능을 쓰기 위한 전제 조건도 알려 주십시오.",
+   "gold_points_raw": "MFC-L2885DW: 허용 목록과 차단 목록 모두 사용 가능 / MFC-L2805DW: 차단 목록만 사용 가능(허용 목록·제한 방법 선택의 관련 모델이 아님) / 두 기능 모두 지역 전화국의 호출자 ID 서비스 신청이 필요 / 차단 목록에 등록할 번호는 호출자 ID 메모리에 저장되어 있어야 함",
+   "evidence_raw": "laser_ko p182 (팩스 > 팩스 수신 > 수신 모드 설정 > 수신 팩스 제한 > 수신 팩스 제한 방법 선택); laser_ko p183 (팩스 > 팩스 수신 > 수신 모드 설정 > 수신 팩스 제한 > 등록된 번호의 팩스만 수신 수락); laser_ko p184 (팩스 > 팩스 수신 > 수신 모드 설정 > 수신 팩스 제한 > 등록된 번호의 팩스만 수신 수락 > 허용 목록에 번호 등록); laser_ko p187 (팩스 > 팩스 수신 > 수신 모드 설정 > 수신 팩스 제한 > 특정 번호로 수신되는 팩스 차단); laser_ko p188 (팩스 > 팩스 수신 > 수신 모드 설정 > 수신 팩스 제한 > 특정 번호로 수신되는 팩스 차단 > 차단 목록에 번호 등록); laser_ko p569 (설정 및 기능 표 > 설정 테이블 (2줄 LCD MFC 모델) > [팩스] > [차단 목록])",
+   "pages_pdf_1based": [
+    [
+     "MAN-LASER-CVL2508",
+     182
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     183
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     184
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     187
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     188
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     569
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "허용 목록 쪽 페이지(p.182 제한 방법 선택, p.183~184 허용 목록)의 관련 모델은 MFC-L2820DW/MFC-L2885DW/MFC-L2880DW/MFC-L2880DWXL/MFC-L2920DW로 MFC-L2805DW가 없고, 차단 목록 쪽(p.187~188)은 MFC-L2800DW/MFC-L2805DW 포함 → MFC-L2885DW는 둘 다, MFC-L2805DW는 차단 목록만. 2줄 LCD MFC 설정표 p.569에도 [차단 목록]만 있음. 전제 조건은 p.182·p.184·p.188의 호출자 ID 서비스 신청, 차단 목록은 번호가 호출자 ID 메모리에 있어야 함(p.188).",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "model_compare",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-13",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "spec",
+   "target_models_raw": "DCP-L2605DW / DCP-L2640DW",
+   "question": "사양표 기준으로 DCP-L2605DW와 DCP-L2640DW가 저소음 모드가 아닌 일반 인쇄를 할 때(25 °C) 평균 소비 전력은 각각 약 몇 W이며, 어느 모델이 약 몇 W 더 많이 소비합니까?",
+   "gold_points_raw": "DCP-L2605DW: 25 °C에서 약 440 W / DCP-L2640DW: 25 °C에서 약 470 W / DCP-L2640DW가 약 30 W 더 많이 소비",
+   "evidence_raw": "laser_ko p622 (부록 > 사양 > 일반 사양 > 소비 전력(평균) > 인쇄)",
+   "pages_pdf_1based": [
+    [
+     "MAN-LASER-CVL2508",
+     622
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "p.622 소비 전력(평균) '인쇄' 행: (HL-L2464DW/DCP-L2605DW) 25 °C 약 440 W, (DCP-L2640DW/…) 25 °C 약 470 W → 470 − 440 = 30 W, DCP-L2640DW가 더 많이 소비.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "single_spec",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-14",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "model_diff",
+   "target_models_raw": "DCP-L2640DW",
+   "question": "DCP-L2640DW에서 4자리 비밀번호를 설정해 다른 사람이 제어판에서 제품 설정을 바꾸지 못하게 하는 [설정 잠금] 기능을 사용할 수 있습니까?",
+   "gold_points_raw": "사용할 수 없음(설명서 기준): 설정 잠금의 관련 모델에 DCP-L2640DW가 없음 / 설정 잠금은 MFC 모델(대상 모델 중 MFC-L2805DW·MFC-L2885DW)에만 해당",
+   "evidence_raw": "laser_ko p404 (보안 > 제어판에서 제품 설정 잠금 > 설정 잠금 개요); laser_ko p405 (보안 > 제어판에서 제품 설정 잠금 > 설정 잠금 개요 > 설정 잠금 암호 설정); laser_ko p406 (보안 > 제어판에서 제품 설정 잠금 > 설정 잠금 개요 > 설정 잠금 암호 변경); laser_ko p407 (보안 > 제어판에서 제품 설정 잠금 > 설정 잠금 개요 > 설정 잠금 On); laser_ko p578 (설정 및 기능 표 > 설정 테이블 (2줄 LCD DCP 모델) > [일반 설정]); laser_ko p568 (설정 및 기능 표 > 설정 테이블 (2줄 LCD MFC 모델) > [일반 설정] > [보안] > [설정 잠금])",
+   "pages_pdf_1based": [
+    [
+     "MAN-LASER-CVL2508",
+     404
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     405
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     406
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     407
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     578
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     568
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "p.404~407 설정 잠금(4자리 암호) 페이지의 관련 모델은 MFC-L2800DW/MFC-L2805DW/MFC-L2820DW/MFC-L2885DW/MFC-L2880DW/MFC-L2880DWXL/MFC-L2920DW뿐 → DCP-L2640DW 제외. DCP-L2640DW가 쓰는 2줄 LCD DCP 설정표(p.578) [일반 설정]에도 [보안]/[설정 잠금]이 없음(2줄 MFC 표 p.568에는 있음) → '불가'라는 직접 문장 없이 사용 불가로 추론.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "model_compare",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-15",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "howto",
+   "target_models_raw": "MFC-L2805DW",
+   "question": "MFC-L2805DW의 LCD에 [자가 진단/전원을 껐다가 다시 켜십시오. 15분 동안 기다리십시오.]가 표시되었는데 메모리에 받은 팩스가 남아 있습니다. 팩스를 잃지 않도록 다른 팩스 기기로 옮긴 뒤 오류를 조치하려면 어떤 순서로 진행해야 합니까?",
+   "gold_points_raw": "전원을 끄기 전에 메모리의 수신 팩스를 먼저 다른 팩스 기기(또는 컴퓨터)로 전송 / 다른 팩스 기기로 전송하려면 기지국 ID가 미리 설정되어 있어야 함 / 메뉴 > [서비스] > [데이터 전송] > [팩스 전송] → 대상 팩스 번호 입력 → 시작([데이터 없음]이면 남은 팩스 없음) / 그다음 전원 버튼을 길게 눌러 끄고 몇 초 뒤 다시 켠 후 공전 상태로 15분 동안 둠",
+   "evidence_raw": "laser_ko p444 (문제 해결 > 오류 및 유지보수 메시지 > (2줄 LCD 모델 표) [자가 진단/전원을 껐다가 다시 켜십시오. 15분 동안 기다리십시오.]); laser_ko p452 (문제 해결 > 오류 및 유지보수 메시지 > 인쇄 또는 스캔할 수 없음 - 팩스 전송 > 다른 팩스 기기로 팩스 전송); laser_ko p441 (문제 해결 (중요: MFC-L2800DW/MFC-L2805DW 끄기 전 팩스 전송))",
+   "pages_pdf_1based": [
+    [
+     "MAN-LASER-CVL2508",
+     444
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     452
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     441
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "p.444 2줄 LCD 오류표 [자가 진단] 행(원인: 퓨저 유니트 이상·과열)의 조치: (MFC-L2800DW/MFC-L2805DW) 끄기 전에 팩스를 다른 팩스 기기나 컴퓨터로 전송 → p.452 '다른 팩스 기기로 팩스 전송'(관련 모델에 MFC-L2805DW): 기지국 ID 설정이 먼저, 메뉴 > [서비스] > [데이터 전송] > [팩스 전송] → 번호 입력 → 시작 → 그 뒤 전원 버튼을 길게 눌러 껐다 켜고 15분 공전. p.441 문제 해결 도입부에도 같은 경고.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "troubleshooting",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-16",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "no_evidence",
+   "target_models_raw": "HL-L2464DW",
+   "question": "HL-L2464DW의 전원을 켠 뒤 인쇄할 수 있는 상태가 될 때까지 걸리는 예열(워밍업) 시간은 몇 초입니까?",
+   "gold_points_raw": "문서에 근거 없음",
+   "evidence_raw": null,
+   "pages_pdf_1based": [],
+   "trap": null,
+   "solve_memo": "4개 문서 어디에도 전원을 켠 뒤 인쇄 가능 상태까지의 예열(워밍업) 시간 값이 없음. p.627 첫장 인쇄 시간(23 °C에서 8.5초 미만)은 각주상 '대기 모드 및 표준 용지함' 기준이라 예열 시간이 아님 → 문서에 근거 없음.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": true,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "no_evidence",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-17",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "howto",
+   "target_models_raw": "MFC-T930DW",
+   "question": "MFC-T930DW를 빠른 설정 가이드의 수동 무선 설정 절차로 연결하던 중 네트워크 키(암호)에 소문자 'k'를 입력해야 합니다. 제품에서 어떤 버튼을 몇 번 눌러야 합니까?",
+   "gold_points_raw": "MFC-T930DW는 다이얼 패드 버튼을 참조표 횟수만큼 눌러 문자를 입력함(위/아래 버튼으로 문자 목록을 고르는 방식은 DCP 모델용) / 소문자 k: 다이얼 패드 5 버튼을 6번 누름(5→J→K→L→j→k, 3번이면 대문자 K)",
+   "evidence_raw": "inkjet_qsg_ko p7 (13 수동 무선 설정 > MFC-T930DW / MFC-T935DW 4단계(텍스트 입력은 온라인 사용자 설명서 참조)); inkjet_ko p20 (제품 소개 > Brother 제품에서 텍스트 입력 > MFC-T930DW/MFC-T935DW 참조표 '5' 행); inkjet_ko p16 (제품 소개 > 제어판 개요 > MFC-T930DW/MFC-T935DW > 5. 다이얼 패드)",
+   "pages_pdf_1based": [
+    [
+     "QSG-INKJET-CVT830",
+     7
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     20
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     16
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "가이드 13단계 MFC-T930DW/MFC-T935DW 블록 4번: SSID 선택 후 네트워크 키 입력, 텍스트 입력 방법은 온라인 사용자 설명서 'Brother 제품에서 텍스트 입력' 참조(문자 목록과 위/아래 선택 방식은 DCP 블록에만 있음) → 설명서 해당 절 MFC-T930DW/MFC-T935DW 부분: 다이얼 패드 버튼을 참조표 횟수만큼 누름 → '5' 행: 1회 5, 2회 J, 3회 K, 4회 L, 5회 j, 6회 k → 소문자 k는 5 버튼 6회.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "usage_setup",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-18",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "complex",
+   "target_models_raw": "DCP-T835DW",
+   "question": "DCP-T835DW를 설정한 뒤 빠른 설정 가이드 권고대로 제품 뒷면의 기본 암호를 바꿨는데 새 암호를 잊어버렸습니다. 네트워크 초기화(Network Reset)로 암호를 기본 암호로 되돌릴 수 있습니까, 아니라면 어떤 재설정을 해야 하며 실행 전에 무엇을 해야 합니까?",
+   "gold_points_raw": "아니요: 네트워크 초기화는 관리자 암호를 제외하고 네트워크 설정만 출하 시 설정으로 복원함 / [모든 설정](All Settings, 출하 시 기본 설정으로 재설정)을 해야 관리자 암호도 기본 암호로 재설정됨 / 재설정 후 암호는 제품 뒷면에 'Pwd'로 표시된 기본 암호 / DCP-T835DW는 [네트워크]나 [모든 설정]을 선택하기 전에 인터페이스 케이블을 분리해야 함",
+   "evidence_raw": "inkjet_qsg_ko p6 (설정 완료 > 네트워크 보안에 대한 중요 알림); inkjet_ko p411 (제품 설정 > 제품 암호 확인 > 암호 재설정); inkjet_ko p368 (문제 해결 > 제품 재설정 > 재설정 기능 개요); inkjet_ko p269 (네트워크 > 네트워크 기능 > 네트워크 설정을 출하 시 기본 설정으로 재설정); inkjet_ko p435 (설정 및 기능 표 > 설정 테이블(1줄 LCD) > [Network (네트워크)] > [Network Reset (네트워크초기화)]); inkjet_ko p436 (설정 및 기능 표 > 설정 테이블(1줄 LCD) > [Initial Setup (초기 설정)] > [Reset (초기화)])",
+   "pages_pdf_1based": [
+    [
+     "QSG-INKJET-CVT830",
+     6
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     411
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     368
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     269
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     435
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     436
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "가이드 '설정 완료' 알림: 설정 관리용 기본 암호는 제품 뒷면 'Pwd', 즉시 변경 권장 → 설명서 '제품 암호 확인 > 암호 재설정': 암호를 잊으면 출하 시 기본 설정으로 재설정하고 암호도 기본 암호로 돌아감 → '재설정 기능 개요'·'네트워크 설정 재설정'·DCP 설정표: [Network Reset]은 관리자 암호를 제외하고 복원, 관리자 암호는 [모든 설정](공장 재설정)으로만 재설정 → 개요의 참고: DCP-T830DW/DCP-T835DW/MFC-T930DW/MFC-T935DW는 [네트워크]·[모든 설정] 선택 전 인터페이스 케이블 분리 → DCP-T835DW 해당.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "multi_evidence",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-19",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "complex",
+   "target_models_raw": "DCP-T530DW",
+   "question": "DCP-T530DW를 처음 설정하면서 빠른 설정 가이드대로 기본 제공 잉크병으로 잉크 탱크를 채웠습니다. 이 첫 병도 나중에 사는 교체용 잉크병과 같은 양의 잉크를 인쇄에 쓸 수 있다고 봐도 됩니까?",
+   "gold_points_raw": "그렇게 볼 수 없음: 초기(기본 제공) 병의 실제 용량은 교체용 병보다 낮을 수 있음 / 탱크에 잉크를 처음 보급할 때 고품질 인쇄를 위해 소량의 잉크가 잉크 이동 튜브를 채우는 데 쓰임(잉크 시스템 초기화) / 이 과정은 처음 한 번만 발생함",
+   "evidence_raw": "inkjet_qsg_ko p3 (7 기본 제공 잉크로 잉크 탱크 채우기); inkjet_ko p464 (부록 > 소모품 사양 > 잉크 용기 사용 수명)",
+   "pages_pdf_1based": [
+    [
+     "QSG-INKJET-CVT830",
+     3
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     464
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "가이드 7단계: 처음 설정 때 제품과 함께 받은 기본 제공 잉크(초기 병)로 탱크를 처음 채움 → 설명서 소모품 사양 '잉크 용기 사용 수명' 행: 처음 보급하면 소량의 잉크가 잉크 이동 튜브를 채우는 데 쓰이고(한 번만), 초기 병의 실제 용량은 잉크 시스템 초기화 때문에 교체용 병보다 낮을 수 있음 → 같은 양으로 볼 수 없음.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "multi_evidence",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-20",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "howto",
+   "target_models_raw": "DCP-T830DW",
+   "question": "DCP-T830DW를 처음 설정하면서 잉크 탱크를 채운 뒤 LCD 지침에 따라 초기 잉크 시스템 청소를 시작했습니다. 청소가 끝나기를 기다리는 동안 진행할 수 있는 단계와 그 방법은 무엇이며, 인쇄 품질 확인 시트는 언제 인쇄합니까?",
+   "gold_points_raw": "청소는 몇 분 걸릴 수 있으며 그동안 다음 단계인 8단계 '날짜 및 시간 설정'을 진행할 수 있음 / DCP-T830DW(DCP 블록): OK를 눌러 날짜·시간 설정을 시작하고 숫자를 선택한 뒤 OK로 설정 / 인쇄 품질 확인 시트는 초기 잉크 시스템 청소가 완료된 뒤 인쇄함(10단계)",
+   "evidence_raw": "inkjet_qsg_ko p4 (7 잉크 탱크 채우기(초기 잉크 시스템 청소 안내); 8 날짜 및 시간 설정 > DCP-T530DW~DCP-T835DW 블록); inkjet_qsg_ko p5 (9 펌웨어 업데이트 알림 설정(MFC 전용); 10 인쇄 품질 확인)",
+   "pages_pdf_1based": [
+    [
+     "QSG-INKJET-CVT830",
+     4
+    ],
+    [
+     "QSG-INKJET-CVT830",
+     5
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "가이드 7단계 끝: 잉크 준비 메시지가 나오면 LCD 지침대로 초기 잉크 시스템 청소, 청소는 몇 분 걸릴 수 있고 그동안 다음 단계 수행 가능 → 8단계 날짜 및 시간 설정의 DCP 블록(DCP-T830DW 포함): OK → 숫자 선택 → OK (MFC 블록은 'LCD 지침에 따라'로 다름) → 9단계 펌웨어 알림은 MFC-T930DW/MFC-T935DW 전용이라 건너뜀 → 10단계: 초기 잉크 시스템 청소가 완료되면 인쇄 품질 확인 시트 인쇄.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "qsg",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-21",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "model_diff",
+   "target_models_raw": "DCP-T730DW / MFC-T930DW",
+   "question": "DCP-T730DW와 MFC-T930DW를 처음 설정하면서 인쇄 정렬 조정(권장) 단계를 진행합니다. 두 모델은 각각 어떤 LCD 메시지가 표시될 때 버튼을 눌러 진행하며, 인쇄된 조정 시트는 어떻게 놓아야 합니까?",
+   "gold_points_raw": "DCP-T730DW: '정렬 확인' 메시지가 표시되면 버튼을 누르고 LCD 지침을 따름 / MFC-T930DW: '용지 조정' 메시지가 표시되면 버튼을 누르고 LCD 지침을 따름 / 두 모델 공통: 왼쪽 상단의 검은색 동그라미가 스캐너 유리 왼쪽 상단 모서리에 오도록 조정 시트를 아래로 향하게 스캐너 유리 위에 놓음 / LCD 지침대로 정렬을 마친 뒤 스캐너 유리에서 조정 시트를 제거",
+   "evidence_raw": "inkjet_qsg_ko p5 (11 인쇄 정렬 조정(권장) > DCP 블록 / MFC-T930DW / MFC-T935DW 블록); inkjet_qsg_ko p6 (11 인쇄 정렬 조정(계속) > 조정 시트를 스캐너 유리에 놓기)",
+   "pages_pdf_1based": [
+    [
+     "QSG-INKJET-CVT830",
+     5
+    ],
+    [
+     "QSG-INKJET-CVT830",
+     6
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "가이드 11단계: DCP 블록(DCP-T730DW 포함)은 '정렬 확인 메시지'가 표시되면 버튼을 누르고 LCD 지침, MFC 블록(MFC-T930DW)은 '용지 조정 메시지'가 표시되면 버튼을 누르고 LCD 지침 → 블록 뒤 공통 흐름: 시트 왼쪽 상단에 검은색 동그라미 → 동그라미가 스캐너 유리 왼쪽 상단 모서리에 오도록 시트를 아래로 향하게 놓음 → LCD 지침으로 정렬 완료 후 시트 제거.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "qsg",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-22",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "model_diff",
+   "target_models_raw": "DCP-T530DW",
+   "question": "DCP-T530DW 상자에 전화선 코드가 들어 있지 않았습니다. 이 제품을 팩스로도 쓰려면 전화선 코드를 따로 사서 빠른 설정 가이드 3단계처럼 LINE 콘센트에 연결하면 됩니까?",
+   "gold_points_raw": "아니요: 가이드 3단계(전화선 코드 연결)는 MFC-T930DW/MFC-T935DW를 팩스 기기로 쓸 때만 수행 / DCP-T530DW는 팩스 기능이 없음(DCP 모델은 팩스 미지원, 팩스 사양은 MFC-T930DW/MFC-T935DW 대상) / 따라서 팩스용 전화선 코드를 따로 사서 연결할 필요가 없음",
+   "evidence_raw": "inkjet_qsg_ko p1 (1 제품 포장 풀기 및 구성품 점검 > 참고(전화선 코드)); inkjet_qsg_ko p2 (3 전화선 코드 연결 (MFC-T930DW / MFC-T935DW)); inkjet_ko p14 (제품 소개 > 제품을 사용하기 전에 > 동시 인쇄, 스캔 및 팩스); inkjet_ko p460 (부록 > 사양 > 팩스 사양)",
+   "pages_pdf_1based": [
+    [
+     "QSG-INKJET-CVT830",
+     1
+    ],
+    [
+     "QSG-INKJET-CVT830",
+     2
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     14
+    ],
+    [
+     "MAN-INKJET-CVT830",
+     460
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "가이드 1단계 참고: 국가에 따라 전화선 코드 미포함, 팩스 용도면 별도 구입(모델 한정 없는 일반 문장) → 3단계 '전화선 코드 연결'은 MFC-T930DW/MFC-T935DW 모델을 팩스 기기로 쓸 때만 수행 → 설명서: DCP 모델은 팩스 기능 미지원, 팩스 사양은 MFC-T930DW/MFC-T935DW용 → DCP-T530DW에는 3단계와 코드 구입이 해당 없음.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "model_compare",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-23",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "no_evidence",
+   "target_models_raw": "DCP-T730DW",
+   "question": "DCP-T730DW를 처음 설정할 때 기본 제공 잉크병 하나로 잉크 탱크 한 개를 채우는 데 보통 몇 분이 걸립니까?",
+   "gold_points_raw": "문서에 근거 없음",
+   "evidence_raw": null,
+   "pages_pdf_1based": [],
+   "trap": null,
+   "solve_memo": "가이드 7단계와 설명서 '잉크 탱크 다시 채우기'는 병을 꽂으면 잉크가 자동으로 채워지고, 안 채워지거나 너무 느리면 병을 다시 꽂으라고만 함. 가이드의 '몇 분 정도 소요'는 초기 잉크 시스템 청소 시간이지 탱크를 채우는 시간이 아님 → 채우는 시간 수치는 네 문서 어디에도 없음.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": true,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "no_evidence",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-24",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "complex",
+   "target_models_raw": "DCP-L2640DW",
+   "question": "DCP-L2640DW를 설치한 뒤 빠른 설정 가이드의 권고대로 관리용 기본 암호를 새 암호로 바꿨는데 그 암호를 잊어버렸습니다. 제어판에서 네트워크 설정만 초기화하면 기본 암호로 돌아갑니까?",
+   "gold_points_raw": "돌아가지 않음: 제어판의 네트워크 설정 초기화는 관리자 암호를 제외하고 재설정함 / 암호를 잊었으면 제품을 출하 시 기본 설정으로 재설정해야 하며, 그러면 암호도 기본 암호로 재설정됨 / 기본 암호는 제품 뒷면에 'Pwd'로 표시되어 있음",
+   "evidence_raw": "laser_qsg_ko p2 (7 사용자의 컴퓨터 또는 모바일 장치를 제품에 연결하십시오 > 네트워크 보안에 관한 중요 사항); laser_ko p340 (네트워크 > 네트워크 기능 > 네트워크 설정을 출고시 초기 설정으로 재설정); laser_ko p505 (문제 해결 > 제품 재설정 > 재설정 기능 개요 (HL-L2464DW/DCP-L2605DW/DCP-L2640DW/MFC-L2800DW/MFC-L2805DW > 2. 네트워크 설정 재설정)); laser_ko p532 (제품 설정 > 제품 암호 확인 > 기본 암호 찾기 / 암호 재설정)",
+   "pages_pdf_1based": [
+    [
+     "QSG-LASER-CVL2480",
+     2
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     340
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     505
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     532
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "가이드 7단계: 설정 관리용 기본 암호는 제품 뒷면 'Pwd', 즉시 변경 권장 → 사용자가 바꾼 것은 관리자(로그인) 암호. 설명서 340쪽(제어판 네트워크 초기화)과 505쪽(네트워크 설정 재설정): 관리자 암호를 제외하고 재설정 → 네트워크 초기화로는 기본 암호로 돌아가지 않음. 532쪽 암호 재설정: 암호를 잊으면 제품을 출하 시 기본 설정으로 재설정하고 이때 암호도 기본 암호가 됨 → 뒷면 Pwd로 다시 로그인. (DCP-L2640DW의 재설정 메뉴 경로 메뉴 > [초기 설정] > [초기화]는 503쪽, 필수 요점 아님)",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "multi_evidence",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-25",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "howto",
+   "target_models_raw": "MFC-L2805DW",
+   "question": "MFC-L2805DW를 다른 지점으로 택배 운송하려고 합니다. 빠른 설정 가이드가 운송에 대비해 보관하라고 한 것은 무엇이며, 전원을 끈 직후 바로 포장해도 됩니까?",
+   "gold_points_raw": "모든 포장재와 상자를 보관(운반할 때 원래 제품 상자에 다시 포장) / 바로 포장하면 안 됨: 전원을 끈 뒤 열이 식도록 10분 이상 꺼 둠 / 이어서 모든 케이블을 분리하고 전원 코드를 콘센트에서 뽑은 뒤 원래 백과 포장재로 원래 상자에 포장",
+   "evidence_raw": "laser_qsg_ko p1 (제품 포장 풀기 및 구성품 점검 > 참고 (운송 대비 포장재와 상자 보관)); laser_ko p529 (일반 유지보수 > 제품 포장 및 배송 (참고, 1~3단계)); laser_ko p530 (일반 유지보수 > 제품 포장 및 배송 (4~5단계))",
+   "pages_pdf_1based": [
+    [
+     "QSG-LASER-CVL2480",
+     1
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     529
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     530
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "가이드 1쪽 참고: 기기를 운송할 경우에 대비해 모든 포장재와 상자 보관 → 설명서 529쪽: 운반 시 원래 제품 상자에 다시 포장, 1단계 전원을 끄고 열이 식도록 10분 이상 꺼 둠(그래서 끈 직후 포장은 안 됨), 2단계 모든 케이블 분리·전원 코드 뽑기, 3단계 원래 백에 넣기 → 530쪽 4~5단계: 원래 포장재로 원래 상자에 넣고 테이프로 봉함.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "usage_setup",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-26",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "howto",
+   "target_models_raw": "HL-L2464DW",
+   "question": "HL-L2464DW의 무선 설정에 실패해 수동 무선 설정을 하려는데 공유기의 SSID(네트워크 이름)와 네트워크 키(암호)를 모릅니다. 이 정보는 누구에게 문의해야 하며, Brother 고객 서비스에 물으면 알려 줍니까?",
+   "gold_points_raw": "SSID와 네트워크 키는 공유기(무선 액세스 포인트/라우터)에서 찾아 적어 둠(공유기 설명서 확인) / 찾을 수 없으면 네트워크(시스템) 관리자나 공유기 제조업체에 문의(설명서는 인터넷 공급자도 안내) / Brother는 이 정보를 제공하거나 찾아 줄 수 없음 / SSID와 네트워크 키를 모르면 무선 설정을 계속할 수 없음",
+   "evidence_raw": "laser_qsg_ko p2 (8 수동 무선 설정 (무선 모델)); laser_ko p276 (네트워크 > 무선 네트워크 설정 > 무선 네트워크 사용 > 제품을 무선 네트워크용으로 구성하기 전에); laser_ko p278 (네트워크 > 무선 네트워크 설정 > 무선 네트워크 사용 > 제품의 제어판 설정 마법사를 사용하여 제품의 무선 네트워크 구성 (HL-L2464DW/DCP-L2605DW/DCP-L2640DW/MFC-L2800DW/MFC-L2805DW, 1단계))",
+   "pages_pdf_1based": [
+    [
+     "QSG-LASER-CVL2480",
+     2
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     276
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     278
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "가이드 8단계: 공유기의 SSID·네트워크 키를 찾아 적어 두고, 찾을 수 없으면 네트워크 관리자나 무선 액세스 포인트/라우터 제조업체에 문의 → 설명서 276쪽: 제조업체·시스템 관리자·인터넷 공급자에게 문의, Brother는 이 정보를 제공할 수 없음 → 278쪽(HL-L2464DW가 속한 LCD 묶음 1단계): 공유기 설명서 확인, 고객 서비스에 문의할 때도 SSID·키를 준비해야 하고 Brother는 찾는 데 도움을 줄 수 없으며, 이 정보를 모르면 무선 설정을 계속할 수 없음.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "usage_setup",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-27",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "model_diff",
+   "target_models_raw": "MFC-L2805DW",
+   "question": "MFC-L2805DW에서 수동 무선 설정 중 네트워크 키를 입력하려는데, 빠른 설정 가이드에 나온 대로 ▲ 또는 ▼를 길게 눌러 문자를 고르면 됩니까? 예를 들어 소문자 k는 어떻게 입력합니까?",
+   "gold_points_raw": "가이드의 ▲/▼ 문자 선택은 'LCD DCP 모델'용 안내라 MFC-L2805DW에는 해당하지 않음(설명서상 HL-L2464DW/DCP-L2605DW/DCP-L2640DW의 방식) / MFC-L2805DW는 다이얼 패드 버튼을 참조표에 나온 횟수만큼 눌러 문자를 입력 / 소문자 k는 다이얼 패드 5를 두 번 누름",
+   "evidence_raw": "laser_qsg_ko p2 (8 수동 무선 설정 (무선 모델) > LCD DCP 모델의 경우); laser_ko p29 (제품 소개 > 제품에서 텍스트를 입력하는 방법 (HL-L2464DW/DCP-L2605DW/DCP-L2640DW; MFC-L2800DW/MFC-L2805DW 참조표)); laser_ko p17 (제품 소개 > 제어판 개요 (MFC-L2800DW/MFC-L2805DW) > 3. 다이얼 패드)",
+   "pages_pdf_1based": [
+    [
+     "QSG-LASER-CVL2480",
+     2
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     29
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     17
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "가이드 8단계: SSID 선택 후 네트워크 키 입력, '▲ 또는 ▼를 길게(또는 반복적으로) 눌러 문자 선택'은 'LCD DCP 모델의 경우'로 한정 → MFC-L2805DW는 MFC 모델이라 해당 안 됨. 설명서 29쪽: ▲/▼ 방식은 HL-L2464DW/DCP-L2605DW/DCP-L2640DW 묶음, MFC-L2800DW/MFC-L2805DW는 다이얼 패드 버튼을 참조표 횟수만큼 누름(17쪽: 다이얼 패드를 키보드로 사용) → 첫 참조표 5번 버튼 행: 한 번 j, 두 번 k → k는 5를 두 번.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "model_compare",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-28",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "model_diff",
+   "target_models_raw": "DCP-L2640DW / MFC-L2885DW",
+   "question": "DCP-L2640DW와 MFC-L2885DW 중 제품 제어판에서 직접 펌웨어 업데이트를 실행할 수 있는 모델은 어느 것이며, 그렇지 않은 모델은 최신 펌웨어를 어떻게 확인합니까?",
+   "gold_points_raw": "제어판에서 직접 업데이트할 수 있는 모델은 MFC-L2885DW([설정] > [모든 설정] > [기기 정보] > [펌웨어 업데이트]) / DCP-L2640DW의 [기기 정보]에는 펌웨어 버전 확인([버전])만 있고 업데이트 항목이 없음 / DCP-L2640DW는 support.brother.com/downloads에서 최신 펌웨어를 확인",
+   "evidence_raw": "laser_ko p502 (문제 해결 > 제품의 펌웨어 업데이트); laser_ko p501 (문제 해결 > 제품 정보 확인 (LCD 모델 / 터치스크린 모델 옵션표)); laser_ko p583 (제품 설정 > 설정 및 기능 표 > 설정 테이블 (2줄 LCD DCP 모델) > [기기 정보]); laser_ko p594 (제품 설정 > 설정 및 기능 표 > 설정표 (2.7\" 터치패널 MFC 모델 및 3.5\" 터치패널 MFC 모델) > [기기 정보] > [펌웨어 업데이트]); laser_ko p13 (제품을 사용하기 전에 > 중요 참고)",
+   "pages_pdf_1based": [
+    [
+     "MAN-LASER-CVL2508",
+     502
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     501
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     583
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     594
+    ],
+    [
+     "MAN-LASER-CVL2508",
+     13
+    ]
+   ],
+   "trap": null,
+   "solve_memo": "502쪽: 최신 펌웨어는 support.brother.com/downloads에서 확인(공통), 제품에서 직접 업데이트하는 절차([설정] > [모든 설정] > [기기 정보] > [펌웨어 업데이트])는 HL-L2480DW/DCP-L2680DW/MFC-L2820DW/MFC-L2885DW 등 터치스크린 모델 목록에만 있음 → 501쪽: DCP-L2640DW가 속한 LCD 묶음의 [기기 정보] 옵션은 일련 번호·버전·페이지 카운터·부품 수명뿐, MFC-L2885DW가 속한 터치스크린 묶음에는 [펌웨어 업데이트] 있음 → MFC-L2885DW만 제어판 업데이트, DCP-L2640DW는 지원 사이트에서 확인.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": false,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "model_compare",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-29",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "no_evidence",
+   "target_models_raw": "HL-L2464DW",
+   "question": "HL-L2464DW를 무선 공유기에 연결해 쓸 때 공유기와 프린터 사이의 최대 무선 통신 거리는 몇 m입니까?",
+   "gold_points_raw": "문서에 근거 없음",
+   "evidence_raw": null,
+   "pages_pdf_1based": [],
+   "trap": null,
+   "solve_memo": "설명서는 장애물을 줄이고 공유기에 최대한 가깝게 두라고만 하고(276쪽) 공유기와 제품 사이의 통신 거리 수치는 없음. '1 m 이내'는 Wi-Fi Direct 설정 때 모바일 장치와의 거리(493쪽), '2m 이하'는 USB 케이블 길이라 해당하지 않음 → 근거 없음.",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": true,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "no_evidence",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  },
+  {
+   "qid": "R26-30",
+   "set": "reason30",
+   "blind": false,
+   "set_label_raw": "reason30",
+   "blind_raw": "아니오 (11/26 오답 분석에 씀)",
+   "original_type": "no_evidence",
+   "target_models_raw": "DCP-L2605DW",
+   "question": "DCP-L2605DW의 전원을 켠 뒤 인쇄할 수 있는 상태가 될 때까지 걸리는 예열 시간은 몇 초입니까?",
+   "gold_points_raw": "문서에 근거 없음",
+   "evidence_raw": null,
+   "pages_pdf_1based": [],
+   "trap": null,
+   "solve_memo": "사양에는 대기 모드·표준 용지함 기준의 첫장 인쇄 시간(23 °C에서 8.5초 미만, 627쪽)과 첫 복사본 출력 시간(10초 미만, 626쪽)만 있고 전원을 켠 뒤의 예열(준비) 시간은 없음 → 근거 없음(8.5초를 예열 시간으로 답하면 오답).",
+   "source_file": "reason30_1126.jsonl",
+   "difficulty": "미지정(원본에 난이도 컬럼 없음, 임의 확정하지 않음)",
+   "expected_abstained": true,
+   "empty_gold_is_refusal_not_omission": false,
+   "doc_id_mapping": {
+    "inkjet_ko": "MAN-INKJET-CVT830",
+    "laser_ko": "MAN-LASER-CVL2508",
+    "inkjet_qsg_ko": "QSG-INKJET-CVT830",
+    "laser_qsg_ko": "QSG-LASER-CVL2480"
+   },
+   "lab_category_mapping": "no_evidence",
+   "mapping_note": "team hypothesis; original type preserved",
+   "engine_status": "IN_ENGINE_BANK",
+   "engine_exclusion_reason": null
+  }
+ ]
+}
