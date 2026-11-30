@@ -224,13 +224,11 @@ class LLMClient:
         *,
         system: str | None = None,
         purpose: Purpose = "generate",
-        reasoning_effort: str | None = None,
     ) -> tuple[str, list[LLMCall]]:
         """(응답 텍스트, 이번 호출의 LLMCall 목록) 반환. 실패하면 기록을 붙인 LLMError 를 던진다."""
         calls: list[LLMCall] = []
         started: dict[int, float] = {}
-        # reasoning_effort 인자는 호출 단위 덮어쓰기(시간 예산 기반 선택 처리용). 없으면 설정값
-        effort = reasoning_effort or self.effort_by_purpose.get(purpose, self.reasoning_effort)
+        effort = self.effort_by_purpose.get(purpose, self.reasoning_effort)
 
         def attempt(remaining_s: float) -> Completion:
             started[len(started)] = time.perf_counter()

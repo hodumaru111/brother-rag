@@ -170,13 +170,6 @@ class RagPipeline:
         self.model_filter = bool(rcfg.get("model_filter", True))
         self.top_k_final = int(cfg["top_k_final"])
         self.prompt_version = str(cfg["generation"]["prompt_version"])
-        # 시간 예산 기반 추론 강도(generation.adaptive_effort, 기본 꺼짐): (남은 시간 임계 초, 낮출 강도)
-        ae = cfg["generation"].get("adaptive_effort") or {}
-        self.adaptive_effort: tuple[float, str] | None = (
-            (float(ae.get("remaining_below_s", 25)), str(ae.get("effort", "low")))
-            if ae.get("enabled")
-            else None
-        )
 
         # 데이터·설정 오류는 서버를 켤 때 바로 드러나게 한다 (Runner 호출 중에 발견하지 않도록)
         load_template(self.prompt_version)  # 없는 프롬프트 버전이면 여기서 FileNotFoundError
@@ -910,14 +903,6 @@ class RagPipeline:
             chunks = order_first_last(chunks)
             tr["context"] = [c.chunk_id for c in chunks]
 
-        # 시간 예산 기반 추론 강도(generation.adaptive_effort, 기본 꺼짐): 생성 시작 때 남은 시간이 부족하면 이 호출만 낮춘다
-        gen_effort = None
-        if self.adaptive_effort and deadline.remaining() < self.adaptive_effort[0]:
-            gen_effort = self.adaptive_effort[1]
-            tr["adaptive_effort"] = {
-                "effort": gen_effort,
-                "remaining_s": round(deadline.remaining(), 1),
-            }
         deadline.begin("generate")
         gen = generate_answer(
             gen_question,
@@ -940,7 +925,6 @@ class RagPipeline:
                 else {}
             ),
             keep_partial=self.keep_partial_answer,
-            **({"reasoning_effort": gen_effort} if gen_effort else {}),
         )
         if self.footnote_attach and gen.status == Status.ANSWERED and gen.answer:
             cited = [c for c in (self.store.get(x) for x in gen.citations) if c is not None]

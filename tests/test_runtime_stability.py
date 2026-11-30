@@ -562,43 +562,6 @@ def test_citation_repair_is_skipped_below_min_remaining_and_invalid_answer_is_no
     )  # 잘못된 인용 답을 성공으로 위장하지 않음
 
 
-def test_generation_effort_override_is_per_call_and_default_unchanged():
-    b = ScriptedBackend([(0, "a [1]."), (0, "b [1].")])
-    c = _client(b)
-    c.complete("q", Deadline(5))
-    c.complete("q", Deadline(5), reasoning_effort="low")
-    assert b.calls[0]["reasoning_effort"] == c.reasoning_effort
-    assert b.calls[1]["reasoning_effort"] == "low"
-
-
-def test_adaptive_effort_flag_is_off_by_default_and_wiring_when_on():
-    from tests.test_pipeline import _cfg as pcfg
-    from tests.test_pipeline import _pipe
-
-    pipe, _, backend = _pipe()
-    assert pipe.adaptive_effort is None
-    cfg = pcfg()
-    cfg["generation"] = {
-        **cfg["generation"],
-        "adaptive_effort": {"enabled": True, "remaining_below_s": 25, "effort": "low"},
-    }
-    pipe2, _, backend2 = _pipe(cfg=cfg)
-    assert pipe2.adaptive_effort == (25.0, "low")
-    seen = []
-    real = backend2.complete
-
-    def spy(**kw):
-        seen.append(kw["reasoning_effort"])
-        return real(**kw)
-
-    backend2.complete = spy
-    pipe2.answer(Q, Deadline(10))  # 남은 시간 10초 < 25초 → 생성 호출만 low
-    assert seen[-1] == "low"
-    seen.clear()
-    pipe2.answer(Q, Deadline(60))  # 충분하면 설정값 그대로
-    assert seen[-1] != "low"
-
-
 def test_llmcall_model_for_unfinished_calls_never_counts_as_measured_usage():
     from brag.app.convert import build_usage
 
@@ -616,3 +579,114 @@ def test_timeout_response_keeps_the_official_schema():
     r = _app(Probe(work=0.4), server_timeout_s=0.15).post("/agent/invoke", json={"question": Q})
     body = _check_format(r)  # 규격 v1 형식 검사(상태 200·크기·필드)
     assert body["abstained"] is True and body["evidence"] == [] and "usage" in body
+
+
+# ───────────── 복합 질문(단일 모델 + 여러 요구): Deadline·fallback·후처리가 정확성을 훼손하지 않는지 ─────────────
+# 합성 질문만 쓴다(공식 문항 원문·특화 규칙 없음). 모의 시험이며 실제 정확도 증거가 아니다.
+COMPOUND_Q = "MFC-L2805DW의 피크 소비 전력과 전원 연결 방법, 용지 걸림 해제 방법을 알려 주세요."
+SUBQS = ["피크 소비 전력", "전원 연결", "용지 걸림 해제"]
+FULL_ANSWER = "피크 약 920 W [1]. 전원 코드를 연결합니다 [2]. 걸림은 커버를 엽니다 [3]."
+
+
+def _compound_pipe(replies, *, backend=None, **opt):
+    from tests.test_llm_steps import C1, C2, C3, QueryRetriever, _hit, _llm_cfg
+    from tests.test_pipeline import _pipe
+
+    cfg = _llm_cfg(
+        rewrite={"enabled": True, "method": "llm", "max_queries": 3, "max_hits": 20}, **opt
+    )
+    retr = QueryRetriever(
+        {
+            COMPOUND_Q: [_hit(C1, 1)],
+            SUBQS[0]: [_hit(C1, 1)],
+            SUBQS[1]: [_hit(C2, 1)],
+            SUBQS[2]: [_hit(C3, 1)],
+        }
+    )
+    pipe, _, be = _pipe(replies, cfg=cfg, retriever=retr)
+    if backend is not None:
+        pipe.llm.backend = backend
+    return pipe, retr, be
+
+
+def test_compound_question_keeps_full_decomposition_and_all_evidence_with_ample_time():
+    pipe, retr, be = _compound_pipe(("\n".join(SUBQS), FULL_ANSWER))
+    res = pipe.answer(COMPOUND_Q, Deadline(30))
+    assert retr.queries == [COMPOUND_Q, *SUBQS]  # 하위 검색어가 줄지 않는다
+    prompt = be.calls[1]
+    assert all(f"[{i}]" in prompt for i in (1, 2, 3)) and COMPOUND_Q in prompt
+    assert res.status == Status.ANSWERED and len(res.citations) == 3
+    assert all(k in res.answer for k in ("920 W", "전원 코드", "커버"))  # 세 요구 모두 답에 남음
+
+
+def test_runtime_knobs_do_not_change_prompt_evidence_or_answer():
+    base = _compound_pipe(("\n".join(SUBQS), FULL_ANSWER))
+    r0 = base[0].answer(COMPOUND_Q, Deadline(30))
+    knob = _compound_pipe(("\n".join(SUBQS), FULL_ANSWER))
+    knob[0].llm.retry_min_remaining_s = 0  # 설정으로 끌 수 있는 재시도 게이트
+    r1, _ = answer_with_timeout(knob[0], COMPOUND_Q, 30, diag={}, partial_calls_on_timeout=True)
+    assert base[2].calls == knob[2].calls  # 두 호출의 프롬프트 완전 동일
+    assert (r0.answer, r0.citations) == (r1.answer, r1.citations)
+
+
+def test_generation_timeout_on_compound_question_is_a_timeout_never_a_partial_answer():
+    slow = ScriptedBackend([(0, "\n".join(SUBQS)), (0.5, FULL_ANSWER)])
+    pipe, _, _ = _compound_pipe(("x",), backend=slow)
+    d = {}
+    r, _ = answer_with_timeout(pipe, COMPOUND_Q, 0.25, diag=d, partial_calls_on_timeout=True)
+    assert (
+        r.status == Status.TIMEOUT and r.answer == "" and r.citations == []
+    )  # 일부 요구만 답한 척하지 않는다
+    done = [c for c in r.llm_calls if not c.error]
+    assert [c.purpose for c in done] == ["rewrite"]  # 끝난 호출만 확정 기록
+    assert [c.purpose for c in r.llm_calls if c.error] == [
+        "generate"
+    ]  # 진행 중 생성은 사용량 미확정
+    assert d["stage_in_progress"] == "generate"  # 어느 단계에서 한도를 넘겼는지
+
+
+def test_compound_answer_is_kept_when_citation_repair_has_no_time():
+    pipe, _, be = _compound_pipe(
+        ("\n".join(SUBQS), FULL_ANSWER),
+        citation_repair={"enabled": True, "prompt": "cite_repair_v1", "min_remaining_s": 100},
+    )
+    res = pipe.answer(COMPOUND_Q, Deadline(30))
+    assert (
+        res.status == Status.ANSWERED and len(be.calls) == 2
+    )  # 보정 호출 없음, 유효한 복합 답은 그대로
+    assert len(res.citations) == 3
+
+
+def test_compound_answer_with_an_out_of_range_citation_is_not_promoted_without_repair():
+    bad = "피크 약 920 W [1]. 전원 코드를 연결합니다 [9]. 걸림은 커버를 엽니다 [3]."
+    pipe, _, be = _compound_pipe(
+        ("\n".join(SUBQS), bad),
+        citation_repair={"enabled": True, "prompt": "cite_repair_v1", "min_remaining_s": 100},
+    )
+    res = pipe.answer(COMPOUND_Q, Deadline(30))
+    assert (
+        res.status == Status.GENERATION_ERROR and res.answer == ""
+    )  # 기존 엄격 정책 유지(성공으로 위장 안 함)
+    assert len(be.calls) == 2
+
+
+def test_citation_repair_runs_when_there_is_time_and_fixes_the_compound_answer():
+    bad = "피크 약 920 W [1]. 전원 코드를 연결합니다 [9]. 걸림은 커버를 엽니다 [3]."
+    pipe, _, be = _compound_pipe(
+        ("\n".join(SUBQS), bad, FULL_ANSWER),
+        citation_repair={"enabled": True, "prompt": "cite_repair_v1", "min_remaining_s": 1},
+    )
+    res = pipe.answer(COMPOUND_Q, Deadline(30))
+    assert res.status == Status.ANSWERED and len(res.citations) == 3 and len(be.calls) == 3
+
+
+def test_concurrent_compound_requests_do_not_mix_answers():
+    class Echo:
+        def answer(self, question, deadline):
+            time.sleep(0.05)
+            return PipelineResult(answer=f"답:{question}", status=Status.ANSWERED)
+
+    qs = [f"{COMPOUND_Q} #{i}" for i in range(6)]
+    with ThreadPoolExecutor(3) as ex:
+        results = list(ex.map(lambda q: answer_with_timeout(Echo(), q, 5)[0], qs))
+    assert [r.answer for r in results] == [f"답:{q}" for q in qs]  # 질문-답 짝 보존(문항 독립성)

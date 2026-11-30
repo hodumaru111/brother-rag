@@ -129,7 +129,6 @@ def generate_answer(
     prompt_options: dict | None = None,
     observe_context: bool = False,
     keep_partial: bool = False,
-    reasoning_effort: str | None = None,
 ) -> GenerationResult:
     """verify_prompt 가 있으면 초안(거부 토큰이 아닐 때)을 근거와 대조해 고친 답으로 바꾼 뒤 같은 검증을 한다.
 
@@ -151,12 +150,7 @@ def generate_answer(
 
         record_generation(chunks, prompt)
     try:
-        text, calls = client.complete(
-            prompt,
-            deadline,
-            purpose="generate",
-            **({"reasoning_effort": reasoning_effort} if reasoning_effort else {}),
-        )
+        text, calls = client.complete(prompt, deadline, purpose="generate")
     except LLMError as e:
         return GenerationResult(
             status=Status.TIMEOUT if e.is_timeout else Status.GENERATION_ERROR,
