@@ -53,3 +53,17 @@ def test_chat_abstention_offers_one_guided_retry(monkeypatch):
         "/chat/ask", json=base | {"category": "spec", "topic": "제품 비교", "refined": True}
     ).json()
     assert not second["offer_clarification"]
+
+
+def test_vercel_entrypoint_exports_web_chat_app():
+    import importlib.util
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("vercel_app", root / "app.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    from brag.app.web_chat import app
+
+    assert mod.app is app
+    assert 'entrypoint = "app:app"' in (root / "pyproject.toml").read_text(encoding="utf-8")
