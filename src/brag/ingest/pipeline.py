@@ -19,6 +19,7 @@ from pathlib import Path
 import pymupdf
 import yaml
 
+from brag.ingest.glyphs import extract_page_text
 from brag.schemas import Chunk
 
 DEFAULT_MANIFEST = Path("data/manifest.json")
@@ -129,7 +130,7 @@ def create_chunks(
             # PDF는 Python에서 0부터 접근하지만 인용 페이지는 1부터
             page_number = page_index + 1
 
-            text = clean_text(pdf[page_index].get_text("text"))
+            text = clean_text(extract_page_text(pdf[page_index]))
 
             if not text:
                 empty_pages.append(page_number)
