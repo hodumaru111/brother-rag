@@ -1,0 +1,13 @@
+# Vercel 에는 웹 챗봇(app.py + src/brag)만 올린다. 실험·평가·데이터·문서는 제외
+af_ultimate/
+exp_day5/
+eval/
+docs/
+tests/
+data/
+results/
+deploy/
+scripts/
+configs/
+runs/
+.cache/

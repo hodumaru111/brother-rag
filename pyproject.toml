@@ -14,6 +14,8 @@ dependencies = [
   "pydantic==2.14.2",
   "pyyaml==6.0.3",
   "python-dotenv==1.2.4",
+  # Vercel 웹 챗봇 배포(app.py)는 기본 의존성만 설치하므로 FastAPI 를 기본에 둔다 (api 그룹과 같은 버전)
+  "fastapi==0.162.0",
 ]
 
 [project.optional-dependencies]
@@ -54,3 +56,7 @@ ignore = ["E501"]  # 줄 길이는 ruff format 이 관리
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "."]
+
+# Vercel: 루트 app.py 가 src/brag/app/web_chat.py 의 FastAPI 앱을 내보낸다 (웹 챗봇 화면만 배포, 답변은 BRAG_CHAT_API_URL)
+[tool.vercel]
+entrypoint = "app:app"
