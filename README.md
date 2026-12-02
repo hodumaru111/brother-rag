@@ -63,6 +63,20 @@ make score RUN=runs/<run_id> EVAL=eval/dev_public.jsonl
 # 4. 시연
 make app
 ```
+### 고객지원 웹 챗봇
+
+지원 모델 10종과 문의 유형 6종에서 시작할 수 있습니다. 모델이나 문의 범위가 모호하면 질문을 보관하고 추가 선택을 받습니다. 답변에 공식 근거가 없으면 카테고리와 세부 항목을 골라 한 번 더 검색할 수 있습니다.
+
+웹 화면을 열려면 기존 Agent API를 실행한 다음 아래 명령을 실행하세요.
+
+```bash
+python -m pip install -e ".[api]"
+python -m uvicorn brag.app.web_chat:app --host 127.0.0.1 --port 8502
+```
+
+브라우저에서 `http://127.0.0.1:8502`를 엽니다. 웹 서버는 기본적으로 `http://127.0.0.1:8006`의 Agent API를 호출합니다. 다른 기본 주소를 쓸 때는 `BRAG_CHAT_API_URL`을 지정하세요. 위의 `make app`은 Streamlit 화면을 실행합니다.
+
+
 <details><summary>make 없이 직접 실행 (Windows)</summary>
 
 ```bash

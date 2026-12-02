@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Brother 프린터 지원센터</title>
+  <link rel="stylesheet" href="/assets/support.css">
+  <script src="/assets/support.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="Brother 프린터 지원센터 홈">
+      <span class="brand-icon" data-icon="printer"></span>
+      <span><strong>Brother</strong><small>프린터 지원센터</small></span>
+    </a>
+    <button class="new-chat" id="reset" type="button"><span data-icon="plus"></span>새 상담</button>
+    <div class="nav-heading">지원 카테고리</div>
+    <nav id="categories" aria-label="지원 카테고리"></nav>
+    <div class="sidebar-footer"><span class="status-dot" id="status-dot"></span><span id="status">서버 상태 확인 중</span></div>
+  </aside>
+
+  <div class="work-area">
+    <header class="topbar">
+      <button class="mobile-menu" id="menu" type="button" aria-label="카테고리 메뉴" aria-expanded="false" data-icon="menu"></button>
+      <div class="breadcrumb"><span>고객지원</span><span aria-hidden="true">/</span><strong>AI 상담</strong></div>
+      <label class="product"><span data-icon="printer"></span><span>제품 모델</span>
+        <select id="model" aria-label="제품 모델 선택"><option value="">모델 선택</option></select>
+      </label>
+    </header>
+
+    <main>
+      <section class="workspace" aria-label="AI 상담">
+        <div class="hero" id="hero">
+          <div class="hero-content">
+            <div class="hero-eyebrow"><span data-icon="spark"></span>AI 기술지원</div>
+            <h1>무엇을 도와드릴까요?</h1>
+            <p>Brother 공식 문서를 바탕으로<br>내 프린터에 맞는 해결 방법을 안내합니다.</p>
+          </div>
+          <div class="hero-art" aria-hidden="true"><span data-icon="printer"></span><i></i><b></b></div>
+        </div>
+
+        <div class="browse" id="browse">
+          <h2>어떤 도움을 찾으시나요?</h2>
+          <div class="tiles" id="tiles"></div>
+        </div>
+
+        <section class="conversation" id="conversation" aria-label="상담 내용" aria-live="polite"></section>
+
+        <div class="composer-shell">
+          <form id="composer" class="composer">
+            <label class="sr-only" for="question">질문 입력</label>
+            <textarea id="question" rows="2" maxlength="2000" placeholder="모델명과 궁금한 점을 입력해 주세요."></textarea>
+            <div class="composer-bottom">
+              <span id="composer-context"><span data-icon="spark"></span><span id="context-label">공식 문서 기준 답변</span></span>
+              <button id="send" type="submit">보내기 <span data-icon="send"></span></button>
+            </div>
+          </form>
+          <p class="note">Brother 공식 자료를 활용한 포트폴리오 데모입니다.</p>
+        </div>
+      </section>
+
+      <aside class="help-panel" aria-label="질문 가이드">
+        <div class="panel-card">
+          <div class="panel-icon" data-icon="help"></div>
+          <h2>질문 가이드</h2>
+          <p>모델명과 필요한 작업을 함께 알려주면 더 정확한 문서를 찾을 수 있어요.</p>
+          <button class="example" type="button" data-question="MFC-L2805DW의 토너 카트리지는 어떻게 교체하나요?">MFC-L2805DW 토너 교체 방법 <span data-icon="arrow"></span></button>
+          <button class="example" type="button" data-question="DCP-T830DW에서 양면 인쇄를 어떻게 설정하나요?">DCP-T830DW 양면 인쇄 설정 <span data-icon="arrow"></span></button>
+        </div>
+        <div class="panel-card source-card">
+          <div class="panel-icon" data-icon="book"></div>
+          <h2>답변 근거 확인</h2>
+          <p>답변 아래에서 공식 설명서, 빠른 설정 가이드, 브로슈어의 문서 이름과 PDF 쪽 번호를 확인할 수 있어요.</p>
+        </div>
+      </aside>
+    </main>
+  </div>
+</body>
+</html>

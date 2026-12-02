@@ -40,6 +40,9 @@ all = ["brag[dev,ingest,retrieve,generate,api,app]"]
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"brag.app" = ["web/*.html", "web/*.css", "web/*.js"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"
